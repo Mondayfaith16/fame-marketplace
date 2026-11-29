@@ -1,0 +1,172 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080808">
+<title>FAME | Excellence Without Limits</title>
+<style>
+:root {
+  --purple: #54208B;
+  --gold: #D4AF37;
+  --black: #080808;
+  --white: #FFFFFF;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--black);
+  color: var(--white);
+  font-family: Arial, sans-serif;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 6%;
+  border-bottom: 1px solid var(--gold);
+}
+.logo {
+  color: var(--gold);
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 3px;
+}
+.crown { font-size: 23px; }
+nav a {
+  color: var(--white);
+  text-decoration: none;
+  margin-left: 16px;
+  font-size: 13px;
+}
+.hero {
+  text-align: center;
+  padding: 85px 20px;
+  background: linear-gradient(145deg, #54208B, #080808 75%);
+}
+.hero .crown {
+  color: var(--gold);
+  font-size: 48px;
+}
+.hero h1 {
+  font-size: clamp(38px, 8vw, 66px);
+  margin: 15px 0;
+}
+.hero h1 span { color: var(--gold); }
+.hero p {
+  max-width: 550px;
+  margin: 0 auto 28px;
+  line-height: 1.7;
+  color: #FFFFFF;
+}
+.button {
+  display: inline-block;
+  padding: 14px 25px;
+  background: var(--gold);
+  color: var(--black);
+  text-decoration: none;
+  font-weight: bold;
+  border-radius: 5px;
+}
+.section {
+  padding: 55px 6%;
+  text-align: center;
+}
+.section h2 { color: var(--gold); }
+.services {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 15px;
+  margin-top: 30px;
+}
+.service {
+  background: #17121D;
+  border: 1px solid var(--gold);
+  border-radius: 9px;
+  padding: 23px 12px;
+}
+.service h3 { color: var(--gold); font-size: 16px; }
+.service p { font-size: 13px; line-height: 1.5; }
+footer {
+  padding: 25px;
+  text-align: center;
+  border-top: 1px solid var(--gold);
+  color: var(--gold);
+  font-size: 13px;
+}
+@media(max-width: 500px) {
+  header { padding: 15px; }
+  nav a { margin-left: 8px; font-size: 11px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><span class="crown">♛</span> FAME</div>
+  <nav>
+    <a href="#services">Services</a>
+    <a href="#about">About</a>
+  </nav>
+</header>
+
+<section class="hero">
+  <div class="crown">♛</div>
+  <h1>WELCOME TO <span>FAME</span></h1>
+  <p><strong>EXCELLENCE WITHOUT LIMITS.</strong><br>
+  Your destination for convenient digital services, payments and business opportunities.</p>
+  <a class="button" href="#services">EXPLORE OUR SERVICES</a>
+</section>
+
+<section class="section" id="about">
+  <h2>One Marketplace. Endless Possibilities.</h2>
+  <p>FAME brings customers and vendors together through a growing marketplace of digital services.</p>
+</section>
+
+<section class="section" id="services">
+  <h2>OUR SERVICES</h2>
+  <div class="services">
+    <div class="service">
+      <h3>Airtime</h3>
+      <p>Convenient airtime purchases.</p>
+    </div>
+    <div class="service">
+      <h3>Data</h3>
+      <p>Mobile data subscriptions.</p>
+    </div>
+    <div class="service">
+      <h3>Electricity</h3>
+      <p>Electricity bill payments.</p>
+    </div>
+    <div class="service">
+      <h3>Cable TV</h3>
+      <p>TV subscription payments.</p>
+    </div>
+    <div class="service">
+      <h3>Gift Cards</h3>
+      <p>Digital gift cards and vouchers.</p>
+    </div>
+    <div class="service">
+      <h3>Exam Pins</h3>
+      <p>Educational pins and e-vouchers.</p>
+    </div>
+    <div class="service">
+      <h3>POS Services</h3>
+      <p>Agent and payment services through authorised partners.</p>
+    </div>
+    <div class="service">
+      <h3>More Services</h3>
+      <p>More digital solutions coming to FAME.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>♛ FAME</p>
+  <p>EXCELLENCE WITHOUT LIMITS</p>
+  <p>© 2026 FAME. All Rights Reserved.</p>
+</footer>
+
+</body>
+</html>
