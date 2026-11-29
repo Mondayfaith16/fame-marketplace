@@ -1,0 +1,149 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FAME Admin Dashboard</title>
+<style>
+:root {
+  --purple:#54208B;
+  --gold:#D4AF37;
+  --black:#080808;
+  --white:#FFFFFF;
+}
+* {box-sizing:border-box}
+body {
+  margin:0;
+  background:var(--black);
+  color:var(--white);
+  font-family:Arial,sans-serif;
+}
+header {
+  padding:22px;
+  background:var(--purple);
+  border-bottom:2px solid var(--gold);
+}
+.logo {
+  color:var(--gold);
+  font-size:27px;
+  font-weight:bold;
+}
+main {
+  max-width:1000px;
+  margin:auto;
+  padding:22px 16px;
+}
+h2 {color:var(--gold)}
+.stats {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+  gap:14px;
+  margin:25px 0;
+}
+.stat,.panel {
+  background:#17121D;
+  border:1px solid var(--gold);
+  border-radius:8px;
+  padding:20px 14px;
+}
+.stat h3,.panel h3 {
+  color:var(--gold);
+  font-size:15px;
+}
+.value {
+  font-size:24px;
+  font-weight:bold;
+}
+.panel {
+  margin:15px 0;
+  line-height:1.7;
+}
+button {
+  padding:12px 18px;
+  background:var(--gold);
+  color:var(--black);
+  border:0;
+  border-radius:5px;
+  font-weight:bold;
+}
+footer {
+  text-align:center;
+  padding:25px;
+  color:var(--gold);
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">♛ FAME</div>
+  <p>Platform Administration</p>
+</header>
+
+<main>
+  <h2>Welcome, Platform Owner</h2>
+  <p>Manage and monitor the FAME digital marketplace.</p>
+
+  <h2>Platform Overview</h2>
+  <div class="stats">
+    <div class="stat">
+      <h3>Total Customers</h3>
+      <div class="value">0</div>
+    </div>
+    <div class="stat">
+      <h3>Total Vendors</h3>
+      <div class="value">0</div>
+    </div>
+    <div class="stat">
+      <h3>Transactions</h3>
+      <div class="value">0</div>
+    </div>
+    <div class="stat">
+      <h3>Platform Revenue</h3>
+      <div class="value">₦0.00</div>
+    </div>
+  </div>
+
+  <h2>Management Centre</h2>
+
+  <div class="panel">
+    <h3>Customer Management</h3>
+    View and manage customer accounts.
+  </div>
+
+  <div class="panel">
+    <h3>Vendor Management</h3>
+    Review vendor applications and manage vendor accounts.
+  </div>
+
+  <div class="panel">
+    <h3>Transactions</h3>
+    Monitor successful, pending and failed transactions.
+  </div>
+
+  <div class="panel">
+    <h3>Commission Management</h3>
+    Configure vendor commissions and platform earnings.
+  </div>
+
+  <div class="panel">
+    <h3>Service Management</h3>
+    Manage airtime, data, bills, gift cards and other services.
+  </div>
+
+  <div class="panel">
+    <h3>Withdrawals and Disputes</h3>
+    Review withdrawal requests and customer complaints.
+  </div>
+
+  <div class="panel">
+    <h3>Platform Settings</h3>
+    Manage platform configuration and operational settings.
+  </div>
+
+  <p>Administrative tools will be connected to a secure, owner-authorised backend before launch.</p>
+</main>
+
+<footer>FAME — EXCELLENCE WITHOUT LIMITS</footer>
+</body>
+</html>
