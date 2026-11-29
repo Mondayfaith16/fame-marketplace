@@ -1,0 +1,130 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vendor Dashboard | FAME</title>
+<style>
+:root {
+  --purple:#54208B;
+  --gold:#D4AF37;
+  --black:#080808;
+  --white:#FFFFFF;
+}
+* {box-sizing:border-box}
+body {
+  margin:0;
+  background:var(--black);
+  color:var(--white);
+  font-family:Arial,sans-serif;
+}
+header {
+  padding:20px;
+  background:var(--purple);
+  border-bottom:2px solid var(--gold);
+}
+.logo {color:var(--gold);font-size:25px;font-weight:bold}
+main {max-width:900px;margin:auto;padding:22px 16px}
+h2 {color:var(--gold)}
+.welcome {line-height:1.6}
+.stats {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+  gap:14px;
+  margin:25px 0;
+}
+.stat {
+  background:#17121D;
+  border:1px solid var(--gold);
+  border-radius:8px;
+  padding:20px 12px;
+}
+.stat h3 {color:var(--gold);font-size:14px}
+.value {font-size:23px;font-weight:bold}
+.actions {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(145px,1fr));
+  gap:14px;
+}
+.action {
+  background:#17121D;
+  border:1px solid var(--gold);
+  border-radius:8px;
+  padding:20px 12px;
+}
+.action h3 {color:var(--gold);font-size:16px}
+.action p {font-size:13px;line-height:1.5}
+button {
+  padding:12px 18px;
+  background:var(--gold);
+  color:var(--black);
+  border:0;
+  border-radius:5px;
+  font-weight:bold;
+}
+footer {text-align:center;padding:25px;color:var(--gold)}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">♛ FAME</div>
+  <p>Vendor Dashboard</p>
+</header>
+<main>
+  <h2>Welcome, Vendor</h2>
+  <p class="welcome">Manage your digital services business and monitor your performance on FAME.</p>
+
+  <div class="stats">
+    <div class="stat">
+      <h3>Total Sales</h3>
+      <div class="value">₦0.00</div>
+    </div>
+    <div class="stat">
+      <h3>Your Earnings</h3>
+      <div class="value">₦0.00</div>
+    </div>
+    <div class="stat">
+      <h3>Available Balance</h3>
+      <div class="value">₦0.00</div>
+    </div>
+    <div class="stat">
+      <h3>Total Transactions</h3>
+      <div class="value">0</div>
+    </div>
+  </div>
+
+  <h2>Manage Your Business</h2>
+  <div class="actions">
+    <div class="action">
+      <h3>Sell Services</h3>
+      <p>Offer supported digital services to customers.</p>
+    </div>
+    <div class="action">
+      <h3>My Transactions</h3>
+      <p>Review your sales and transaction records.</p>
+    </div>
+    <div class="action">
+      <h3>My Commissions</h3>
+      <p>Monitor earnings from successful transactions.</p>
+    </div>
+    <div class="action">
+      <h3>Withdrawals</h3>
+      <p>Request withdrawal of eligible earnings.</p>
+    </div>
+    <div class="action">
+      <h3>Business Profile</h3>
+      <p>Manage your vendor business information.</p>
+    </div>
+    <div class="action">
+      <h3>Support</h3>
+      <p>Get help with your vendor account.</p>
+    </div>
+  </div>
+
+  <p style="margin-top:25px">Vendor tools and real transactions will be activated after secure account and payment integration.</p>
+  <button type="button" onclick="location.href='login.html'">Sign Out</button>
+</main>
+<footer>FAME — EXCELLENCE WITHOUT LIMITS</footer>
+</body>
+</html>
