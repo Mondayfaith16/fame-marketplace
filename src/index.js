@@ -1,3 +1,4 @@
+
 async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
 
@@ -58,11 +59,12 @@ export default {
 
         const fullName = String(data.fullName || "").trim();
         const email = String(data.email || "").trim().toLowerCase();
+        const phone = String(data.phone || "").trim();
         const country = String(data.country || "").trim();
         const accountType = String(data.accountType || "").trim();
         const password = String(data.password || "");
 
-        if (!fullName || !email || !country || !accountType || !password) {
+        if (!fullName || !email || !phone || !country || !accountType || !password) {
           return Response.json({
             success: false,
             message: "Please complete all required fields."
@@ -72,7 +74,7 @@ export default {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           return Response.json({
             success: false,
-            message: "Enter a valid email address."
+            message: "Please enter a valid email address."
           }, { status: 400 });
         }
 
@@ -86,7 +88,7 @@ export default {
         if (password.length < 10) {
           return Response.json({
             success: false,
-            message: "Password must be at least 10 characters."
+            message: "Password must contain at least 10 characters."
           }, { status: 400 });
         }
 
@@ -97,11 +99,18 @@ export default {
         await env.DB.batch([
           env.DB.prepare(`
             INSERT INTO users
-            (id, full_name, email, country, account_type, password_hash)
-            VALUES (?, ?, ?, ?, ?, ?)
+            (id, full_name, email, phone, country, account_type, password_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
           `).bind(
-            userId, fullName, email, country, accountType, passwordHash
+            userId,
+            fullName,
+            email,
+            phone,
+            country,
+            accountType,
+            passwordHash
           ),
+
           env.DB.prepare(`
             INSERT INTO wallets (id, user_id, currency)
             VALUES (?, ?, 'NGN')
