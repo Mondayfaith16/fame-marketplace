@@ -92,7 +92,44 @@ a {color:var(--gold)}
 <script>
 document.getElementById("loginForm").addEventListener("submit",function(event){
   event.preventDefault();
-  alert("Secure login will be connected when account authentication is ready.");
+<script>
+document.getElementById("loginForm").addEventListener("submit", async function(event) {
+  event.preventDefault();
+
+  const form = event.target;
+  const button = form.querySelector('button[type="submit"]');
+  const email = form.elements.email.value.trim();
+  const password = form.elements.password.value;
+
+  button.disabled = true;
+  button.textContent = "SIGNING IN...";
+
+  try {
+    const response = await fetch("/api/login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ email, password })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      alert(result.message || "Login failed.");
+      return;
+    }
+
+    window.location.href = result.redirectTo;
+
+  } catch (error) {
+    alert("Unable to connect. Please try again.");
+  } finally {
+    button.disabled = false;
+    button.textContent = "SIGN IN";
+  }
+});
+</script>
 });
 </script>
 </body>
