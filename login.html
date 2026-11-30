@@ -90,9 +90,44 @@ a {color:var(--gold)}
 </div>
 
 <script>
-document.getElementById("loginForm").addEventListener("submit",function(event){
+document.getElementById("loginForm").addEventListener("submit", async function(event) {
   event.preventDefault();
-<script>
+
+  const form = event.target;
+  const button = form.querySelector('button[type="submit"]');
+
+  button.disabled = true;
+  button.textContent = "SIGNING IN...";
+
+  try {
+    const response = await fetch("/api/login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        email: form.elements.email.value.trim(),
+        password: form.elements.password.value
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      alert(result.message || "Login failed.");
+      return;
+    }
+
+    window.location.href = result.redirectTo;
+
+  } catch (error) {
+    alert("Unable to connect. Please try again.");
+  } finally {
+    button.disabled = false;
+    button.textContent = "SIGN IN";
+  }
+});
+</script>
 document.getElementById("loginForm").addEventListener("submit", async function(event) {
   event.preventDefault();
 
