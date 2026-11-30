@@ -122,7 +122,7 @@ export default {
           message: "Your FAME account has been created."
         }, { status: 201 });
 
-            } catch (error) {
+                  } catch (error) {
         console.error("FAME registration error:", error);
 
         if (error.message?.toLowerCase().includes("unique")) {
@@ -135,18 +135,6 @@ export default {
         return Response.json({
           success: false,
           message: error.message || "Unknown registration error."
-        }, { status: 500 });
-      }
-        if (error.message?.toLowerCase().includes("unique")) {
-          return Response.json({
-            success: false,
-            message: "An account with this email already exists."
-          }, { status: 409 });
-        }
-
-        return Response.json({
-          success: false,
-          message: "Registration failed. Please try again."
         }, { status: 500 });
       }
     }
