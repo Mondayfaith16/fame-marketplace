@@ -1,7 +1,16 @@
 {
   "name": "fame-marketplace",
+  "main": "src/index.js",
   "compatibility_date": "2026-11-30",
   "assets": {
-    "directory": "."
-  }
+    "directory": ".",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fame-database",
+      "database_id": "0d4ef638-c650-47e5-8217-22609fdf8572"
+    }
+  ]
 }
