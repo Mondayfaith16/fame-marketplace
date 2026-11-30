@@ -1,4 +1,3 @@
-
 async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
 
@@ -28,6 +27,7 @@ async function hashPassword(password) {
 
   return `pbkdf2$310000$${toHex(salt)}$${toHex(new Uint8Array(hash))}`;
 }
+
 
 export default {
   async fetch(request, env) {
