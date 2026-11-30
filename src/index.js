@@ -83,9 +83,99 @@ async function hashToken(token) {
     .join("");
 }
 
+async function getSessionUser(request, env) {
+  const cookieHeader = request.headers.get("Cookie") || "";
+
+  const sessionCookie = cookieHeader
+    .split(";")
+    .map(cookie => cookie.trim())
+    .find(cookie => cookie.startsWith("fame_session="));
+
+  if (!sessionCookie) {
+    return null;
+  }
+
+  const token = sessionCookie.substring("fame_session=".length);
+
+  if (!/^[a-f0-9]{64}$/i.test(token)) {
+    return null;
+  }
+
+  const tokenHash = await hashToken(token);
+  const now = new Date().toISOString();
+
+  const user = await env.DB.prepare(`
+    SELECT
+      users.id,
+      users.full_name,
+      users.email,
+      users.account_type,
+      users.status
+    FROM user_sessions
+    INNER JOIN users
+      ON users.id = user_sessions.user_id
+    WHERE user_sessions.token_hash = ?
+      AND user_sessions.expires_at > ?
+    LIMIT 1
+  `).bind(tokenHash, now).first();
+
+  if (!user || user.status !== "active") {
+    return null;
+  }
+
+  return user;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // FAME DASHBOARD SECURITY
+    const protectedPages = {
+      "/customer.html": "customer",
+      "/vendor.html": "vendor",
+      "/admin.html": "admin"
+    };
+
+    const requiredRole = protectedPages[url.pathname];
+
+    if (requiredRole && ["GET", "HEAD"].includes(request.method)) {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user) {
+          return Response.redirect(
+            new URL("/login.html", url.origin).toString(),
+            302
+          );
+        }
+
+        if (user.account_type !== requiredRole) {
+          const dashboards = {
+            customer: "/customer.html",
+            vendor: "/vendor.html",
+            admin: "/admin.html"
+          };
+
+          const destination = dashboards[user.account_type];
+
+          if (!destination) {
+            return new Response("Access denied.", { status: 403 });
+          }
+
+          return Response.redirect(
+            new URL(destination, url.origin).toString(),
+            302
+          );
+        }
+      } catch (error) {
+        console.error("FAME dashboard security error:", error);
+
+        return new Response("Unable to verify your session. Please try again.", {
+          status: 503
+        });
+      }
+    }
 
     if (url.pathname === "/api/health") {
       return Response.json({
@@ -94,18 +184,39 @@ export default {
       });
     }
 
+    
     if (url.pathname === "/api/database-test") {
-      const result = await env.DB.prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
-      ).all();
+      try {
+        const user = await getSessionUser(request, env);
 
-      return Response.json({
-        success: true,
-        message: "FAME database connected",
-        tableCount: result.results.length,
-        tables: result.results.map(row => row.name)
-      });
+        if (!user || user.account_type !== "admin") {
+          return Response.json({
+            success: false,
+            message: "Administrator access required."
+          }, { status: 403 });
+        }
+
+        const result = await env.DB.prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+        ).all();
+
+        return Response.json({
+          success: true,
+          message: "FAME database connected",
+          tableCount: result.results.length,
+          tables: result.results.map(row => row.name)
+        });
+
+      } catch (error) {
+        console.error("FAME database test error:", error);
+
+        return Response.json({
+          success: false,
+          message: "Database test failed."
+        }, { status: 500 });
+      }
     }
+
 
     if (url.pathname === "/api/login" && request.method === "POST") {
       try {
