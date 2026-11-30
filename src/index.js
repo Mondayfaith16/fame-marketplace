@@ -1,3 +1,4 @@
+
 async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
 
@@ -29,6 +30,8 @@ async function hashPassword(password) {
 }
 
 async function verifyPassword(password, storedHash) {
+  if (typeof storedHash !== "string") return false;
+
   const parts = storedHash.split("$");
 
   if (parts.length !== 4 || parts[0] !== "pbkdf2") {
@@ -37,8 +40,11 @@ async function verifyPassword(password, storedHash) {
 
   const iterations = Number(parts[1]);
 
-  if (iterations !== 100000 || !/^[a-f0-9]{32}$/i.test(parts[2]) ||
-      !/^[a-f0-9]{64}$/i.test(parts[3])) {
+  if (
+    iterations !== 100000 ||
+    !/^[a-f0-9]{32}$/i.test(parts[2]) ||
+    !/^[a-f0-9]{64}$/i.test(parts[3])
+  ) {
     return false;
   }
 
@@ -83,7 +89,7 @@ async function hashToken(token) {
     .join("");
 }
 
-async function getSessionUser(request, env) {
+function getSessionToken(request) {
   const cookieHeader = request.headers.get("Cookie") || "";
 
   const sessionCookie = cookieHeader
@@ -91,15 +97,17 @@ async function getSessionUser(request, env) {
     .map(cookie => cookie.trim())
     .find(cookie => cookie.startsWith("fame_session="));
 
-  if (!sessionCookie) {
-    return null;
-  }
+  if (!sessionCookie) return null;
 
   const token = sessionCookie.substring("fame_session=".length);
 
-  if (!/^[a-f0-9]{64}$/i.test(token)) {
-    return null;
-  }
+  return /^[a-f0-9]{64}$/i.test(token) ? token : null;
+}
+
+async function getSessionUser(request, env) {
+  const token = getSessionToken(request);
+
+  if (!token) return null;
 
   const tokenHash = await hashToken(token);
   const now = new Date().toISOString();
@@ -130,13 +138,19 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // FAME DASHBOARD SECURITY
     const protectedPages = {
       "/customer.html": "customer",
       "/vendor.html": "vendor",
       "/admin.html": "admin"
     };
 
+    const dashboards = {
+      customer: "/customer.html",
+      vendor: "/vendor.html",
+      admin: "/admin.html"
+    };
+
+    // PROTECT DASHBOARD PAGES
     const requiredRole = protectedPages[url.pathname];
 
     if (requiredRole && ["GET", "HEAD"].includes(request.method)) {
@@ -151,12 +165,6 @@ export default {
         }
 
         if (user.account_type !== requiredRole) {
-          const dashboards = {
-            customer: "/customer.html",
-            vendor: "/vendor.html",
-            admin: "/admin.html"
-          };
-
           const destination = dashboards[user.account_type];
 
           if (!destination) {
@@ -171,21 +179,26 @@ export default {
       } catch (error) {
         console.error("FAME dashboard security error:", error);
 
-        return new Response("Unable to verify your session. Please try again.", {
-          status: 503
-        });
+        return new Response(
+          "Unable to verify your session. Please try again.",
+          { status: 503 }
+        );
       }
     }
 
-    if (url.pathname === "/api/health") {
+    // BACKEND HEALTH CHECK
+    if (url.pathname === "/api/health" && request.method === "GET") {
       return Response.json({
         success: true,
         message: "FAME backend is running"
       });
     }
 
-    
-    if (url.pathname === "/api/database-test") {
+    // ADMIN-ONLY DATABASE DIAGNOSTIC
+    if (
+      url.pathname === "/api/database-test" &&
+      request.method === "GET"
+    ) {
       try {
         const user = await getSessionUser(request, env);
 
@@ -217,8 +230,48 @@ export default {
       }
     }
 
+    // SECURE LOGOUT
+    if (
+      url.pathname === "/api/logout" &&
+      request.method === "POST"
+    ) {
+      try {
+        const token = getSessionToken(request);
 
-    if (url.pathname === "/api/login" && request.method === "POST") {
+        if (token) {
+          const tokenHash = await hashToken(token);
+
+          await env.DB.prepare(
+            "DELETE FROM user_sessions WHERE token_hash = ?"
+          ).bind(tokenHash).run();
+        }
+
+        return Response.json({
+          success: true,
+          message: "You have signed out successfully."
+        }, {
+          headers: {
+            "Set-Cookie":
+              "fame_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0",
+            "Cache-Control": "no-store"
+          }
+        });
+
+      } catch (error) {
+        console.error("FAME logout error:", error);
+
+        return Response.json({
+          success: false,
+          message: "Unable to sign out. Please try again."
+        }, { status: 500 });
+      }
+    }
+
+    // LOGIN
+    if (
+      url.pathname === "/api/login" &&
+      request.method === "POST"
+    ) {
       try {
         const data = await request.json();
 
@@ -238,7 +291,10 @@ export default {
            FROM users WHERE email = ?`
         ).bind(email).first();
 
-        if (!user || !(await verifyPassword(password, user.password_hash))) {
+        if (
+          !user ||
+          !(await verifyPassword(password, user.password_hash))
+        ) {
           return Response.json({
             success: false,
             message: "Invalid email or password."
@@ -252,7 +308,17 @@ export default {
           }, { status: 403 });
         }
 
+        const redirectTo = dashboards[user.account_type];
+
+        if (!redirectTo) {
+          return Response.json({
+            success: false,
+            message: "Invalid account type."
+          }, { status: 403 });
+        }
+
         const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+
         const token = Array.from(tokenBytes)
           .map(b => b.toString(16).padStart(2, "0"))
           .join("");
@@ -275,21 +341,6 @@ export default {
           expiresAt
         ).run();
 
-        const dashboards = {
-          customer: "/customer.html",
-          vendor: "/vendor.html",
-          admin: "/admin.html"
-        };
-
-        const redirectTo = dashboards[user.account_type];
-
-        if (!redirectTo) {
-          return Response.json({
-            success: false,
-            message: "Invalid account type."
-          }, { status: 403 });
-        }
-
         return Response.json({
           success: true,
           message: "Login successful.",
@@ -297,7 +348,8 @@ export default {
         }, {
           headers: {
             "Set-Cookie":
-              `fame_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800`
+              `fame_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800`,
+            "Cache-Control": "no-store"
           }
         });
 
@@ -311,7 +363,11 @@ export default {
       }
     }
 
-    if (url.pathname === "/api/register" && request.method === "POST") {
+    // REGISTRATION
+    if (
+      url.pathname === "/api/register" &&
+      request.method === "POST"
+    ) {
       try {
         const data = await request.json();
 
@@ -322,8 +378,14 @@ export default {
         const accountType = String(data.accountType || "").trim();
         const password = String(data.password || "");
 
-        if (!fullName || !email || !phone || !country ||
-            !accountType || !password) {
+        if (
+          !fullName ||
+          !email ||
+          !phone ||
+          !country ||
+          !accountType ||
+          !password
+        ) {
           return Response.json({
             success: false,
             message: "Please complete all required fields."
@@ -379,7 +441,12 @@ export default {
         return Response.json({
           success: true,
           message: "Your FAME account has been created."
-        }, { status: 201 });
+        }, {
+          status: 201,
+          headers: {
+            "Cache-Control": "no-store"
+          }
+        });
 
       } catch (error) {
         console.error("FAME registration error:", error);
@@ -398,6 +465,27 @@ export default {
       }
     }
 
-    return env.ASSETS.fetch(request);
+    // SERVE WEBSITE FILES
+    const assetResponse = await env.ASSETS.fetch(request);
+
+    // PREVENT BROWSER CACHING OF PROTECTED DASHBOARDS
+    if (protectedPages[url.pathname]) {
+      const headers = new Headers(assetResponse.headers);
+
+      headers.set(
+        "Cache-Control",
+        "no-store, no-cache, must-revalidate, private"
+      );
+      headers.set("Pragma", "no-cache");
+      headers.set("Expires", "0");
+
+      return new Response(assetResponse.body, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers
+      });
+    }
+
+    return assetResponse;
   }
 };
