@@ -28,6 +28,60 @@ async function hashPassword(password) {
   return `pbkdf2$100000$${toHex(salt)}$${toHex(new Uint8Array(hash))}`;
 }
 
+async function verifyPassword(password, storedHash) {
+  const parts = storedHash.split("$");
+
+  if (parts.length !== 4 || parts[0] !== "pbkdf2") {
+    return false;
+  }
+
+  const iterations = Number(parts[1]);
+
+  if (iterations !== 100000 || !/^[a-f0-9]{32}$/i.test(parts[2]) ||
+      !/^[a-f0-9]{64}$/i.test(parts[3])) {
+    return false;
+  }
+
+  const salt = new Uint8Array(
+    parts[2].match(/.{2}/g).map(byte => parseInt(byte, 16))
+  );
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+
+  const hash = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt,
+      iterations,
+      hash: "SHA-256"
+    },
+    key,
+    256
+  );
+
+  const actual = Array.from(new Uint8Array(hash))
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  return actual === parts[3];
+}
+
+async function hashToken(token) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(token)
+  );
+
+  return Array.from(new Uint8Array(digest))
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 export default {
   async fetch(request, env) {
@@ -53,6 +107,99 @@ export default {
       });
     }
 
+    if (url.pathname === "/api/login" && request.method === "POST") {
+      try {
+        const data = await request.json();
+
+        const email = String(data.email || "").trim().toLowerCase();
+        const password = String(data.password || "");
+
+        if (!email || !password) {
+          return Response.json({
+            success: false,
+            message: "Enter your email and password."
+          }, { status: 400 });
+        }
+
+        const user = await env.DB.prepare(
+          `SELECT id, full_name, email, account_type,
+                  password_hash, status
+           FROM users WHERE email = ?`
+        ).bind(email).first();
+
+        if (!user || !(await verifyPassword(password, user.password_hash))) {
+          return Response.json({
+            success: false,
+            message: "Invalid email or password."
+          }, { status: 401 });
+        }
+
+        if (user.status !== "active") {
+          return Response.json({
+            success: false,
+            message: "Your account is not active. Please contact support."
+          }, { status: 403 });
+        }
+
+        const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
+        const token = Array.from(tokenBytes)
+          .map(b => b.toString(16).padStart(2, "0"))
+          .join("");
+
+        const tokenHash = await hashToken(token);
+        const sessionId = crypto.randomUUID();
+
+        const expiresAt = new Date(
+          Date.now() + 7 * 24 * 60 * 60 * 1000
+        ).toISOString();
+
+        await env.DB.prepare(
+          `INSERT INTO user_sessions
+           (id, user_id, token_hash, expires_at)
+           VALUES (?, ?, ?, ?)`
+        ).bind(
+          sessionId,
+          user.id,
+          tokenHash,
+          expiresAt
+        ).run();
+
+        const dashboards = {
+          customer: "/customer.html",
+          vendor: "/vendor.html",
+          admin: "/admin.html"
+        };
+
+        const redirectTo = dashboards[user.account_type];
+
+        if (!redirectTo) {
+          return Response.json({
+            success: false,
+            message: "Invalid account type."
+          }, { status: 403 });
+        }
+
+        return Response.json({
+          success: true,
+          message: "Login successful.",
+          redirectTo
+        }, {
+          headers: {
+            "Set-Cookie":
+              `fame_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800`
+          }
+        });
+
+      } catch (error) {
+        console.error("FAME login error:", error);
+
+        return Response.json({
+          success: false,
+          message: "Login failed. Please try again."
+        }, { status: 500 });
+      }
+    }
+
     if (url.pathname === "/api/register" && request.method === "POST") {
       try {
         const data = await request.json();
@@ -64,7 +211,8 @@ export default {
         const accountType = String(data.accountType || "").trim();
         const password = String(data.password || "");
 
-        if (!fullName || !email || !phone || !country || !accountType || !password) {
+        if (!fullName || !email || !phone || !country ||
+            !accountType || !password) {
           return Response.json({
             success: false,
             message: "Please complete all required fields."
@@ -122,7 +270,7 @@ export default {
           message: "Your FAME account has been created."
         }, { status: 201 });
 
-                  } catch (error) {
+      } catch (error) {
         console.error("FAME registration error:", error);
 
         if (error.message?.toLowerCase().includes("unique")) {
@@ -134,7 +282,7 @@ export default {
 
         return Response.json({
           success: false,
-          message: error.message || "Unknown registration error."
+          message: "Registration failed. Please try again."
         }, { status: 500 });
       }
     }
