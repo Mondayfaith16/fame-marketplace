@@ -93,8 +93,28 @@ footer {
 
   <h2>Recent Transactions</h2>
   <p>Your transaction history will appear here once purchases are connected.</p>
-  <button type="button" onclick="location.href='login.html'">Sign Out</button>
+  <button type="button" onclick="signOut()">Sign Out</button>
 </main>
 <footer>FAME — EXCELLENCE WITHOUT LIMITS</footer>
+<script>
+async function signOut() {
+  try {
+    const response = await fetch("/api/logout", {
+      method: "POST",
+      credentials: "same-origin"
+    });
+
+    const result = await response.json();
+
+    if (result.success) {
+      window.location.replace("/login.html");
+    } else {
+      alert("Unable to sign out. Please try again.");
+    }
+  } catch (error) {
+    alert("Connection error. Please try again.");
+  }
+}
+</script>
 </body>
 </html>
