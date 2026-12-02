@@ -464,6 +464,68 @@ export default {
       }
     }
 
+    // ADMIN-ONLY CUSTOMER MANAGEMENT API
+    if (
+      url.pathname === "/api/admin/customers" &&
+      request.method === "GET"
+    ) {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "admin") {
+          return Response.json({
+            success: false,
+            message: "Administrator access required."
+          }, {
+            status: 403,
+            headers: {
+              "Cache-Control": "no-store"
+            }
+          });
+        }
+
+        const result = await env.DB.prepare(`
+          SELECT
+            id,
+            full_name,
+            email,
+            phone,
+            country,
+            status,
+            created_at
+          FROM users
+          WHERE account_type = 'customer'
+          ORDER BY created_at DESC
+          LIMIT 100
+        `).all();
+
+        return Response.json({
+          success: true,
+          total: result.results.length,
+          customers: result.results
+        }, {
+          headers: {
+            "Cache-Control": "no-store, no-cache, must-revalidate, private",
+            "Pragma": "no-cache",
+            "Expires": "0"
+          }
+        });
+
+      } catch (error) {
+        console.error("FAME customer management error:", error);
+
+        return Response.json({
+          success: false,
+          message: "Unable to retrieve customer accounts."
+        }, {
+          status: 500,
+          headers: {
+            "Cache-Control": "no-store"
+          }
+        });
+      }
+    }
+
     // ADMIN-ONLY DATABASE DIAGNOSTIC
     if (
       url.pathname === "/api/database-test" &&
