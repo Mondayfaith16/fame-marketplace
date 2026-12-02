@@ -1,0 +1,127 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FAME | Owner Setup</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #080808;
+      color: #fff;
+      font-family: Arial, sans-serif;
+    }
+    .panel {
+      width: 100%;
+      max-width: 440px;
+      padding: 28px;
+      border: 1px solid #D4AF37;
+      border-radius: 14px;
+      background: #171020;
+    }
+    h1 { color: #D4AF37; text-align: center; }
+    p { color: #ddd; line-height: 1.5; }
+    label {
+      display: block;
+      margin-top: 14px;
+      color: #D4AF37;
+    }
+    input {
+      width: 100%;
+      margin-top: 7px;
+      padding: 12px;
+      border: 1px solid #8063A0;
+      border-radius: 6px;
+      background: #080808;
+      color: white;
+      font-size: 16px;
+    }
+    button {
+      width: 100%;
+      margin-top: 22px;
+      padding: 14px;
+      border: 0;
+      border-radius: 6px;
+      background: #D4AF37;
+      color: #080808;
+      font-weight: bold;
+      font-size: 16px;
+    }
+    #message { margin-top: 18px; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <h1>♛ FAME</h1>
+    <p>Secure one-time platform owner setup. Create your administrator account.</p>
+
+    <form id="setupForm">
+      <label>Setup Secret</label>
+      <input name="setupSecret" type="password" autocomplete="off" required>
+
+      <label>Full Name</label>
+      <input name="fullName" type="text" autocomplete="name" required>
+
+      <label>Email Address</label>
+      <input name="email" type="email" autocomplete="email" required>
+
+      <label>Phone Number</label>
+      <input name="phone" type="tel" autocomplete="tel" required>
+
+      <label>Country</label>
+      <input name="country" type="text" value="Nigeria" required>
+
+      <label>Administrator Password</label>
+      <input name="password" type="password" autocomplete="new-password" minlength="10" required>
+
+      <button type="submit" id="submitButton">Create Owner Account</button>
+    </form>
+
+    <p id="message" role="status"></p>
+  </main>
+
+  <script>
+    const form = document.getElementById("setupForm");
+    const message = document.getElementById("message");
+    const button = document.getElementById("submitButton");
+
+    form.addEventListener("submit", async function(event) {
+      event.preventDefault();
+      button.disabled = true;
+      button.textContent = "Creating account...";
+      message.textContent = "";
+
+      const data = Object.fromEntries(new FormData(form).entries());
+
+      try {
+        const response = await fetch("/api/admin/setup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data)
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Account setup failed.");
+        }
+
+        form.reset();
+        message.textContent = "Owner account created successfully. You can now sign in.";
+        button.textContent = "Account Created";
+      } catch (error) {
+        message.textContent = error.message || "Something went wrong. Please try again.";
+        button.disabled = false;
+        button.textContent = "Create Owner Account";
+      }
+    });
+  </script>
+</body>
+</html>
