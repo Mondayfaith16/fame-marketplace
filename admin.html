@@ -55,6 +55,7 @@ h2 {color:var(--gold)}
 .value {
   font-size:24px;
   font-weight:bold;
+  overflow-wrap:anywhere;
 }
 .panel {
   margin:15px 0;
@@ -68,6 +69,15 @@ button {
   border-radius:5px;
   font-weight:bold;
   cursor:pointer;
+}
+button:disabled {
+  opacity:0.6;
+  cursor:not-allowed;
+}
+#statsMessage {
+  color:var(--gold);
+  font-size:14px;
+  margin:12px 0;
 }
 footer {
   text-align:center;
@@ -89,25 +99,36 @@ footer {
 
   <h2>Platform Overview</h2>
 
+  <button type="button" id="refreshStats" onclick="loadAdminStats()">
+    Refresh Statistics
+  </button>
+
+  <p id="statsMessage" aria-live="polite">Loading platform statistics...</p>
+
   <div class="stats">
     <div class="stat">
       <h3>Total Customers</h3>
-      <div class="value">0</div>
+      <div class="value" id="totalCustomers">--</div>
     </div>
 
     <div class="stat">
       <h3>Total Vendors</h3>
-      <div class="value">0</div>
+      <div class="value" id="totalVendors">--</div>
     </div>
 
     <div class="stat">
-      <h3>Transactions</h3>
-      <div class="value">0</div>
+      <h3>Total Transactions</h3>
+      <div class="value" id="totalTransactions">--</div>
     </div>
 
     <div class="stat">
-      <h3>Platform Revenue</h3>
-      <div class="value">₦0.00</div>
+      <h3>Successful Transactions</h3>
+      <div class="value" id="successfulTransactions">--</div>
+    </div>
+
+    <div class="stat">
+      <h3>Platform Commission Revenue</h3>
+      <div class="value" id="platformRevenue">₦--</div>
     </div>
   </div>
 
@@ -159,6 +180,64 @@ footer {
 <footer>FAME — EXCELLENCE WITHOUT LIMITS</footer>
 
 <script>
+async function loadAdminStats() {
+  const message = document.getElementById("statsMessage");
+  const refreshButton = document.getElementById("refreshStats");
+
+  refreshButton.disabled = true;
+  message.textContent = "Loading platform statistics...";
+
+  try {
+    const response = await fetch("/api/admin/stats", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store"
+    });
+
+    if (!response.ok) {
+      throw new Error("Unable to retrieve statistics. HTTP " + response.status);
+    }
+
+    const result = await response.json();
+
+    if (!result.success) {
+      throw new Error("Statistics could not be loaded.");
+    }
+
+    document.getElementById("totalCustomers").textContent =
+      Number(result.customers).toLocaleString();
+
+    document.getElementById("totalVendors").textContent =
+      Number(result.vendors).toLocaleString();
+
+    document.getElementById("totalTransactions").textContent =
+      Number(result.transactions).toLocaleString();
+
+    document.getElementById("successfulTransactions").textContent =
+      Number(result.successfulTransactions).toLocaleString();
+
+    document.getElementById("platformRevenue").textContent =
+      "₦" + Number(result.platformRevenueNaira).toLocaleString(
+        "en-NG",
+        {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        }
+      );
+
+    message.textContent = "Platform statistics loaded successfully.";
+
+  } catch (error) {
+    message.textContent =
+      "Unable to load statistics. Please refresh or log in again.";
+
+    console.error("FAME statistics error:", error);
+
+  } finally {
+    refreshButton.disabled = false;
+  }
+}
+
 async function signOut() {
   try {
     const response = await fetch("/api/logout", {
@@ -177,6 +256,8 @@ async function signOut() {
     alert("Connection error. Please try again.");
   }
 }
+
+loadAdminStats();
 </script>
 
 </body>
