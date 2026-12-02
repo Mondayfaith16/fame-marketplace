@@ -84,12 +84,15 @@ button:disabled {
   border:1px solid #D4AF37;
   margin:3px;
 }
-#statsMessage,#customerMessage,#vendorMessage {
+#statsMessage,
+#customerMessage,
+#vendorMessage,
+#auditMessage {
   color:var(--gold);
   font-size:14px;
   margin:12px 0;
 }
-.customer-tools,.vendor-tools {
+.customer-tools,.vendor-tools,.audit-tools {
   display:flex;
   flex-wrap:wrap;
   gap:10px;
@@ -140,6 +143,15 @@ td {color:var(--white)}
 }
 .action-cell {
   min-width:190px;
+}
+.audit-action {
+  color:var(--gold);
+  font-weight:bold;
+}
+.audit-details {
+  max-width:320px;
+  white-space:normal;
+  overflow-wrap:anywhere;
 }
 footer {
   text-align:center;
@@ -205,7 +217,6 @@ footer {
   <div class="panel">
 
     <h3>Customer Management</h3>
-
     <p>View registered customers and their account information.</p>
 
     <button type="button" id="loadCustomersButton" onclick="loadCustomers()">
@@ -242,7 +253,6 @@ footer {
             <th>Registration Date</th>
           </tr>
         </thead>
-
         <tbody id="customersTableBody">
           <tr>
             <td colspan="6" class="empty-message">
@@ -260,7 +270,6 @@ footer {
   <div class="panel">
 
     <h3>Vendor Management</h3>
-
     <p>
       Review vendor applications, business information and verification status.
       Approve or reject pending applications.
@@ -271,7 +280,6 @@ footer {
     </button>
 
     <div class="vendor-tools">
-
       <input
         type="search"
         id="vendorSearch"
@@ -283,7 +291,6 @@ footer {
       <button type="button" id="refreshVendors" onclick="loadVendors()">
         Refresh Vendors
       </button>
-
     </div>
 
     <p id="vendorMessage" aria-live="polite">
@@ -312,6 +319,69 @@ footer {
           <tr>
             <td colspan="11" class="empty-message">
               Vendor records have not been loaded.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+
+  <!-- AUDIT LOGS -->
+
+  <div class="panel">
+
+    <h3>Admin Audit Logs</h3>
+
+    <p>
+      Review administrative actions recorded by FAME, including vendor
+      approval and rejection decisions. These records are read-only.
+    </p>
+
+    <button type="button" id="loadAuditButton" onclick="loadAuditLogs()">
+      View Audit Logs
+    </button>
+
+    <div class="audit-tools">
+
+      <input
+        type="search"
+        id="auditSearch"
+        placeholder="Search administrator, action, vendor or status..."
+        aria-label="Search audit logs"
+        oninput="filterAuditLogs()"
+      >
+
+      <button type="button" id="refreshAuditButton" onclick="loadAuditLogs()">
+        Refresh Audit Logs
+      </button>
+
+    </div>
+
+    <p id="auditMessage" aria-live="polite">
+      Select View Audit Logs to retrieve administrative records.
+    </p>
+
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>Date and Time</th>
+            <th>Administrator</th>
+            <th>Administrator Email</th>
+            <th>Action</th>
+            <th>Vendor</th>
+            <th>Previous Status</th>
+            <th>New Status</th>
+            <th>Vendor Email</th>
+            <th>Record ID</th>
+          </tr>
+        </thead>
+
+        <tbody id="auditTableBody">
+          <tr>
+            <td colspan="9" class="empty-message">
+              Audit records have not been loaded.
             </td>
           </tr>
         </tbody>
@@ -360,6 +430,7 @@ footer {
 
 let customerRecords = [];
 let vendorRecords = [];
+let auditRecords = [];
 let vendorActionInProgress = false;
 
 // PLATFORM STATISTICS
@@ -661,11 +732,9 @@ function renderVendors(vendors) {
       if (index === 6) {
         const status = String(value).toLowerCase();
 
-        if (status === "active") {
-          cell.className = "status-active";
-        } else {
-          cell.className = "status-inactive";
-        }
+        cell.className = status === "active"
+          ? "status-active"
+          : "status-inactive";
       }
 
       if (index === 7) {
@@ -683,8 +752,6 @@ function renderVendors(vendors) {
       row.appendChild(cell);
 
     });
-
-    // VENDOR ACTIONS
 
     const actionCell = document.createElement("td");
     actionCell.className = "action-cell";
@@ -803,11 +870,12 @@ async function updateVendorVerification(vendorId, decision) {
 
     message.textContent = result.message;
 
-    // Refresh records to display the new verification status.
     await loadVendors();
 
-    // Keep the success message visible after refreshing.
     message.textContent = result.message;
+
+    // Refresh audit history after a successful decision.
+    await loadAuditLogs();
 
   } catch (error) {
 
@@ -852,6 +920,188 @@ function filterVendors() {
 
   document.getElementById("vendorMessage").textContent =
     filtered.length + " matching vendor record(s).";
+}
+
+
+// AUDIT LOG MANAGEMENT
+
+async function loadAuditLogs() {
+
+  const message = document.getElementById("auditMessage");
+  const loadButton = document.getElementById("loadAuditButton");
+  const refreshButton = document.getElementById("refreshAuditButton");
+
+  loadButton.disabled = true;
+  refreshButton.disabled = true;
+
+  message.textContent = "Loading audit records...";
+
+  try {
+
+    const response = await fetch("/api/admin/audit-logs", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store"
+    });
+
+    if (!response.ok) {
+      throw new Error("Unable to retrieve audit records. HTTP " + response.status);
+    }
+
+    const result = await response.json();
+
+    if (!result.success || !Array.isArray(result.auditLogs)) {
+      throw new Error("Audit records could not be loaded.");
+    }
+
+    auditRecords = result.auditLogs;
+    renderAuditLogs(auditRecords);
+
+    message.textContent =
+      "Successfully loaded " + auditRecords.length +
+      " audit record(s).";
+
+  } catch (error) {
+
+    message.textContent =
+      "Unable to load audit records. Please check your admin login and try again.";
+
+    console.error("FAME audit logs error:", error);
+
+  } finally {
+
+    loadButton.disabled = false;
+    refreshButton.disabled = false;
+
+  }
+}
+
+
+function renderAuditLogs(logs) {
+
+  const tableBody = document.getElementById("auditTableBody");
+  tableBody.replaceChildren();
+
+  if (logs.length === 0) {
+
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+
+    cell.colSpan = 9;
+    cell.className = "empty-message";
+    cell.textContent = "No audit records have been recorded yet.";
+
+    row.appendChild(cell);
+    tableBody.appendChild(row);
+    return;
+
+  }
+
+  logs.forEach(log => {
+
+    let details = {};
+
+    try {
+      details = log.details
+        ? JSON.parse(log.details)
+        : {};
+    } catch (error) {
+      details = {};
+    }
+
+    const row = document.createElement("tr");
+
+    const actionLabels = {
+      vendor_approved: "Vendor Approved",
+      vendor_rejected: "Vendor Rejected"
+    };
+
+    const action = actionLabels[log.action] || log.action || "Unknown action";
+
+    const values = [
+      formatDate(log.created_at),
+      log.admin_name || "Unknown administrator",
+      log.admin_email || "Not available",
+      action,
+      details.vendorName || "Not provided",
+      details.previousStatus || "Not available",
+      details.newStatus || "Not available",
+      details.vendorEmail || "Not available",
+      log.id
+    ];
+
+    values.forEach((value, index) => {
+
+      const cell = document.createElement("td");
+
+      cell.textContent =
+        value == null || value === ""
+          ? "Not available"
+          : String(value);
+
+      if (index === 3) {
+        cell.className = "audit-action";
+      }
+
+      if (index === 8) {
+        cell.className = "audit-details";
+      }
+
+      if (index === 6) {
+        cell.className =
+          String(value).toLowerCase() === "approved"
+            ? "status-active"
+            : String(value).toLowerCase() === "rejected"
+              ? "status-inactive"
+              : "";
+      }
+
+      row.appendChild(cell);
+
+    });
+
+    tableBody.appendChild(row);
+
+  });
+}
+
+
+function filterAuditLogs() {
+
+  const search = document.getElementById("auditSearch")
+    .value.trim().toLowerCase();
+
+  const filtered = auditRecords.filter(log => {
+
+    let details = {};
+
+    try {
+      details = log.details ? JSON.parse(log.details) : {};
+    } catch (error) {
+      details = {};
+    }
+
+    const searchableText = [
+      log.admin_name,
+      log.admin_email,
+      log.action,
+      log.target_type,
+      log.target_id,
+      log.created_at,
+      details.vendorName,
+      details.vendorEmail,
+      details.previousStatus,
+      details.newStatus
+    ].join(" ").toLowerCase();
+
+    return searchableText.includes(search);
+
+  });
+
+  renderAuditLogs(filtered);
+
+  document.getElementById("auditMessage").textContent =
+    filtered.length + " matching audit record(s).";
 }
 
 
