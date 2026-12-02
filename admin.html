@@ -5,1164 +5,561 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FAME Admin Dashboard</title>
-
 <style>
-:root {
-  --purple:#54208B;
-  --gold:#D4AF37;
-  --black:#080808;
-  --white:#FFFFFF;
-}
-* {box-sizing:border-box}
-body {
-  margin:0;
-  background:var(--black);
-  color:var(--white);
-  font-family:Arial,sans-serif;
-}
-header {
-  padding:22px;
-  background:var(--purple);
-  border-bottom:2px solid var(--gold);
-}
-.logo {
-  color:var(--gold);
-  font-size:27px;
-  font-weight:bold;
-}
-main {
-  max-width:1100px;
-  margin:auto;
-  padding:22px 16px;
-}
-h2 {color:var(--gold)}
-.stats {
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
-  gap:14px;
-  margin:25px 0;
-}
-.stat,.panel {
-  background:#17121D;
-  border:1px solid var(--gold);
-  border-radius:8px;
-  padding:20px 14px;
-}
-.stat h3,.panel h3 {
-  color:var(--gold);
-  font-size:15px;
-}
-.value {
-  font-size:24px;
-  font-weight:bold;
-  overflow-wrap:anywhere;
-}
-.panel {
-  margin:15px 0;
-  line-height:1.7;
-}
-button {
-  padding:12px 18px;
-  background:var(--gold);
-  color:var(--black);
-  border:0;
-  border-radius:5px;
-  font-weight:bold;
-  cursor:pointer;
-}
-button:disabled {
-  opacity:0.6;
-  cursor:not-allowed;
-}
-.approve-button {
-  background:#D4AF37;
-  margin:3px;
-}
-.reject-button {
-  background:#FFFFFF;
-  color:#080808;
-  border:1px solid #D4AF37;
-  margin:3px;
-}
-#statsMessage,
-#customerMessage,
-#vendorMessage,
-#auditMessage {
-  color:var(--gold);
-  font-size:14px;
-  margin:12px 0;
-}
-.customer-tools,.vendor-tools,.audit-tools {
-  display:flex;
-  flex-wrap:wrap;
-  gap:10px;
-  margin:15px 0;
-}
-input {
-  flex:1;
-  min-width:180px;
-  padding:12px;
-  border:1px solid var(--gold);
-  border-radius:5px;
-  background:#080808;
-  color:white;
-  font-size:15px;
-}
-input::placeholder {color:#bbb}
-.table-wrapper {
-  width:100%;
-  overflow-x:auto;
-  margin-top:15px;
-}
-table {
-  width:100%;
-  min-width:700px;
-  border-collapse:collapse;
-  background:#17121D;
-}
-th,td {
-  padding:12px;
-  text-align:left;
-  border:1px solid #49375B;
-  font-size:13px;
-  overflow-wrap:anywhere;
-}
-th {
-  background:var(--purple);
-  color:var(--gold);
-}
-td {color:var(--white)}
-.status-active,.status-pending {
-  color:var(--gold);
-  font-weight:bold;
-}
-.status-inactive {color:#ccc}
-.empty-message {
-  padding:18px;
-  color:#ccc;
-}
-.action-cell {
-  min-width:190px;
-}
-.audit-action {
-  color:var(--gold);
-  font-weight:bold;
-}
-.audit-details {
-  max-width:320px;
-  white-space:normal;
-  overflow-wrap:anywhere;
-}
-footer {
-  text-align:center;
-  padding:25px;
-  color:var(--gold);
-}
+:root{--purple:#54208B;--gold:#D4AF37;--black:#080808;--white:#FFFFFF}
+*{box-sizing:border-box}
+body{margin:0;background:var(--black);color:var(--white);font-family:Arial,sans-serif}
+header{padding:22px;background:var(--purple);border-bottom:2px solid var(--gold)}
+.logo{color:var(--gold);font-size:27px;font-weight:bold}
+main{max-width:1100px;margin:auto;padding:22px 16px}
+h2{color:var(--gold)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin:25px 0}
+.stat,.panel{background:#17121D;border:1px solid var(--gold);border-radius:8px;padding:20px 14px}
+.stat h3,.panel h3{color:var(--gold);font-size:15px}
+.value{font-size:24px;font-weight:bold;overflow-wrap:anywhere}
+.panel{margin:15px 0;line-height:1.7}
+button{padding:12px 18px;background:var(--gold);color:var(--black);border:0;border-radius:5px;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.6;cursor:not-allowed}
+.approve-button{background:#D4AF37;margin:3px}
+.reject-button{background:#fff;color:#080808;border:1px solid #D4AF37;margin:3px}
+#statsMessage,#customerMessage,#vendorMessage,#auditMessage,#productMessage{color:var(--gold);font-size:14px;margin:12px 0}
+.customer-tools,.vendor-tools,.audit-tools,.product-tools{display:flex;flex-wrap:wrap;gap:10px;margin:15px 0}
+input{flex:1;min-width:180px;padding:12px;border:1px solid var(--gold);border-radius:5px;background:#080808;color:white;font-size:15px}
+input::placeholder{color:#bbb}
+.table-wrapper{width:100%;overflow-x:auto;margin-top:15px}
+table{width:100%;min-width:700px;border-collapse:collapse;background:#17121D}
+th,td{padding:12px;text-align:left;border:1px solid #49375B;font-size:13px;overflow-wrap:anywhere}
+th{background:var(--purple);color:var(--gold)}
+td{color:var(--white)}
+.status-active,.status-pending{color:var(--gold);font-weight:bold}
+.status-inactive{color:#ccc}
+.empty-message{padding:18px;color:#ccc}
+.action-cell{min-width:190px}
+.audit-action{color:var(--gold);font-weight:bold}
+.audit-details{max-width:320px;white-space:normal;overflow-wrap:anywhere}
+footer{text-align:center;padding:25px;color:var(--gold)}
+.description-cell{min-width:220px;max-width:320px}
 </style>
 </head>
-
 <body>
-
 <header>
   <div class="logo">♛ FAME</div>
   <p>Platform Administration</p>
 </header>
 
 <main>
-
   <h2>Welcome, Platform Owner</h2>
   <p>Manage and monitor the FAME digital marketplace.</p>
 
   <h2>Platform Overview</h2>
-
-  <button type="button" id="refreshStats" onclick="loadAdminStats()">
-    Refresh Statistics
-  </button>
-
-  <p id="statsMessage" aria-live="polite">
-    Loading platform statistics...
-  </p>
+  <button type="button" id="refreshStats" onclick="loadAdminStats()">Refresh Statistics</button>
+  <p id="statsMessage" aria-live="polite">Loading platform statistics...</p>
 
   <div class="stats">
-
-    <div class="stat">
-      <h3>Total Customers</h3>
-      <div class="value" id="totalCustomers">--</div>
-    </div>
-
-    <div class="stat">
-      <h3>Total Vendors</h3>
-      <div class="value" id="totalVendors">--</div>
-    </div>
-
-    <div class="stat">
-      <h3>Total Transactions</h3>
-      <div class="value" id="totalTransactions">--</div>
-    </div>
-
-    <div class="stat">
-      <h3>Successful Transactions</h3>
-      <div class="value" id="successfulTransactions">--</div>
-    </div>
-
-    <div class="stat">
-      <h3>Platform Commission Revenue</h3>
-      <div class="value" id="platformRevenue">₦--</div>
-    </div>
-
+    <div class="stat"><h3>Total Customers</h3><div class="value" id="totalCustomers">--</div></div>
+    <div class="stat"><h3>Total Vendors</h3><div class="value" id="totalVendors">--</div></div>
+    <div class="stat"><h3>Total Transactions</h3><div class="value" id="totalTransactions">--</div></div>
+    <div class="stat"><h3>Successful Transactions</h3><div class="value" id="successfulTransactions">--</div></div>
+    <div class="stat"><h3>Platform Commission Revenue</h3><div class="value" id="platformRevenue">₦--</div></div>
   </div>
 
   <h2>Management Centre</h2>
 
   <div class="panel">
-
     <h3>Customer Management</h3>
     <p>View registered customers and their account information.</p>
-
-    <button type="button" id="loadCustomersButton" onclick="loadCustomers()">
-      View Customers
-    </button>
-
+    <button type="button" id="loadCustomersButton" onclick="loadCustomers()">View Customers</button>
     <div class="customer-tools">
-      <input
-        type="search"
-        id="customerSearch"
-        placeholder="Search name, email, phone or country..."
-        aria-label="Search customers"
-        oninput="filterCustomers()"
-      >
-
-      <button type="button" id="refreshCustomers" onclick="loadCustomers()">
-        Refresh Customers
-      </button>
+      <input type="search" id="customerSearch" placeholder="Search name, email, phone or country..." aria-label="Search customers" oninput="filterCustomers()">
+      <button type="button" id="refreshCustomers" onclick="loadCustomers()">Refresh Customers</button>
     </div>
-
-    <p id="customerMessage" aria-live="polite">
-      Select View Customers to load customer records.
-    </p>
-
+    <p id="customerMessage" aria-live="polite">Select View Customers to load customer records.</p>
     <div class="table-wrapper">
       <table>
-        <thead>
-          <tr>
-            <th>Full Name</th>
-            <th>Email</th>
-            <th>Phone</th>
-            <th>Country</th>
-            <th>Status</th>
-            <th>Registration Date</th>
-          </tr>
-        </thead>
-        <tbody id="customersTableBody">
-          <tr>
-            <td colspan="6" class="empty-message">
-              Customer records have not been loaded.
-            </td>
-          </tr>
-        </tbody>
+        <thead><tr><th>Full Name</th><th>Email</th><th>Phone</th><th>Country</th><th>Status</th><th>Registration Date</th></tr></thead>
+        <tbody id="customersTableBody"><tr><td colspan="6" class="empty-message">Customer records have not been loaded.</td></tr></tbody>
       </table>
     </div>
-
   </div>
 
-  <!-- VENDOR MANAGEMENT -->
-
   <div class="panel">
-
     <h3>Vendor Management</h3>
-    <p>
-      Review vendor applications, business information and verification status.
-      Approve or reject pending applications.
-    </p>
-
-    <button type="button" id="loadVendorsButton" onclick="loadVendors()">
-      View Vendors
-    </button>
-
+    <p>Review vendor applications, business information and verification status. Approve or reject pending applications.</p>
+    <button type="button" id="loadVendorsButton" onclick="loadVendors()">View Vendors</button>
     <div class="vendor-tools">
-      <input
-        type="search"
-        id="vendorSearch"
-        placeholder="Search business, name, email, phone or country..."
-        aria-label="Search vendors"
-        oninput="filterVendors()"
-      >
-
-      <button type="button" id="refreshVendors" onclick="loadVendors()">
-        Refresh Vendors
-      </button>
+      <input type="search" id="vendorSearch" placeholder="Search business, name, email, phone or country..." aria-label="Search vendors" oninput="filterVendors()">
+      <button type="button" id="refreshVendors" onclick="loadVendors()">Refresh Vendors</button>
     </div>
+    <p id="vendorMessage" aria-live="polite">Select View Vendors to load vendor records.</p>
+    <div class="table-wrapper">
+      <table>
+        <thead><tr><th>Business Name</th><th>Owner Name</th><th>Email</th><th>Business Phone</th><th>Country</th><th>Business Address</th><th>Account Status</th><th>Verification Status</th><th>Commission Rate</th><th>Registration Date</th><th>Actions</th></tr></thead>
+        <tbody id="vendorsTableBody"><tr><td colspan="11" class="empty-message">Vendor records have not been loaded.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
 
-    <p id="vendorMessage" aria-live="polite">
-      Select View Vendors to load vendor records.
-    </p>
-
+  <!-- VENDOR SERVICE REVIEW -->
+  <div class="panel">
+    <h3>Vendor Service Review</h3>
+    <p>Review services submitted by vendors before they become available in the FAME marketplace. Approve suitable services or reject submissions that do not meet platform requirements.</p>
+    <button type="button" id="loadProductsButton" onclick="loadProducts()">View Submitted Services</button>
+    <div class="product-tools">
+      <input type="search" id="productSearch" placeholder="Search business, service, category or email..." aria-label="Search submitted services" oninput="filterProducts()">
+      <button type="button" id="refreshProductsButton" onclick="loadProducts()">Refresh Services</button>
+    </div>
+    <p id="productMessage" aria-live="polite">Select View Submitted Services to retrieve vendor submissions.</p>
     <div class="table-wrapper">
       <table>
         <thead>
           <tr>
             <th>Business Name</th>
-            <th>Owner Name</th>
-            <th>Email</th>
-            <th>Business Phone</th>
-            <th>Country</th>
-            <th>Business Address</th>
-            <th>Account Status</th>
-            <th>Verification Status</th>
-            <th>Commission Rate</th>
-            <th>Registration Date</th>
+            <th>Vendor Email</th>
+            <th>Service Name</th>
+            <th>Category</th>
+            <th>Description</th>
+            <th>Vendor Price</th>
+            <th>Status</th>
+            <th>Date Submitted</th>
             <th>Actions</th>
           </tr>
         </thead>
-
-        <tbody id="vendorsTableBody">
-          <tr>
-            <td colspan="11" class="empty-message">
-              Vendor records have not been loaded.
-            </td>
-          </tr>
+        <tbody id="productsTableBody">
+          <tr><td colspan="9" class="empty-message">Service submissions have not been loaded.</td></tr>
         </tbody>
       </table>
     </div>
-
   </div>
 
-  <!-- AUDIT LOGS -->
-
   <div class="panel">
-
     <h3>Admin Audit Logs</h3>
-
-    <p>
-      Review administrative actions recorded by FAME, including vendor
-      approval and rejection decisions. These records are read-only.
-    </p>
-
-    <button type="button" id="loadAuditButton" onclick="loadAuditLogs()">
-      View Audit Logs
-    </button>
-
+    <p>Review administrative actions recorded by FAME, including vendor and service approval or rejection decisions. These records are read-only.</p>
+    <button type="button" id="loadAuditButton" onclick="loadAuditLogs()">View Audit Logs</button>
     <div class="audit-tools">
-
-      <input
-        type="search"
-        id="auditSearch"
-        placeholder="Search administrator, action, vendor or status..."
-        aria-label="Search audit logs"
-        oninput="filterAuditLogs()"
-      >
-
-      <button type="button" id="refreshAuditButton" onclick="loadAuditLogs()">
-        Refresh Audit Logs
-      </button>
-
+      <input type="search" id="auditSearch" placeholder="Search administrator, action, vendor or status..." aria-label="Search audit logs" oninput="filterAuditLogs()">
+      <button type="button" id="refreshAuditButton" onclick="loadAuditLogs()">Refresh Audit Logs</button>
     </div>
-
-    <p id="auditMessage" aria-live="polite">
-      Select View Audit Logs to retrieve administrative records.
-    </p>
-
+    <p id="auditMessage" aria-live="polite">Select View Audit Logs to retrieve administrative records.</p>
     <div class="table-wrapper">
       <table>
-        <thead>
-          <tr>
-            <th>Date and Time</th>
-            <th>Administrator</th>
-            <th>Administrator Email</th>
-            <th>Action</th>
-            <th>Vendor</th>
-            <th>Previous Status</th>
-            <th>New Status</th>
-            <th>Vendor Email</th>
-            <th>Record ID</th>
-          </tr>
-        </thead>
-
-        <tbody id="auditTableBody">
-          <tr>
-            <td colspan="9" class="empty-message">
-              Audit records have not been loaded.
-            </td>
-          </tr>
-        </tbody>
+        <thead><tr><th>Date and Time</th><th>Administrator</th><th>Administrator Email</th><th>Action</th><th>Vendor / Business</th><th>Previous Status</th><th>New Status</th><th>Vendor Email</th><th>Record ID</th></tr></thead>
+        <tbody id="auditTableBody"><tr><td colspan="9" class="empty-message">Audit records have not been loaded.</td></tr></tbody>
       </table>
     </div>
-
   </div>
 
-  <div class="panel">
-    <h3>Transactions</h3>
-    Monitor successful, pending and failed transactions.
-  </div>
+  <div class="panel"><h3>Transactions</h3>Monitor successful, pending and failed transactions.</div>
+  <div class="panel"><h3>Commission Management</h3>Configure vendor commissions and platform earnings.</div>
+  <div class="panel"><h3>Service Management</h3>Manage airtime, data, bills, gift cards and other services.</div>
+  <div class="panel"><h3>Withdrawals and Disputes</h3>Review withdrawal requests and customer complaints.</div>
+  <div class="panel"><h3>Platform Settings</h3>Manage platform configuration and operational settings.</div>
 
-  <div class="panel">
-    <h3>Commission Management</h3>
-    Configure vendor commissions and platform earnings.
-  </div>
-
-  <div class="panel">
-    <h3>Service Management</h3>
-    Manage airtime, data, bills, gift cards and other services.
-  </div>
-
-  <div class="panel">
-    <h3>Withdrawals and Disputes</h3>
-    Review withdrawal requests and customer complaints.
-  </div>
-
-  <div class="panel">
-    <h3>Platform Settings</h3>
-    Manage platform configuration and operational settings.
-  </div>
-
-  <p>
-    Additional administrative tools will be connected to the
-    secure, owner-authorised backend as development continues.
-  </p>
-
+  <p>Additional administrative tools will be connected to the secure, owner-authorised backend as development continues.</p>
   <button type="button" onclick="signOut()">Sign Out</button>
-
 </main>
 
 <footer>FAME — EXCELLENCE WITHOUT LIMITS</footer>
 
 <script>
+let customerRecords=[];
+let vendorRecords=[];
+let productRecords=[];
+let auditRecords=[];
+let vendorActionInProgress=false;
+let productActionInProgress=false;
 
-let customerRecords = [];
-let vendorRecords = [];
-let auditRecords = [];
-let vendorActionInProgress = false;
+function setText(id,value){
+  document.getElementById(id).textContent=value==null||value===""?"Not provided":String(value);
+}
+
+function formatDate(dateValue){
+  if(!dateValue)return "Not available";
+  let dateText=String(dateValue);
+  if(!/[zZ]|[+-]\d{2}:\d{2}$/.test(dateText))dateText=dateText.replace(" ","T")+"Z";
+  const date=new Date(dateText);
+  if(Number.isNaN(date.getTime()))return String(dateValue);
+  return date.toLocaleString("en-NG",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Lagos"});
+}
+
+async function readJsonResponse(response){
+  let result={};
+  try{result=await response.json()}catch(error){throw new Error("The server returned an invalid response.")}
+  if(!response.ok||!result.success)throw new Error(result.message||("Request failed. HTTP "+response.status));
+  return result;
+}
 
 // PLATFORM STATISTICS
-
-async function loadAdminStats() {
-
-  const message = document.getElementById("statsMessage");
-  const refreshButton = document.getElementById("refreshStats");
-
-  refreshButton.disabled = true;
-  message.textContent = "Loading platform statistics...";
-
-  try {
-
-    const response = await fetch("/api/admin/stats", {
-      method: "GET",
-      credentials: "same-origin",
-      cache: "no-store"
-    });
-
-    if (!response.ok) throw new Error("HTTP " + response.status);
-
-    const result = await response.json();
-
-    if (!result.success) throw new Error("Statistics could not be loaded.");
-
-    document.getElementById("totalCustomers").textContent =
-      Number(result.customers).toLocaleString();
-
-    document.getElementById("totalVendors").textContent =
-      Number(result.vendors).toLocaleString();
-
-    document.getElementById("totalTransactions").textContent =
-      Number(result.transactions).toLocaleString();
-
-    document.getElementById("successfulTransactions").textContent =
-      Number(result.successfulTransactions).toLocaleString();
-
-    document.getElementById("platformRevenue").textContent =
-      "₦" + Number(result.platformRevenueNaira).toLocaleString(
-        "en-NG",
-        { minimumFractionDigits:2, maximumFractionDigits:2 }
-      );
-
-    message.textContent = "Platform statistics loaded successfully.";
-
-  } catch (error) {
-
-    message.textContent =
-      "Unable to load statistics. Please refresh or log in again.";
-
-    console.error("FAME statistics error:", error);
-
-  } finally {
-
-    refreshButton.disabled = false;
-
-  }
+async function loadAdminStats(){
+  const message=document.getElementById("statsMessage");
+  const button=document.getElementById("refreshStats");
+  button.disabled=true;
+  message.textContent="Loading platform statistics...";
+  try{
+    const response=await fetch("/api/admin/stats",{credentials:"same-origin",cache:"no-store"});
+    const result=await readJsonResponse(response);
+    setText("totalCustomers",Number(result.customers||0).toLocaleString());
+    setText("totalVendors",Number(result.vendors||0).toLocaleString());
+    setText("totalTransactions",Number(result.transactions||0).toLocaleString());
+    setText("successfulTransactions",Number(result.successfulTransactions||0).toLocaleString());
+    document.getElementById("platformRevenue").textContent="₦"+Number(result.platformRevenueNaira||0).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
+    message.textContent="Platform statistics loaded successfully.";
+  }catch(error){
+    message.textContent="Unable to load statistics. Please refresh or log in again.";
+    console.error("FAME statistics error:",error);
+  }finally{button.disabled=false}
 }
-
 
 // CUSTOMER MANAGEMENT
-
-async function loadCustomers() {
-
-  const message = document.getElementById("customerMessage");
-  const loadButton = document.getElementById("loadCustomersButton");
-  const refreshButton = document.getElementById("refreshCustomers");
-
-  loadButton.disabled = true;
-  refreshButton.disabled = true;
-
-  message.textContent = "Loading customer records...";
-
-  try {
-
-    const response = await fetch("/api/admin/customers", {
-      method: "GET",
-      credentials: "same-origin",
-      cache: "no-store"
-    });
-
-    if (!response.ok) {
-      throw new Error("Unable to retrieve customers. HTTP " + response.status);
-    }
-
-    const result = await response.json();
-
-    if (!result.success || !Array.isArray(result.customers)) {
-      throw new Error("Customer records could not be loaded.");
-    }
-
-    customerRecords = result.customers;
+async function loadCustomers(){
+  const message=document.getElementById("customerMessage");
+  const buttons=["loadCustomersButton","refreshCustomers"];
+  buttons.forEach(id=>document.getElementById(id).disabled=true);
+  message.textContent="Loading customer records...";
+  try{
+    const response=await fetch("/api/admin/customers",{credentials:"same-origin",cache:"no-store"});
+    const result=await readJsonResponse(response);
+    if(!Array.isArray(result.customers))throw new Error("Customer records could not be loaded.");
+    customerRecords=result.customers;
     renderCustomers(customerRecords);
-
-    message.textContent =
-      "Successfully loaded " + customerRecords.length +
-      " customer record(s).";
-
-  } catch (error) {
-
-    message.textContent =
-      "Unable to load customers. Please check your admin login and try again.";
-
-    console.error("FAME customer error:", error);
-
-  } finally {
-
-    loadButton.disabled = false;
-    refreshButton.disabled = false;
-
-  }
+    message.textContent="Successfully loaded "+customerRecords.length+" customer record(s).";
+  }catch(error){
+    message.textContent=error.message||"Unable to load customers.";
+    console.error("FAME customer error:",error);
+  }finally{buttons.forEach(id=>document.getElementById(id).disabled=false)}
 }
 
-
-function renderCustomers(customers) {
-
-  const tableBody = document.getElementById("customersTableBody");
-  tableBody.replaceChildren();
-
-  if (customers.length === 0) {
-
-    const row = document.createElement("tr");
-    const cell = document.createElement("td");
-
-    cell.colSpan = 6;
-    cell.className = "empty-message";
-    cell.textContent = "No matching customer records found.";
-
-    row.appendChild(cell);
-    tableBody.appendChild(row);
-    return;
-
+function renderCustomers(records){
+  const body=document.getElementById("customersTableBody");
+  body.replaceChildren();
+  if(!records.length){
+    const row=body.insertRow();const cell=row.insertCell();
+    cell.colSpan=6;cell.className="empty-message";cell.textContent="No matching customer records found.";return;
   }
-
-  customers.forEach(customer => {
-
-    const row = document.createElement("tr");
-
-    const values = [
-      customer.full_name,
-      customer.email,
-      customer.phone,
-      customer.country,
-      customer.status,
-      formatDate(customer.created_at)
-    ];
-
-    values.forEach((value, index) => {
-
-      const cell = document.createElement("td");
-
-      cell.textContent = value == null || value === ""
-        ? "Not provided"
-        : String(value);
-
-      if (index === 4 && String(value).toLowerCase() === "active") {
-        cell.className = "status-active";
-      }
-
-      row.appendChild(cell);
-
+  records.forEach(customer=>{
+    const row=body.insertRow();
+    [customer.full_name,customer.email,customer.phone,customer.country,customer.status,formatDate(customer.created_at)].forEach((value,index)=>{
+      const cell=row.insertCell();cell.textContent=value==null||value===""?"Not provided":String(value);
+      if(index===4&&String(value).toLowerCase()==="active")cell.className="status-active";
     });
-
-    tableBody.appendChild(row);
-
   });
 }
 
-
-function filterCustomers() {
-
-  const search = document.getElementById("customerSearch")
-    .value.trim().toLowerCase();
-
-  const filtered = customerRecords.filter(customer => {
-
-    const searchableText = [
-      customer.full_name,
-      customer.email,
-      customer.phone,
-      customer.country,
-      customer.status
-    ].join(" ").toLowerCase();
-
-    return searchableText.includes(search);
-
-  });
-
+function filterCustomers(){
+  const search=document.getElementById("customerSearch").value.trim().toLowerCase();
+  const filtered=customerRecords.filter(item=>[item.full_name,item.email,item.phone,item.country,item.status].join(" ").toLowerCase().includes(search));
   renderCustomers(filtered);
-
-  document.getElementById("customerMessage").textContent =
-    filtered.length + " matching customer record(s).";
+  document.getElementById("customerMessage").textContent=filtered.length+" matching customer record(s).";
 }
-
 
 // VENDOR MANAGEMENT
-
-async function loadVendors() {
-
-  const message = document.getElementById("vendorMessage");
-  const loadButton = document.getElementById("loadVendorsButton");
-  const refreshButton = document.getElementById("refreshVendors");
-
-  loadButton.disabled = true;
-  refreshButton.disabled = true;
-
-  message.textContent = "Loading vendor records...";
-
-  try {
-
-    const response = await fetch("/api/admin/vendors", {
-      method: "GET",
-      credentials: "same-origin",
-      cache: "no-store"
-    });
-
-    if (!response.ok) {
-      throw new Error("Unable to retrieve vendors. HTTP " + response.status);
-    }
-
-    const result = await response.json();
-
-    if (!result.success || !Array.isArray(result.vendors)) {
-      throw new Error("Vendor records could not be loaded.");
-    }
-
-    vendorRecords = result.vendors;
+async function loadVendors(){
+  const message=document.getElementById("vendorMessage");
+  const buttons=["loadVendorsButton","refreshVendors"];
+  buttons.forEach(id=>document.getElementById(id).disabled=true);
+  message.textContent="Loading vendor records...";
+  try{
+    const response=await fetch("/api/admin/vendors",{credentials:"same-origin",cache:"no-store"});
+    const result=await readJsonResponse(response);
+    if(!Array.isArray(result.vendors))throw new Error("Vendor records could not be loaded.");
+    vendorRecords=result.vendors;
     renderVendors(vendorRecords);
-
-    message.textContent =
-      "Successfully loaded " + vendorRecords.length +
-      " vendor record(s).";
-
-  } catch (error) {
-
-    message.textContent =
-      "Unable to load vendors. Please check your admin login and try again.";
-
-    console.error("FAME vendor error:", error);
-
-  } finally {
-
-    loadButton.disabled = false;
-    refreshButton.disabled = false;
-
-  }
+    message.textContent="Successfully loaded "+vendorRecords.length+" vendor record(s).";
+  }catch(error){
+    message.textContent=error.message||"Unable to load vendors.";
+    console.error("FAME vendor error:",error);
+  }finally{buttons.forEach(id=>document.getElementById(id).disabled=false)}
 }
 
-
-function renderVendors(vendors) {
-
-  const tableBody = document.getElementById("vendorsTableBody");
-  tableBody.replaceChildren();
-
-  if (vendors.length === 0) {
-
-    const row = document.createElement("tr");
-    const cell = document.createElement("td");
-
-    cell.colSpan = 11;
-    cell.className = "empty-message";
-    cell.textContent = "No matching vendor records found.";
-
-    row.appendChild(cell);
-    tableBody.appendChild(row);
-    return;
-
+function renderVendors(records){
+  const body=document.getElementById("vendorsTableBody");
+  body.replaceChildren();
+  if(!records.length){
+    const row=body.insertRow();const cell=row.insertCell();
+    cell.colSpan=11;cell.className="empty-message";cell.textContent="No matching vendor records found.";return;
   }
-
-  vendors.forEach(vendor => {
-
-    const row = document.createElement("tr");
-
-    const values = [
-      vendor.business_name || "Business name not provided",
-      vendor.full_name,
-      vendor.email,
-      vendor.business_phone || vendor.phone,
-      vendor.country,
-      vendor.business_address,
-      vendor.status,
-      vendor.verification_status || "Profile incomplete",
-      vendor.commission_rate == null
-        ? "Not set"
-        : Number(vendor.commission_rate) + "%",
+  records.forEach(vendor=>{
+    const row=body.insertRow();
+    const values=[
+      vendor.business_name||"Business name not provided",
+      vendor.full_name,vendor.email,vendor.business_phone||vendor.phone,
+      vendor.country,vendor.business_address,vendor.status,
+      vendor.verification_status||"Profile incomplete",
+      vendor.commission_rate==null?"Not set":Number(vendor.commission_rate)+"%",
       formatDate(vendor.created_at)
     ];
-
-    values.forEach((value, index) => {
-
-      const cell = document.createElement("td");
-
-      cell.textContent =
-        value == null || value === ""
-          ? "Not provided"
-          : String(value);
-
-      if (index === 6) {
-        const status = String(value).toLowerCase();
-
-        cell.className = status === "active"
-          ? "status-active"
-          : "status-inactive";
+    values.forEach((value,index)=>{
+      const cell=row.insertCell();
+      cell.textContent=value==null||value===""?"Not provided":String(value);
+      if(index===6)cell.className=String(value).toLowerCase()==="active"?"status-active":"status-inactive";
+      if(index===7){
+        const status=String(value).toLowerCase();
+        cell.className=status==="pending"?"status-pending":status==="approved"?"status-active":"status-inactive";
       }
-
-      if (index === 7) {
-        const status = String(value).toLowerCase();
-
-        if (status === "pending") {
-          cell.className = "status-pending";
-        } else if (status === "approved") {
-          cell.className = "status-active";
-        } else {
-          cell.className = "status-inactive";
-        }
-      }
-
-      row.appendChild(cell);
-
     });
-
-    const actionCell = document.createElement("td");
-    actionCell.className = "action-cell";
-
-    if (
-      String(vendor.verification_status || "").toLowerCase() === "pending"
-    ) {
-
-      const approveButton = document.createElement("button");
-
-      approveButton.type = "button";
-      approveButton.className = "approve-button";
-      approveButton.textContent = "Approve";
-      approveButton.setAttribute(
-        "aria-label",
-        "Approve " + (vendor.business_name || vendor.full_name)
-      );
-
-      approveButton.addEventListener("click", () => {
-        updateVendorVerification(vendor.id, "approve");
-      });
-
-      const rejectButton = document.createElement("button");
-
-      rejectButton.type = "button";
-      rejectButton.className = "reject-button";
-      rejectButton.textContent = "Reject";
-      rejectButton.setAttribute(
-        "aria-label",
-        "Reject " + (vendor.business_name || vendor.full_name)
-      );
-
-      rejectButton.addEventListener("click", () => {
-        updateVendorVerification(vendor.id, "reject");
-      });
-
-      actionCell.appendChild(approveButton);
-      actionCell.appendChild(rejectButton);
-
-    } else {
-
-      actionCell.textContent = "No action available";
-
-    }
-
-    row.appendChild(actionCell);
-    tableBody.appendChild(row);
-
+    const action=row.insertCell();action.className="action-cell";
+    if(String(vendor.verification_status||"").toLowerCase()==="pending"){
+      const approve=document.createElement("button");
+      approve.type="button";approve.className="approve-button";approve.textContent="Approve";
+      approve.addEventListener("click",()=>updateVendorVerification(vendor.id,"approve"));
+      const reject=document.createElement("button");
+      reject.type="button";reject.className="reject-button";reject.textContent="Reject";
+      reject.addEventListener("click",()=>updateVendorVerification(vendor.id,"reject"));
+      action.append(approve,reject);
+    }else action.textContent="No action available";
   });
 }
 
-
-// APPROVE OR REJECT VENDOR
-
-async function updateVendorVerification(vendorId, decision) {
-
-  if (vendorActionInProgress) return;
-
-  const vendor = vendorRecords.find(item => item.id === vendorId);
-
-  if (!vendor) {
-    document.getElementById("vendorMessage").textContent =
-      "Vendor record not found. Refresh the list.";
+async function updateVendorVerification(vendorId,decision){
+  if(vendorActionInProgress)return;
+  const vendor=vendorRecords.find(item=>item.id===vendorId);
+  if(!vendor||String(vendor.verification_status||"").toLowerCase()!=="pending"){
+    document.getElementById("vendorMessage").textContent="Only pending applications can be reviewed. Refresh the list.";
     return;
   }
-
-  if (
-    String(vendor.verification_status || "").toLowerCase() !== "pending"
-  ) {
-    document.getElementById("vendorMessage").textContent =
-      "Only pending applications can be reviewed.";
-    return;
-  }
-
-  const businessName =
-    vendor.business_name || vendor.full_name || "this vendor";
-
-  const actionText = decision === "approve" ? "approve" : "reject";
-
-  const confirmed = window.confirm(
-    "Are you sure you want to " + actionText +
-    " the verification application for " + businessName + "?"
-  );
-
-  if (!confirmed) return;
-
-  vendorActionInProgress = true;
-
-  const message = document.getElementById("vendorMessage");
-
-  message.textContent =
-    "Updating vendor verification. Please wait...";
-
-  try {
-
-    const response = await fetch("/api/admin/vendor-verification", {
-      method: "POST",
-      credentials: "same-origin",
-      cache: "no-store",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        vendorId: vendorId,
-        decision: decision
-      })
+  const name=vendor.business_name||vendor.full_name||"this vendor";
+  if(!window.confirm("Are you sure you want to "+decision+" the verification application for "+name+"?"))return;
+  vendorActionInProgress=true;
+  const message=document.getElementById("vendorMessage");
+  message.textContent="Updating vendor verification. Please wait...";
+  try{
+    const response=await fetch("/api/admin/vendor-verification",{
+      method:"POST",credentials:"same-origin",cache:"no-store",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({vendorId,decision})
     });
-
-    const result = await response.json();
-
-    if (!response.ok || !result.success) {
-      throw new Error(
-        result.message || "Vendor verification could not be updated."
-      );
-    }
-
-    message.textContent = result.message;
-
+    const result=await readJsonResponse(response);
+    message.textContent=result.message||"Vendor verification updated.";
     await loadVendors();
-
-    message.textContent = result.message;
-
-    // Refresh audit history after a successful decision.
     await loadAuditLogs();
-
-  } catch (error) {
-
-    message.textContent =
-      error.message || "Unable to update vendor verification.";
-
-    console.error("FAME vendor approval error:", error);
-
-  } finally {
-
-    vendorActionInProgress = false;
-
-  }
+  }catch(error){
+    message.textContent=error.message||"Unable to update vendor verification.";
+    console.error("FAME vendor approval error:",error);
+  }finally{vendorActionInProgress=false}
 }
 
-
-function filterVendors() {
-
-  const search = document.getElementById("vendorSearch")
-    .value.trim().toLowerCase();
-
-  const filtered = vendorRecords.filter(vendor => {
-
-    const searchableText = [
-      vendor.business_name,
-      vendor.full_name,
-      vendor.email,
-      vendor.phone,
-      vendor.business_phone,
-      vendor.country,
-      vendor.business_address,
-      vendor.status,
-      vendor.verification_status,
-      vendor.commission_rate
-    ].join(" ").toLowerCase();
-
-    return searchableText.includes(search);
-
-  });
-
+function filterVendors(){
+  const search=document.getElementById("vendorSearch").value.trim().toLowerCase();
+  const filtered=vendorRecords.filter(item=>[
+    item.business_name,item.full_name,item.email,item.phone,item.business_phone,
+    item.country,item.business_address,item.status,item.verification_status,item.commission_rate
+  ].join(" ").toLowerCase().includes(search));
   renderVendors(filtered);
-
-  document.getElementById("vendorMessage").textContent =
-    filtered.length + " matching vendor record(s).";
+  document.getElementById("vendorMessage").textContent=filtered.length+" matching vendor record(s).";
 }
 
+// SERVICE REVIEW
+async function loadProducts(){
+  const message=document.getElementById("productMessage");
+  const buttons=["loadProductsButton","refreshProductsButton"];
+  buttons.forEach(id=>document.getElementById(id).disabled=true);
+  message.textContent="Loading vendor service submissions...";
+  try{
+    const response=await fetch("/api/admin/products",{credentials:"same-origin",cache:"no-store"});
+    const result=await readJsonResponse(response);
+    if(!Array.isArray(result.products))throw new Error("The server response did not contain a service list.");
+    productRecords=result.products;
+    renderProducts(productRecords);
+    const pending=productRecords.filter(item=>String(item.status).toLowerCase()==="pending").length;
+    message.textContent="Loaded "+productRecords.length+" service record(s). "+pending+" awaiting review.";
+  }catch(error){
+    message.textContent=error.message||"Unable to load vendor services. Please try again.";
+    console.error("FAME service review loading error:",error);
+  }finally{buttons.forEach(id=>document.getElementById(id).disabled=false)}
+}
 
-// AUDIT LOG MANAGEMENT
+function productPrice(product){
+  const kobo=Number(product.price_kobo);
+  if(!Number.isFinite(kobo))return "Not available";
+  return "₦"+(kobo/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
+}
 
-async function loadAuditLogs() {
-
-  const message = document.getElementById("auditMessage");
-  const loadButton = document.getElementById("loadAuditButton");
-  const refreshButton = document.getElementById("refreshAuditButton");
-
-  loadButton.disabled = true;
-  refreshButton.disabled = true;
-
-  message.textContent = "Loading audit records...";
-
-  try {
-
-    const response = await fetch("/api/admin/audit-logs", {
-      method: "GET",
-      credentials: "same-origin",
-      cache: "no-store"
+function renderProducts(records){
+  const body=document.getElementById("productsTableBody");
+  body.replaceChildren();
+  if(!records.length){
+    const row=body.insertRow();const cell=row.insertCell();
+    cell.colSpan=9;cell.className="empty-message";cell.textContent="No matching vendor service submissions found.";return;
+  }
+  records.forEach(product=>{
+    const row=body.insertRow();
+    const business=product.business_name||product.vendor_name||"Business not provided";
+    const name=product.name||product.product_name||"Unnamed service";
+    const values=[
+      business,
+      product.vendor_email||"Not available",
+      name,
+      product.category||"Not provided",
+      product.description||"No description provided",
+      productPrice(product),
+      product.status||"Unknown",
+      formatDate(product.created_at)
+    ];
+    values.forEach((value,index)=>{
+      const cell=row.insertCell();
+      cell.textContent=String(value);
+      if(index===4)cell.className="description-cell";
+      if(index===6){
+        const status=String(value).toLowerCase();
+        cell.className=status==="pending"?"status-pending":status==="active"?"status-active":"status-inactive";
+      }
     });
-
-    if (!response.ok) {
-      throw new Error("Unable to retrieve audit records. HTTP " + response.status);
+    const action=row.insertCell();action.className="action-cell";
+    if(String(product.status||"").toLowerCase()==="pending"){
+      const approve=document.createElement("button");
+      approve.type="button";approve.className="approve-button";approve.textContent="Approve";
+      approve.addEventListener("click",()=>reviewProduct(product.id||product.product_id,"approve"));
+      const reject=document.createElement("button");
+      reject.type="button";reject.className="reject-button";reject.textContent="Reject";
+      reject.addEventListener("click",()=>reviewProduct(product.id||product.product_id,"reject"));
+      action.append(approve,reject);
+    }else{
+      action.textContent=String(product.status).toLowerCase()==="active"?"Approved":"No action available";
     }
-
-    const result = await response.json();
-
-    if (!result.success || !Array.isArray(result.auditLogs)) {
-      throw new Error("Audit records could not be loaded.");
-    }
-
-    auditRecords = result.auditLogs;
-    renderAuditLogs(auditRecords);
-
-    message.textContent =
-      "Successfully loaded " + auditRecords.length +
-      " audit record(s).";
-
-  } catch (error) {
-
-    message.textContent =
-      "Unable to load audit records. Please check your admin login and try again.";
-
-    console.error("FAME audit logs error:", error);
-
-  } finally {
-
-    loadButton.disabled = false;
-    refreshButton.disabled = false;
-
-  }
+  });
 }
 
+function filterProducts(){
+  const search=document.getElementById("productSearch").value.trim().toLowerCase();
+  const filtered=productRecords.filter(item=>[
+    item.business_name,item.vendor_name,item.vendor_email,item.name,item.product_name,
+    item.category,item.description,item.status
+  ].join(" ").toLowerCase().includes(search));
+  renderProducts(filtered);
+  document.getElementById("productMessage").textContent=filtered.length+" matching service record(s).";
+}
 
-function renderAuditLogs(logs) {
-
-  const tableBody = document.getElementById("auditTableBody");
-  tableBody.replaceChildren();
-
-  if (logs.length === 0) {
-
-    const row = document.createElement("tr");
-    const cell = document.createElement("td");
-
-    cell.colSpan = 9;
-    cell.className = "empty-message";
-    cell.textContent = "No audit records have been recorded yet.";
-
-    row.appendChild(cell);
-    tableBody.appendChild(row);
+async function reviewProduct(productId,decision){
+  if(productActionInProgress)return;
+  if(!productId){
+    document.getElementById("productMessage").textContent="This service record has no valid ID. Refresh the list.";
     return;
-
   }
+  const product=productRecords.find(item=>(item.id||item.product_id)===productId);
+  if(!product||String(product.status||"").toLowerCase()!=="pending"){
+    document.getElementById("productMessage").textContent="Only pending services can be reviewed. Refresh the list.";
+    return;
+  }
+  const productName=product.name||product.product_name||"this service";
+  const business=product.business_name||product.vendor_name||"the vendor";
+  const confirmed=window.confirm(
+    "Are you sure you want to "+decision+" '"+productName+"' submitted by "+business+"?"
+  );
+  if(!confirmed)return;
 
-  logs.forEach(log => {
+  productActionInProgress=true;
+  const message=document.getElementById("productMessage");
+  message.textContent="Submitting your service review decision...";
+  try{
+    const response=await fetch("/api/admin/product-review",{
+      method:"POST",
+      credentials:"same-origin",
+      cache:"no-store",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({productId,decision})
+    });
+    const result=await readJsonResponse(response);
+    message.textContent=result.message||"Service review decision saved.";
+    await loadProducts();
+    await loadAuditLogs();
+  }catch(error){
+    message.textContent=error.message||"Unable to review this service.";
+    console.error("FAME product review error:",error);
+  }finally{productActionInProgress=false}
+}
 
-    let details = {};
+// AUDIT LOGS
+async function loadAuditLogs(){
+  const message=document.getElementById("auditMessage");
+  const buttons=["loadAuditButton","refreshAuditButton"];
+  buttons.forEach(id=>document.getElementById(id).disabled=true);
+  message.textContent="Loading audit records...";
+  try{
+    const response=await fetch("/api/admin/audit-logs",{credentials:"same-origin",cache:"no-store"});
+    const result=await readJsonResponse(response);
+    if(!Array.isArray(result.auditLogs))throw new Error("Audit records could not be loaded.");
+    auditRecords=result.auditLogs;
+    renderAuditLogs(auditRecords);
+    message.textContent="Successfully loaded "+auditRecords.length+" audit record(s).";
+  }catch(error){
+    message.textContent=error.message||"Unable to load audit records.";
+    console.error("FAME audit logs error:",error);
+  }finally{buttons.forEach(id=>document.getElementById(id).disabled=false)}
+}
 
-    try {
-      details = log.details
-        ? JSON.parse(log.details)
-        : {};
-    } catch (error) {
-      details = {};
-    }
+function getLogDetails(log){
+  try{return log.details?JSON.parse(log.details):{}}catch(error){return {}}
+}
 
-    const row = document.createElement("tr");
+function auditActionLabel(action){
+  const labels={
+    vendor_approved:"Vendor Approved",
+    vendor_rejected:"Vendor Rejected",
+    vendor_product_approved:"Service Approved",
+    vendor_product_rejected:"Service Rejected"
+  };
+  return labels[action]||action||"Unknown action";
+}
 
-    const actionLabels = {
-      vendor_approved: "Vendor Approved",
-      vendor_rejected: "Vendor Rejected"
-    };
-
-    const action = actionLabels[log.action] || log.action || "Unknown action";
-
-    const values = [
+function renderAuditLogs(records){
+  const body=document.getElementById("auditTableBody");
+  body.replaceChildren();
+  if(!records.length){
+    const row=body.insertRow();const cell=row.insertCell();
+    cell.colSpan=9;cell.className="empty-message";cell.textContent="No audit records have been recorded yet.";return;
+  }
+  records.forEach(log=>{
+    const details=getLogDetails(log);
+    const row=body.insertRow();
+    const values=[
       formatDate(log.created_at),
-      log.admin_name || "Unknown administrator",
-      log.admin_email || "Not available",
-      action,
-      details.vendorName || "Not provided",
-      details.previousStatus || "Not available",
-      details.newStatus || "Not available",
-      details.vendorEmail || "Not available",
+      log.admin_name||"Unknown administrator",
+      log.admin_email||"Not available",
+      auditActionLabel(log.action),
+      details.vendorName||details.businessName||details.productName||"Not provided",
+      details.previousStatus||"Not available",
+      details.newStatus||"Not available",
+      details.vendorEmail||"Not available",
       log.id
     ];
-
-    values.forEach((value, index) => {
-
-      const cell = document.createElement("td");
-
-      cell.textContent =
-        value == null || value === ""
-          ? "Not available"
-          : String(value);
-
-      if (index === 3) {
-        cell.className = "audit-action";
+    values.forEach((value,index)=>{
+      const cell=row.insertCell();
+      cell.textContent=value==null||value===""?"Not available":String(value);
+      if(index===3)cell.className="audit-action";
+      if(index===8)cell.className="audit-details";
+      if(index===6){
+        const status=String(value).toLowerCase();
+        cell.className=status==="approved"||status==="active"?"status-active":status==="rejected"||status==="inactive"?"status-inactive":"";
       }
-
-      if (index === 8) {
-        cell.className = "audit-details";
-      }
-
-      if (index === 6) {
-        cell.className =
-          String(value).toLowerCase() === "approved"
-            ? "status-active"
-            : String(value).toLowerCase() === "rejected"
-              ? "status-inactive"
-              : "";
-      }
-
-      row.appendChild(cell);
-
     });
-
-    tableBody.appendChild(row);
-
   });
 }
 
-
-function filterAuditLogs() {
-
-  const search = document.getElementById("auditSearch")
-    .value.trim().toLowerCase();
-
-  const filtered = auditRecords.filter(log => {
-
-    let details = {};
-
-    try {
-      details = log.details ? JSON.parse(log.details) : {};
-    } catch (error) {
-      details = {};
-    }
-
-    const searchableText = [
-      log.admin_name,
-      log.admin_email,
-      log.action,
-      log.target_type,
-      log.target_id,
-      log.created_at,
-      details.vendorName,
-      details.vendorEmail,
-      details.previousStatus,
-      details.newStatus
-    ].join(" ").toLowerCase();
-
-    return searchableText.includes(search);
-
+function filterAuditLogs(){
+  const search=document.getElementById("auditSearch").value.trim().toLowerCase();
+  const filtered=auditRecords.filter(log=>{
+    const details=getLogDetails(log);
+    return [
+      log.admin_name,log.admin_email,log.action,log.target_type,log.target_id,
+      log.created_at,details.vendorName,details.businessName,details.productName,
+      details.vendorEmail,details.previousStatus,details.newStatus
+    ].join(" ").toLowerCase().includes(search);
   });
-
   renderAuditLogs(filtered);
-
-  document.getElementById("auditMessage").textContent =
-    filtered.length + " matching audit record(s).";
+  document.getElementById("auditMessage").textContent=filtered.length+" matching audit record(s).";
 }
-
-
-// DATE FORMATTING
-
-function formatDate(dateValue) {
-
-  if (!dateValue) return "Not available";
-
-  let dateText = String(dateValue);
-
-  if (!/[zZ]|[+-]\d{2}:\d{2}$/.test(dateText)) {
-    dateText = dateText.replace(" ", "T") + "Z";
-  }
-
-  const date = new Date(dateText);
-
-  if (Number.isNaN(date.getTime())) {
-    return String(dateValue);
-  }
-
-  return date.toLocaleString("en-NG", {
-    dateStyle:"medium",
-    timeStyle:"short",
-    timeZone:"Africa/Lagos"
-  });
-}
-
 
 // SIGN OUT
-
-async function signOut() {
-
-  try {
-
-    const response = await fetch("/api/logout", {
-      method:"POST",
-      credentials:"same-origin"
-    });
-
-    const result = await response.json();
-
-    if (result.success) {
-      window.location.replace("/login.html");
-    } else {
-      alert("Unable to sign out. Please try again.");
-    }
-
-  } catch (error) {
-
-    alert("Connection error. Please try again.");
-
-  }
+async function signOut(){
+  try{
+    const response=await fetch("/api/logout",{method:"POST",credentials:"same-origin"});
+    const result=await response.json();
+    if(result.success)window.location.replace("/login.html");
+    else alert("Unable to sign out. Please try again.");
+  }catch(error){alert("Connection error. Please try again.")}
 }
 
-
 // INITIAL LOAD
-
 loadAdminStats();
-
 </script>
-
 </body>
 </html>
