@@ -1,4 +1,3 @@
-
 async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
 
@@ -695,7 +694,7 @@ export default {
       }
     }
 
-    // PUBLIC REGISTRATION: CUSTOMERS AND VENDORS ONLY
+    // PUBLIC REGISTRATION: CUSTOMERS AND VENDORS
     if (
       url.pathname === "/api/register" &&
       request.method === "POST"
@@ -747,9 +746,10 @@ export default {
 
         const userId = crypto.randomUUID();
         const walletId = crypto.randomUUID();
+        const vendorId = crypto.randomUUID();
         const passwordHash = await hashPassword(password);
 
-        await env.DB.batch([
+        const statements = [
           env.DB.prepare(`
             INSERT INTO users
             (id, full_name, email, phone, country, account_type, password_hash)
@@ -768,11 +768,44 @@ export default {
             INSERT INTO wallets (id, user_id, currency)
             VALUES (?, ?, 'NGN')
           `).bind(walletId, userId)
-        ]);
+        ];
+
+        // AUTOMATIC VENDOR BUSINESS PROFILE
+        // New vendor accounts begin with pending verification.
+        if (accountType === "vendor") {
+          statements.push(
+            env.DB.prepare(`
+              INSERT INTO vendors
+              (
+                id,
+                user_id,
+                business_name,
+                business_phone,
+                verification_status
+              )
+              SELECT ?, ?, ?, ?, 'pending'
+              WHERE EXISTS (
+                SELECT 1 FROM users
+                WHERE id = ? AND account_type = 'vendor'
+              )
+            `).bind(
+              vendorId,
+              userId,
+              fullName,
+              phone,
+              userId
+            )
+          );
+        }
+
+        // Save the user, wallet and vendor profile together.
+        await env.DB.batch(statements);
 
         return Response.json({
           success: true,
-          message: "Your FAME account has been created."
+          message: accountType === "vendor"
+            ? "Your FAME vendor account and business profile have been created. Your verification status is pending."
+            : "Your FAME account has been created."
         }, {
           status: 201,
           headers: {
