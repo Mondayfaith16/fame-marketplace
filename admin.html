@@ -31,7 +31,7 @@ header {
   font-weight:bold;
 }
 main {
-  max-width:1000px;
+  max-width:1100px;
   margin:auto;
   padding:22px 16px;
 }
@@ -74,12 +74,12 @@ button:disabled {
   opacity:0.6;
   cursor:not-allowed;
 }
-#statsMessage,#customerMessage {
+#statsMessage,#customerMessage,#vendorMessage {
   color:var(--gold);
   font-size:14px;
   margin:12px 0;
 }
-.customer-tools {
+.customer-tools,.vendor-tools {
   display:flex;
   flex-wrap:wrap;
   gap:10px;
@@ -124,8 +124,15 @@ td {
   color:var(--white);
 }
 .status-active {
-  color:#D4AF37;
+  color:var(--gold);
   font-weight:bold;
+}
+.status-pending {
+  color:var(--gold);
+  font-weight:bold;
+}
+.status-inactive {
+  color:#ccc;
 }
 .empty-message {
   padding:18px;
@@ -192,6 +199,8 @@ footer {
 
   <h2>Management Centre</h2>
 
+  <!-- CUSTOMER MANAGEMENT -->
+
   <div class="panel">
 
     <h3>Customer Management</h3>
@@ -251,9 +260,71 @@ footer {
 
   </div>
 
+  <!-- VENDOR MANAGEMENT -->
+
   <div class="panel">
+
     <h3>Vendor Management</h3>
-    Review vendor applications and manage vendor accounts.
+
+    <p>
+      Review vendor applications, business information and verification status.
+    </p>
+
+    <button type="button" id="loadVendorsButton"
+      onclick="loadVendors()">
+      View Vendors
+    </button>
+
+    <div class="vendor-tools">
+
+      <input
+        type="search"
+        id="vendorSearch"
+        placeholder="Search business, name, email, phone or country..."
+        aria-label="Search vendors"
+        oninput="filterVendors()"
+      >
+
+      <button type="button" id="refreshVendors"
+        onclick="loadVendors()">
+        Refresh Vendors
+      </button>
+
+    </div>
+
+    <p id="vendorMessage" aria-live="polite">
+      Select View Vendors to load vendor records.
+    </p>
+
+    <div class="table-wrapper">
+
+      <table>
+        <thead>
+          <tr>
+            <th>Business Name</th>
+            <th>Owner Name</th>
+            <th>Email</th>
+            <th>Business Phone</th>
+            <th>Country</th>
+            <th>Business Address</th>
+            <th>Account Status</th>
+            <th>Verification Status</th>
+            <th>Commission Rate</th>
+            <th>Registration Date</th>
+          </tr>
+        </thead>
+
+        <tbody id="vendorsTableBody">
+          <tr>
+            <td colspan="10" class="empty-message">
+              Vendor records have not been loaded.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+    </div>
+
   </div>
 
   <div class="panel">
@@ -295,6 +366,9 @@ footer {
 <script>
 
 let customerRecords = [];
+let vendorRecords = [];
+
+// PLATFORM STATISTICS
 
 async function loadAdminStats() {
 
@@ -361,6 +435,8 @@ async function loadAdminStats() {
 
 }
 
+
+// CUSTOMER MANAGEMENT
 
 async function loadCustomers() {
 
@@ -501,13 +577,192 @@ function filterCustomers() {
 }
 
 
+// VENDOR MANAGEMENT
+
+async function loadVendors() {
+
+  const message = document.getElementById("vendorMessage");
+  const loadButton = document.getElementById("loadVendorsButton");
+  const refreshButton = document.getElementById("refreshVendors");
+
+  loadButton.disabled = true;
+  refreshButton.disabled = true;
+
+  message.textContent = "Loading vendor records...";
+
+  try {
+
+    const response = await fetch("/api/admin/vendors", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store"
+    });
+
+    if (!response.ok) {
+      throw new Error("Unable to retrieve vendors. HTTP " + response.status);
+    }
+
+    const result = await response.json();
+
+    if (!result.success || !Array.isArray(result.vendors)) {
+      throw new Error("Vendor records could not be loaded.");
+    }
+
+    vendorRecords = result.vendors;
+
+    renderVendors(vendorRecords);
+
+    message.textContent =
+      "Successfully loaded " + vendorRecords.length +
+      " vendor record(s).";
+
+  } catch (error) {
+
+    message.textContent =
+      "Unable to load vendors. Please check your admin login and try again.";
+
+    console.error("FAME vendor error:", error);
+
+  } finally {
+
+    loadButton.disabled = false;
+    refreshButton.disabled = false;
+
+  }
+
+}
+
+
+function renderVendors(vendors) {
+
+  const tableBody = document.getElementById("vendorsTableBody");
+
+  tableBody.replaceChildren();
+
+  if (vendors.length === 0) {
+
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+
+    cell.colSpan = 10;
+    cell.className = "empty-message";
+    cell.textContent = "No matching vendor records found.";
+
+    row.appendChild(cell);
+    tableBody.appendChild(row);
+
+    return;
+
+  }
+
+  vendors.forEach(vendor => {
+
+    const row = document.createElement("tr");
+
+    const values = [
+      vendor.business_name || "Business name not provided",
+      vendor.full_name,
+      vendor.email,
+      vendor.business_phone || vendor.phone,
+      vendor.country,
+      vendor.business_address,
+      vendor.status,
+      vendor.verification_status || "Profile incomplete",
+      vendor.commission_rate == null
+        ? "Not set"
+        : Number(vendor.commission_rate) + "%",
+      formatDate(vendor.created_at)
+    ];
+
+    values.forEach((value, index) => {
+
+      const cell = document.createElement("td");
+
+      cell.textContent =
+        value == null || value === ""
+          ? "Not provided"
+          : String(value);
+
+      if (index === 6) {
+        const status = String(value).toLowerCase();
+
+        if (status === "active") {
+          cell.className = "status-active";
+        } else if (status !== "not provided") {
+          cell.className = "status-inactive";
+        }
+      }
+
+      if (index === 7) {
+        const status = String(value).toLowerCase();
+
+        if (status === "pending") {
+          cell.className = "status-pending";
+        } else if (status === "verified" || status === "approved") {
+          cell.className = "status-active";
+        } else {
+          cell.className = "status-inactive";
+        }
+      }
+
+      row.appendChild(cell);
+
+    });
+
+    tableBody.appendChild(row);
+
+  });
+
+}
+
+
+function filterVendors() {
+
+  const search = document.getElementById("vendorSearch")
+    .value.trim().toLowerCase();
+
+  const filtered = vendorRecords.filter(vendor => {
+
+    const searchableText = [
+      vendor.business_name,
+      vendor.full_name,
+      vendor.email,
+      vendor.phone,
+      vendor.business_phone,
+      vendor.country,
+      vendor.business_address,
+      vendor.status,
+      vendor.verification_status,
+      vendor.commission_rate
+    ].join(" ").toLowerCase();
+
+    return searchableText.includes(search);
+
+  });
+
+  renderVendors(filtered);
+
+  document.getElementById("vendorMessage").textContent =
+    filtered.length + " matching vendor record(s).";
+
+}
+
+
+// DATE FORMATTING
+
 function formatDate(dateValue) {
 
   if (!dateValue) {
     return "Not available";
   }
 
-  const date = new Date(dateValue.replace(" ", "T") + "Z");
+  let dateText = String(dateValue);
+
+  if (!/[zZ]|[+-]\d{2}:\d{2}$/.test(dateText)) {
+    dateText = dateText.replace(" ", "T") + "Z";
+  }
+
+  const date = new Date(dateText);
 
   if (Number.isNaN(date.getTime())) {
     return String(dateValue);
@@ -521,6 +776,8 @@ function formatDate(dateValue) {
 
 }
 
+
+// SIGN OUT
 
 async function signOut() {
 
@@ -551,6 +808,8 @@ async function signOut() {
 
 }
 
+
+// INITIAL LOAD
 
 loadAdminStats();
 
