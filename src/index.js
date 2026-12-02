@@ -533,7 +533,7 @@ export default {
       }
     }
 
-    // ADMIN-ONLY VENDOR APPROVAL AND REJECTION
+    // ADMIN-ONLY VENDOR APPROVAL, REJECTION AND AUDIT LOGGING
     if (
       url.pathname === "/api/admin/vendor-verification" &&
       request.method === "POST"
@@ -587,8 +587,11 @@ export default {
         const vendor = await env.DB.prepare(`
           SELECT
             users.id,
+            users.full_name,
+            users.email,
             users.account_type,
             vendors.user_id,
+            vendors.business_name,
             vendors.verification_status
           FROM users
           INNER JOIN vendors ON users.id = vendors.user_id
@@ -611,27 +614,82 @@ export default {
           }, { status: 409 });
         }
 
-        const updateResult = await env.DB.prepare(`
-          UPDATE vendors
-          SET verification_status = ?
-          WHERE user_id = ?
-            AND verification_status = 'pending'
-        `).bind(newStatus, vendorId).run();
+        const auditId = crypto.randomUUID();
 
-        if (Number(updateResult.meta?.changes || 0) !== 1) {
+        const auditDetails = JSON.stringify({
+          decision,
+          previousStatus: "pending",
+          newStatus,
+          vendorName: vendor.business_name || vendor.full_name,
+          vendorEmail: vendor.email
+        });
+
+        // Update the vendor and write the audit record together.
+        const results = await env.DB.batch([
+          env.DB.prepare(`
+            UPDATE vendors
+            SET verification_status = ?
+            WHERE user_id = ?
+              AND verification_status = 'pending'
+          `).bind(newStatus, vendorId),
+
+          env.DB.prepare(`
+            INSERT INTO admin_audit_logs (
+              id,
+              admin_user_id,
+              action,
+              target_type,
+              target_id,
+              details
+            )
+            SELECT ?, ?, ?, 'vendor', ?, ?
+            WHERE changes() = 1
+          `).bind(
+            auditId,
+            user.id,
+            decision === "approve"
+              ? "vendor_approved"
+              : "vendor_rejected",
+            vendorId,
+            auditDetails
+          )
+        ]);
+
+        const updateChanges = Number(
+          results[0]?.meta?.changes || 0
+        );
+
+        const auditChanges = Number(
+          results[1]?.meta?.changes || 0
+        );
+
+        if (updateChanges !== 1) {
           return Response.json({
             success: false,
             message: "The vendor application could not be updated. Refresh and try again."
           }, { status: 409 });
         }
 
+        if (auditChanges !== 1) {
+          console.error(
+            "FAME vendor decision was updated but its audit record was not confirmed.",
+            { vendorId, adminId: user.id }
+          );
+
+          return Response.json({
+            success: false,
+            message: "The vendor status was updated, but the audit record could not be confirmed. Please contact support."
+          }, { status: 500 });
+        }
+
         return Response.json({
           success: true,
           vendorId,
           verificationStatus: newStatus,
+          auditRecorded: true,
           message: decision === "approve"
-            ? "Vendor verification approved successfully."
-            : "Vendor application rejected successfully."
+            ? "Vendor verification approved and audit record saved successfully."
+            : "Vendor application rejected and audit record saved successfully."
         }, {
           headers: {
             "Cache-Control": "no-store, no-cache, must-revalidate, private",
