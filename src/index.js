@@ -363,6 +363,107 @@ export default {
       }
     }
 
+    // ADMIN-ONLY LIVE DASHBOARD STATISTICS
+    if (
+      url.pathname === "/api/admin/stats" &&
+      request.method === "GET"
+    ) {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "admin") {
+          return Response.json({
+            success: false,
+            message: "Administrator access required."
+          }, {
+            status: 403,
+            headers: {
+              "Cache-Control": "no-store"
+            }
+          });
+        }
+
+        const [
+          customerResult,
+          vendorResult,
+          transactionResult,
+          successfulTransactionResult,
+          commissionResult
+        ] = await Promise.all([
+          env.DB.prepare(`
+            SELECT COUNT(*) AS total
+            FROM users
+            WHERE account_type = 'customer'
+          `).first(),
+
+          env.DB.prepare(`
+            SELECT COUNT(*) AS total
+            FROM users
+            WHERE account_type = 'vendor'
+          `).first(),
+
+          env.DB.prepare(`
+            SELECT COUNT(*) AS total
+            FROM service_transactions
+          `).first(),
+
+          env.DB.prepare(`
+            SELECT COUNT(*) AS total
+            FROM service_transactions
+            WHERE LOWER(TRIM(status)) IN (
+              'successful',
+              'success',
+              'completed'
+            )
+          `).first(),
+
+          env.DB.prepare(`
+            SELECT COALESCE(SUM(commission_amount_kobo), 0) AS total
+            FROM vendor_commissions
+            WHERE LOWER(TRIM(status)) IN (
+              'successful',
+              'success',
+              'completed'
+            )
+          `).first()
+        ]);
+
+        const commissionKobo = Number(
+          commissionResult?.total || 0
+        );
+
+        return Response.json({
+          success: true,
+          customers: Number(customerResult?.total || 0),
+          vendors: Number(vendorResult?.total || 0),
+          transactions: Number(transactionResult?.total || 0),
+          successfulTransactions: Number(
+            successfulTransactionResult?.total || 0
+          ),
+          platformRevenueNaira: commissionKobo / 100
+        }, {
+          headers: {
+            "Cache-Control": "no-store, no-cache, must-revalidate, private",
+            "Pragma": "no-cache",
+            "Expires": "0"
+          }
+        });
+
+      } catch (error) {
+        console.error("FAME admin statistics error:", error);
+
+        return Response.json({
+          success: false,
+          message: "Unable to load platform statistics."
+        }, {
+          status: 500,
+          headers: {
+            "Cache-Control": "no-store"
+          }
+        });
+      }
+    }
+
     // ADMIN-ONLY DATABASE DIAGNOSTIC
     if (
       url.pathname === "/api/database-test" &&
