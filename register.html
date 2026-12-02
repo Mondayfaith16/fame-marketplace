@@ -1,1 +1,453 @@
-<!DOCTYPE html> <html lang="en"> <head> <meta charset="UTF-8"> <meta name="viewport" content="width=device-width, initial-scale=1.0"> <title>Register | FAME</title> <style> :root { --purple:#54208B; --gold:#D4AF37; --black:#080808; --white:#FFFFFF; } * {box-sizing:border-box} body { margin:0; padding:25px 15px; background:var(--black); color:var(--white); font-family:Arial,sans-serif; } .container { max-width:460px; margin:25px auto; padding:28px 22px; background:#17121D; border:1px solid var(--gold); border-radius:12px; } .logo { text-align:center; color:var(--gold); font-size:30px; font-weight:bold; letter-spacing:3px; } h2 {text-align:center;margin-bottom:8px} .intro { text-align:center; font-size:14px; line-height:1.6; margin-bottom:25px; } label { display:block; margin:15px 0 7px; font-size:14px; } input,select { width:100%; padding:13px; border:1px solid var(--gold); border-radius:5px; background:var(--black); color:var(--white); font-size:15px; } button { width:100%; padding:15px; margin-top:24px; border:0; border-radius:5px; background:var(--gold); color:var(--black); font-weight:bold; font-size:15px; } button:disabled { opacity:.6; } .note { text-align:center; font-size:12px; line-height:1.6; margin-top:18px; } #message { text-align:center; font-size:14px; line-height:1.5; margin-top:15px; } a {color:var(--gold)} </style> </head> <body> <div class="container"> <div class="logo">♛ FAME</div> <h2>Create Your Account</h2> <p class="intro">Join a growing digital marketplace built around convenience and opportunity.</p> <form id="registerForm"> <label>Full Name</label> <input type="text" name="fullname" placeholder="Enter your full name" required> <label>Email Address</label> <input type="email" name="email" placeholder="Enter your email" required> <label>Phone Number</label> <input type="tel" name="phone" placeholder="Enter your phone number" required> <label>Country</label> <select name="country" required> <option value="">Select your country</option> <option value="Nigeria">Nigeria</option> <option value="Other">Other</option> </select> <label>Account Type</label> <select name="accountType" required> <option value="">Choose account type</option> <option value="customer">Customer</option> <option value="vendor">Vendor</option> </select> <label>Create Password</label> <input type="password" name="password" minlength="10" placeholder="At least 10 characters" required> <label>Confirm Password</label> <input type="password" name="confirmPassword" minlength="10" placeholder="Confirm your password" required> <button type="submit" id="submitButton">CREATE ACCOUNT</button> <p id="message" role="status"></p> </form> <p class="note"> Already registered? <a href="login.html">Sign in</a><br><br> No registration or activation fee. </p> </div> <script> const form = document.getElementById("registerForm"); const message = document.getElementById("message"); const button = document.getElementById("submitButton"); form.addEventListener("submit", async function(event) { event.preventDefault(); const password = form.password.value; const confirmPassword = form.confirmPassword.value; if (password !== confirmPassword) { message.textContent = "Your passwords do not match."; return; } if (password.length < 10) { message.textContent = "Password must be at least 10 characters."; return; } button.disabled = true; button.textContent = "CREATING ACCOUNT..."; message.textContent = "Please wait..."; try { const response = await fetch("/api/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fullName: form.fullname.value.trim(), email: form.email.value.trim(), phone: form.phone.value.trim(), country: form.country.value, accountType: form.accountType.value, password: password }) }); const result = await response.json(); if (!response.ok || !result.success) { throw new Error(result.message || "Registration failed."); } message.textContent = result.message + " You can now sign in."; form.reset(); } catch (error) { message.textContent = error.message || "Unable to connect. Please try again."; } finally { button.disabled = false; button.textContent = "CREATE ACCOUNT"; } }); </script> </body> </html> 
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Create Account | FAME</title>
+
+<style>
+:root {
+  --purple: #54208B;
+  --gold: #D4AF37;
+  --black: #080808;
+  --white: #FFFFFF;
+  --muted: #777;
+  --border: #ded6e8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: 25px 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--black);
+  font-family: Arial, sans-serif;
+  color: var(--black);
+}
+
+.container {
+  width: 100%;
+  max-width: 490px;
+  padding: 32px 25px;
+  background: var(--white);
+  border-radius: 14px;
+  box-shadow: 0 8px 35px rgba(0,0,0,.35);
+}
+
+.brand {
+  text-align: center;
+  color: var(--purple);
+  font-size: 32px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  margin-bottom: 8px;
+}
+
+.brand span {
+  color: var(--gold);
+}
+
+.tagline {
+  text-align: center;
+  color: #555;
+  font-size: 12px;
+  letter-spacing: 2px;
+  margin-bottom: 27px;
+}
+
+h2 {
+  text-align: center;
+  color: var(--purple);
+  margin: 0 0 8px;
+}
+
+.intro {
+  text-align: center;
+  color: #666;
+  font-size: 14px;
+  line-height: 1.5;
+  margin-bottom: 25px;
+}
+
+label {
+  display: block;
+  font-size: 13px;
+  font-weight: bold;
+  margin: 15px 0 7px;
+  color: #222;
+}
+
+input, select {
+  width: 100%;
+  padding: 13px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 15px;
+  outline: none;
+  background: white;
+}
+
+input:focus, select:focus {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 2px rgba(84,32,139,.10);
+}
+
+.business-section {
+  display: none;
+  margin-top: 22px;
+  padding: 17px;
+  border: 1px solid var(--gold);
+  border-radius: 9px;
+  background: #fbf8ef;
+}
+
+.business-section h3 {
+  color: var(--purple);
+  font-size: 16px;
+  margin: 0 0 6px;
+}
+
+.business-section p {
+  color: #666;
+  font-size: 12px;
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+
+button {
+  width: 100%;
+  padding: 15px;
+  margin-top: 23px;
+  background: var(--purple);
+  color: var(--white);
+  border: 2px solid var(--gold);
+  border-radius: 7px;
+  font-size: 15px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #3f176a;
+}
+
+button:disabled {
+  opacity: .65;
+  cursor: not-allowed;
+}
+
+.message {
+  display: none;
+  padding: 12px;
+  margin-top: 15px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.error {
+  display: block;
+  color: #8b0000;
+  background: #ffe9e9;
+}
+
+.success {
+  display: block;
+  color: #14532d;
+  background: #e8f7ed;
+}
+
+.signin {
+  text-align: center;
+  margin-top: 22px;
+  font-size: 14px;
+  color: #555;
+}
+
+.signin a {
+  color: var(--purple);
+  font-weight: bold;
+  text-decoration: none;
+}
+
+.note {
+  text-align: center;
+  font-size: 11px;
+  color: #777;
+  margin-top: 20px;
+  line-height: 1.5;
+}
+
+footer {
+  text-align: center;
+  color: var(--gold);
+  font-size: 11px;
+  letter-spacing: 2px;
+  margin-top: 22px;
+}
+
+@media (max-width: 400px) {
+  .container {
+    padding: 25px 18px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <div class="brand">♛ FAME</div>
+  <div class="tagline">EXCELLENCE WITHOUT LIMITS</div>
+
+  <h2>Create Your Account</h2>
+  <p class="intro">
+    Join a global marketplace built around genuine digital services and opportunities.
+  </p>
+
+  <form id="registerForm">
+
+    <label for="fullName">Full Name</label>
+    <input
+      type="text"
+      id="fullName"
+      autocomplete="name"
+      required
+      maxlength="100"
+      placeholder="Enter your full name"
+    >
+
+    <label for="email">Email Address</label>
+    <input
+      type="email"
+      id="email"
+      autocomplete="email"
+      required
+      maxlength="150"
+      placeholder="Enter your email address"
+    >
+
+    <label for="phone">Phone Number</label>
+    <input
+      type="tel"
+      id="phone"
+      autocomplete="tel"
+      required
+      maxlength="30"
+      placeholder="Enter your phone number"
+    >
+
+    <label for="country">Country</label>
+    <select id="country" required>
+      <option value="">Select your country</option>
+      <option value="Nigeria">Nigeria</option>
+      <option value="Other">Other</option>
+    </select>
+
+    <label for="accountType">Account Type</label>
+    <select id="accountType" required>
+      <option value="">Choose account type</option>
+      <option value="customer">Customer</option>
+      <option value="vendor">Vendor</option>
+    </select>
+
+    <div class="business-section" id="businessSection">
+      <h3>Business Information</h3>
+      <p>Complete these details to register your business as a FAME vendor.</p>
+
+      <label for="businessName">Business Name</label>
+      <input
+        type="text"
+        id="businessName"
+        maxlength="120"
+        placeholder="Enter your business name"
+      >
+
+      <label for="businessPhone">Business Phone Number</label>
+      <input
+        type="tel"
+        id="businessPhone"
+        maxlength="30"
+        placeholder="Enter your business phone number"
+      >
+
+      <label for="businessAddress">Business Address</label>
+      <input
+        type="text"
+        id="businessAddress"
+        maxlength="250"
+        placeholder="Enter your business address"
+      >
+    </div>
+
+    <label for="password">Create Password</label>
+    <input
+      type="password"
+      id="password"
+      autocomplete="new-password"
+      required
+      minlength="8"
+      placeholder="Create a password (at least 8 characters)"
+    >
+
+    <label for="confirmPassword">Confirm Password</label>
+    <input
+      type="password"
+      id="confirmPassword"
+      autocomplete="new-password"
+      required
+      minlength="8"
+      placeholder="Enter your password again"
+    >
+
+    <div id="message" class="message" role="alert"></div>
+
+    <button type="submit" id="submitButton">CREATE ACCOUNT</button>
+
+  </form>
+
+  <div class="signin">
+    Already registered?
+    <a href="/login.html">Sign in</a>
+  </div>
+
+  <div class="note">
+    Registration is free. No activation fee is required.
+  </div>
+
+  <footer>YOUR SERVICE. YOUR MARKETPLACE.</footer>
+
+</div>
+
+<script>
+const form = document.getElementById("registerForm");
+const accountType = document.getElementById("accountType");
+const businessSection = document.getElementById("businessSection");
+const businessName = document.getElementById("businessName");
+const businessPhone = document.getElementById("businessPhone");
+const businessAddress = document.getElementById("businessAddress");
+const message = document.getElementById("message");
+const submitButton = document.getElementById("submitButton");
+
+function updateBusinessFields() {
+  const isVendor = accountType.value === "vendor";
+
+  businessSection.style.display = isVendor ? "block" : "none";
+
+  businessName.required = isVendor;
+  businessPhone.required = isVendor;
+  businessAddress.required = isVendor;
+
+  if (!isVendor) {
+    businessName.value = "";
+    businessPhone.value = "";
+    businessAddress.value = "";
+  }
+}
+
+accountType.addEventListener("change", updateBusinessFields);
+
+form.addEventListener("submit", async function(event) {
+  event.preventDefault();
+
+  message.className = "message";
+  message.textContent = "";
+
+  const fullName = document.getElementById("fullName").value.trim();
+  const email = document.getElementById("email").value.trim();
+  const phone = document.getElementById("phone").value.trim();
+  const country = document.getElementById("country").value;
+  const selectedAccountType = accountType.value;
+  const password = document.getElementById("password").value;
+  const confirmPassword = document.getElementById("confirmPassword").value;
+
+  if (password.length < 8) {
+    showMessage("Your password must contain at least 8 characters.", "error");
+    return;
+  }
+
+  if (password !== confirmPassword) {
+    showMessage("Your passwords do not match.", "error");
+    return;
+  }
+
+  if (!selectedAccountType) {
+    showMessage("Please select an account type.", "error");
+    return;
+  }
+
+  const registrationData = {
+    fullName,
+    email,
+    phone,
+    country,
+    accountType: selectedAccountType,
+    password
+  };
+
+  if (selectedAccountType === "vendor") {
+    registrationData.businessName = businessName.value.trim();
+    registrationData.businessPhone = businessPhone.value.trim();
+    registrationData.businessAddress = businessAddress.value.trim();
+
+    if (
+      !registrationData.businessName ||
+      !registrationData.businessPhone ||
+      !registrationData.businessAddress
+    ) {
+      showMessage("Please complete all business information fields.", "error");
+      return;
+    }
+  }
+
+  submitButton.disabled = true;
+  submitButton.textContent = "CREATING ACCOUNT...";
+
+  try {
+    const response = await fetch("/api/register", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(registrationData)
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || result.message || "Registration failed. Please try again.");
+    }
+
+    showMessage("Your account has been created successfully. Redirecting...", "success");
+
+    const destination = result.redirectTo ||
+      (selectedAccountType === "vendor" ? "/vendor.html" : "/customer.html");
+
+    setTimeout(function() {
+      window.location.replace(destination);
+    }, 1000);
+
+  } catch (error) {
+    showMessage(error.message || "Unable to create your account. Please try again.", "error");
+
+    submitButton.disabled = false;
+    submitButton.textContent = "CREATE ACCOUNT";
+  }
+});
+
+function showMessage(text, type) {
+  message.textContent = text;
+  message.className = "message " + type;
+}
+</script>
+
+</body>
+</html>
