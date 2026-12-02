@@ -74,10 +74,62 @@ button:disabled {
   opacity:0.6;
   cursor:not-allowed;
 }
-#statsMessage {
+#statsMessage,#customerMessage {
   color:var(--gold);
   font-size:14px;
   margin:12px 0;
+}
+.customer-tools {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  margin:15px 0;
+}
+input {
+  flex:1;
+  min-width:180px;
+  padding:12px;
+  border:1px solid var(--gold);
+  border-radius:5px;
+  background:#080808;
+  color:white;
+  font-size:15px;
+}
+input::placeholder {
+  color:#bbb;
+}
+.table-wrapper {
+  width:100%;
+  overflow-x:auto;
+  margin-top:15px;
+}
+table {
+  width:100%;
+  min-width:700px;
+  border-collapse:collapse;
+  background:#17121D;
+}
+th,td {
+  padding:12px;
+  text-align:left;
+  border:1px solid #49375B;
+  font-size:13px;
+  overflow-wrap:anywhere;
+}
+th {
+  background:var(--purple);
+  color:var(--gold);
+}
+td {
+  color:var(--white);
+}
+.status-active {
+  color:#D4AF37;
+  font-weight:bold;
+}
+.empty-message {
+  padding:18px;
+  color:#ccc;
 }
 footer {
   text-align:center;
@@ -88,12 +140,14 @@ footer {
 </head>
 
 <body>
+
 <header>
   <div class="logo">♛ FAME</div>
   <p>Platform Administration</p>
 </header>
 
 <main>
+
   <h2>Welcome, Platform Owner</h2>
   <p>Manage and monitor the FAME digital marketplace.</p>
 
@@ -103,9 +157,12 @@ footer {
     Refresh Statistics
   </button>
 
-  <p id="statsMessage" aria-live="polite">Loading platform statistics...</p>
+  <p id="statsMessage" aria-live="polite">
+    Loading platform statistics...
+  </p>
 
   <div class="stats">
+
     <div class="stat">
       <h3>Total Customers</h3>
       <div class="value" id="totalCustomers">--</div>
@@ -130,13 +187,68 @@ footer {
       <h3>Platform Commission Revenue</h3>
       <div class="value" id="platformRevenue">₦--</div>
     </div>
+
   </div>
 
   <h2>Management Centre</h2>
 
   <div class="panel">
+
     <h3>Customer Management</h3>
-    View and manage customer accounts.
+
+    <p>View registered customers and their account information.</p>
+
+    <button type="button" id="loadCustomersButton"
+      onclick="loadCustomers()">
+      View Customers
+    </button>
+
+    <div class="customer-tools">
+
+      <input
+        type="search"
+        id="customerSearch"
+        placeholder="Search name, email, phone or country..."
+        aria-label="Search customers"
+        oninput="filterCustomers()"
+      >
+
+      <button type="button" id="refreshCustomers"
+        onclick="loadCustomers()">
+        Refresh Customers
+      </button>
+
+    </div>
+
+    <p id="customerMessage" aria-live="polite">
+      Select View Customers to load customer records.
+    </p>
+
+    <div class="table-wrapper">
+
+      <table>
+        <thead>
+          <tr>
+            <th>Full Name</th>
+            <th>Email</th>
+            <th>Phone</th>
+            <th>Country</th>
+            <th>Status</th>
+            <th>Registration Date</th>
+          </tr>
+        </thead>
+
+        <tbody id="customersTableBody">
+          <tr>
+            <td colspan="6" class="empty-message">
+              Customer records have not been loaded.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+    </div>
+
   </div>
 
   <div class="panel">
@@ -170,17 +282,22 @@ footer {
   </div>
 
   <p>
-    Administrative tools will be connected to a secure,
-    owner-authorised backend before launch.
+    Additional administrative tools will be connected to the
+    secure, owner-authorised backend as development continues.
   </p>
 
   <button type="button" onclick="signOut()">Sign Out</button>
+
 </main>
 
 <footer>FAME — EXCELLENCE WITHOUT LIMITS</footer>
 
 <script>
+
+let customerRecords = [];
+
 async function loadAdminStats() {
+
   const message = document.getElementById("statsMessage");
   const refreshButton = document.getElementById("refreshStats");
 
@@ -188,6 +305,7 @@ async function loadAdminStats() {
   message.textContent = "Loading platform statistics...";
 
   try {
+
     const response = await fetch("/api/admin/stats", {
       method: "GET",
       credentials: "same-origin",
@@ -195,7 +313,7 @@ async function loadAdminStats() {
     });
 
     if (!response.ok) {
-      throw new Error("Unable to retrieve statistics. HTTP " + response.status);
+      throw new Error("HTTP " + response.status);
     }
 
     const result = await response.json();
@@ -220,44 +338,222 @@ async function loadAdminStats() {
       "₦" + Number(result.platformRevenueNaira).toLocaleString(
         "en-NG",
         {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2
+          minimumFractionDigits:2,
+          maximumFractionDigits:2
         }
       );
 
-    message.textContent = "Platform statistics loaded successfully.";
+    message.textContent =
+      "Platform statistics loaded successfully.";
 
   } catch (error) {
+
     message.textContent =
       "Unable to load statistics. Please refresh or log in again.";
 
     console.error("FAME statistics error:", error);
 
   } finally {
+
     refreshButton.disabled = false;
+
   }
+
 }
 
-async function signOut() {
+
+async function loadCustomers() {
+
+  const message = document.getElementById("customerMessage");
+  const loadButton = document.getElementById("loadCustomersButton");
+  const refreshButton = document.getElementById("refreshCustomers");
+
+  loadButton.disabled = true;
+  refreshButton.disabled = true;
+
+  message.textContent = "Loading customer records...";
+
   try {
+
+    const response = await fetch("/api/admin/customers", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store"
+    });
+
+    if (!response.ok) {
+      throw new Error("Unable to retrieve customers. HTTP " + response.status);
+    }
+
+    const result = await response.json();
+
+    if (!result.success || !Array.isArray(result.customers)) {
+      throw new Error("Customer records could not be loaded.");
+    }
+
+    customerRecords = result.customers;
+
+    renderCustomers(customerRecords);
+
+    message.textContent =
+      "Successfully loaded " + customerRecords.length +
+      " customer record(s).";
+
+  } catch (error) {
+
+    message.textContent =
+      "Unable to load customers. Please check your admin login and try again.";
+
+    console.error("FAME customer error:", error);
+
+  } finally {
+
+    loadButton.disabled = false;
+    refreshButton.disabled = false;
+
+  }
+
+}
+
+
+function renderCustomers(customers) {
+
+  const tableBody = document.getElementById("customersTableBody");
+
+  tableBody.replaceChildren();
+
+  if (customers.length === 0) {
+
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+
+    cell.colSpan = 6;
+    cell.className = "empty-message";
+    cell.textContent = "No matching customer records found.";
+
+    row.appendChild(cell);
+    tableBody.appendChild(row);
+
+    return;
+
+  }
+
+  customers.forEach(customer => {
+
+    const row = document.createElement("tr");
+
+    const values = [
+      customer.full_name,
+      customer.email,
+      customer.phone,
+      customer.country,
+      customer.status,
+      formatDate(customer.created_at)
+    ];
+
+    values.forEach((value, index) => {
+
+      const cell = document.createElement("td");
+
+      cell.textContent = value == null || value === ""
+        ? "Not provided"
+        : String(value);
+
+      if (index === 4 && String(value).toLowerCase() === "active") {
+        cell.className = "status-active";
+      }
+
+      row.appendChild(cell);
+
+    });
+
+    tableBody.appendChild(row);
+
+  });
+
+}
+
+
+function filterCustomers() {
+
+  const search = document.getElementById("customerSearch")
+    .value.trim().toLowerCase();
+
+  const filtered = customerRecords.filter(customer => {
+
+    const searchableText = [
+      customer.full_name,
+      customer.email,
+      customer.phone,
+      customer.country,
+      customer.status
+    ].join(" ").toLowerCase();
+
+    return searchableText.includes(search);
+
+  });
+
+  renderCustomers(filtered);
+
+  document.getElementById("customerMessage").textContent =
+    filtered.length + " matching customer record(s).";
+
+}
+
+
+function formatDate(dateValue) {
+
+  if (!dateValue) {
+    return "Not available";
+  }
+
+  const date = new Date(dateValue.replace(" ", "T") + "Z");
+
+  if (Number.isNaN(date.getTime())) {
+    return String(dateValue);
+  }
+
+  return date.toLocaleString("en-NG", {
+    dateStyle:"medium",
+    timeStyle:"short",
+    timeZone:"Africa/Lagos"
+  });
+
+}
+
+
+async function signOut() {
+
+  try {
+
     const response = await fetch("/api/logout", {
-      method: "POST",
-      credentials: "same-origin"
+      method:"POST",
+      credentials:"same-origin"
     });
 
     const result = await response.json();
 
     if (result.success) {
+
       window.location.replace("/login.html");
+
     } else {
+
       alert("Unable to sign out. Please try again.");
+
     }
+
   } catch (error) {
+
     alert("Connection error. Please try again.");
+
   }
+
 }
 
+
 loadAdminStats();
+
 </script>
 
 </body>
