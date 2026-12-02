@@ -10,16 +10,12 @@ async function hashPassword(password) {
     ["deriveBits"]
   );
 
-  const hash = await crypto.subtle.deriveBits(
-    {
-      name: "PBKDF2",
-      salt,
-      iterations: 100000,
-      hash: "SHA-256"
-    },
-    key,
-    256
-  );
+  const hash = await crypto.subtle.deriveBits({
+    name: "PBKDF2",
+    salt,
+    iterations: 100000,
+    hash: "SHA-256"
+  }, key, 256);
 
   const toHex = bytes =>
     Array.from(bytes)
@@ -34,19 +30,13 @@ async function verifyPassword(password, storedHash) {
 
   const parts = storedHash.split("$");
 
-  if (parts.length !== 4 || parts[0] !== "pbkdf2") {
-    return false;
-  }
-
-  const iterations = Number(parts[1]);
-
   if (
-    iterations !== 100000 ||
+    parts.length !== 4 ||
+    parts[0] !== "pbkdf2" ||
+    Number(parts[1]) !== 100000 ||
     !/^[a-f0-9]{32}$/i.test(parts[2]) ||
     !/^[a-f0-9]{64}$/i.test(parts[3])
-  ) {
-    return false;
-  }
+  ) return false;
 
   const salt = new Uint8Array(
     parts[2].match(/.{2}/g).map(byte => parseInt(byte, 16))
@@ -60,16 +50,12 @@ async function verifyPassword(password, storedHash) {
     ["deriveBits"]
   );
 
-  const hash = await crypto.subtle.deriveBits(
-    {
-      name: "PBKDF2",
-      salt,
-      iterations,
-      hash: "SHA-256"
-    },
-    key,
-    256
-  );
+  const hash = await crypto.subtle.deriveBits({
+    name: "PBKDF2",
+    salt,
+    iterations: 100000,
+    hash: "SHA-256"
+  }, key, 256);
 
   const actual = Array.from(new Uint8Array(hash))
     .map(b => b.toString(16).padStart(2, "0"))
@@ -90,13 +76,10 @@ async function hashToken(token) {
 }
 
 function constantTimeEqual(a, b) {
-  if (typeof a !== "string" || typeof b !== "string") {
-    return false;
-  }
+  if (typeof a !== "string" || typeof b !== "string") return false;
 
-  const encoder = new TextEncoder();
-  const first = encoder.encode(a);
-  const second = encoder.encode(b);
+  const first = new TextEncoder().encode(a);
+  const second = new TextEncoder().encode(b);
 
   if (first.length !== second.length) return false;
 
@@ -140,16 +123,13 @@ async function getSessionUser(request, env) {
       users.account_type,
       users.status
     FROM user_sessions
-    INNER JOIN users
-      ON users.id = user_sessions.user_id
+    INNER JOIN users ON users.id = user_sessions.user_id
     WHERE user_sessions.token_hash = ?
       AND user_sessions.expires_at > ?
     LIMIT 1
   `).bind(tokenHash, now).first();
 
-  if (!user || user.status !== "active") {
-    return null;
-  }
+  if (!user || user.status !== "active") return null;
 
   return user;
 }
@@ -228,15 +208,12 @@ export default {
         }
 
         const data = await request.json();
-
         const suppliedSecret = String(data.setupSecret || "");
 
-        if (
-          !constantTimeEqual(
-            suppliedSecret,
-            env.FAME_ADMIN_SETUP_SECRET
-          )
-        ) {
+        if (!constantTimeEqual(
+          suppliedSecret,
+          env.FAME_ADMIN_SETUP_SECRET
+        )) {
           return Response.json({
             success: false,
             message: "Administrator setup authorization failed."
@@ -305,12 +282,7 @@ export default {
               SELECT 1 FROM users WHERE account_type = 'admin'
             )
           `).bind(
-            userId,
-            fullName,
-            email,
-            phone,
-            country,
-            passwordHash
+            userId, fullName, email, phone, country, passwordHash
           ),
 
           env.DB.prepare(`
@@ -327,9 +299,7 @@ export default {
           `).bind(userId, userId, userId, userId)
         ]);
 
-        const inserted = Number(results[0]?.meta?.changes || 0);
-
-        if (inserted !== 1) {
+        if (Number(results[0]?.meta?.changes || 0) !== 1) {
           return Response.json({
             success: false,
             message: "Platform Owner setup has already been completed."
@@ -341,9 +311,7 @@ export default {
           message: "Your FAME Platform Owner account has been created. You can now sign in."
         }, {
           status: 201,
-          headers: {
-            "Cache-Control": "no-store"
-          }
+          headers: { "Cache-Control": "no-store" }
         });
 
       } catch (error) {
@@ -377,9 +345,7 @@ export default {
             message: "Administrator access required."
           }, {
             status: 403,
-            headers: {
-              "Cache-Control": "no-store"
-            }
+            headers: { "Cache-Control": "no-store" }
           });
         }
 
@@ -392,28 +358,23 @@ export default {
         ] = await Promise.all([
           env.DB.prepare(`
             SELECT COUNT(*) AS total
-            FROM users
-            WHERE account_type = 'customer'
+            FROM users WHERE account_type = 'customer'
           `).first(),
 
           env.DB.prepare(`
             SELECT COUNT(*) AS total
-            FROM users
-            WHERE account_type = 'vendor'
+            FROM users WHERE account_type = 'vendor'
           `).first(),
 
           env.DB.prepare(`
-            SELECT COUNT(*) AS total
-            FROM service_transactions
+            SELECT COUNT(*) AS total FROM service_transactions
           `).first(),
 
           env.DB.prepare(`
             SELECT COUNT(*) AS total
             FROM service_transactions
             WHERE LOWER(TRIM(status)) IN (
-              'successful',
-              'success',
-              'completed'
+              'successful', 'success', 'completed'
             )
           `).first(),
 
@@ -421,16 +382,10 @@ export default {
             SELECT COALESCE(SUM(commission_amount_kobo), 0) AS total
             FROM vendor_commissions
             WHERE LOWER(TRIM(status)) IN (
-              'successful',
-              'success',
-              'completed'
+              'successful', 'success', 'completed'
             )
           `).first()
         ]);
-
-        const commissionKobo = Number(
-          commissionResult?.total || 0
-        );
 
         return Response.json({
           success: true,
@@ -440,7 +395,8 @@ export default {
           successfulTransactions: Number(
             successfulTransactionResult?.total || 0
           ),
-          platformRevenueNaira: commissionKobo / 100
+          platformRevenueNaira:
+            Number(commissionResult?.total || 0) / 100
         }, {
           headers: {
             "Cache-Control": "no-store, no-cache, must-revalidate, private",
@@ -457,9 +413,7 @@ export default {
           message: "Unable to load platform statistics."
         }, {
           status: 500,
-          headers: {
-            "Cache-Control": "no-store"
-          }
+          headers: { "Cache-Control": "no-store" }
         });
       }
     }
@@ -478,21 +432,12 @@ export default {
             message: "Administrator access required."
           }, {
             status: 403,
-            headers: {
-              "Cache-Control": "no-store"
-            }
+            headers: { "Cache-Control": "no-store" }
           });
         }
 
         const result = await env.DB.prepare(`
-          SELECT
-            id,
-            full_name,
-            email,
-            phone,
-            country,
-            status,
-            created_at
+          SELECT id, full_name, email, phone, country, status, created_at
           FROM users
           WHERE account_type = 'customer'
           ORDER BY created_at DESC
@@ -519,9 +464,7 @@ export default {
           message: "Unable to retrieve customer accounts."
         }, {
           status: 500,
-          headers: {
-            "Cache-Control": "no-store"
-          }
+          headers: { "Cache-Control": "no-store" }
         });
       }
     }
@@ -540,9 +483,7 @@ export default {
             message: "Administrator access required."
           }, {
             status: 403,
-            headers: {
-              "Cache-Control": "no-store"
-            }
+            headers: { "Cache-Control": "no-store" }
           });
         }
 
@@ -561,8 +502,7 @@ export default {
             vendors.verification_status,
             vendors.commission_rate
           FROM users
-          LEFT JOIN vendors
-            ON users.id = vendors.user_id
+          LEFT JOIN vendors ON users.id = vendors.user_id
           WHERE users.account_type = 'vendor'
           ORDER BY users.created_at DESC
           LIMIT 100
@@ -588,9 +528,127 @@ export default {
           message: "Unable to retrieve vendor accounts."
         }, {
           status: 500,
+          headers: { "Cache-Control": "no-store" }
+        });
+      }
+    }
+
+    // ADMIN-ONLY VENDOR APPROVAL AND REJECTION
+    if (
+      url.pathname === "/api/admin/vendor-verification" &&
+      request.method === "POST"
+    ) {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "admin") {
+          return Response.json({
+            success: false,
+            message: "Administrator access required."
+          }, {
+            status: 403,
+            headers: { "Cache-Control": "no-store" }
+          });
+        }
+
+        // Reject requests submitted from a different website.
+        const requestOrigin = request.headers.get("Origin");
+
+        if (requestOrigin && requestOrigin !== url.origin) {
+          return Response.json({
+            success: false,
+            message: "Request origin is not permitted."
+          }, { status: 403 });
+        }
+
+        const data = await request.json();
+
+        const vendorId = String(data.vendorId || "").trim();
+        const decision = String(data.decision || "").trim().toLowerCase();
+
+        if (!vendorId || vendorId.length > 100) {
+          return Response.json({
+            success: false,
+            message: "A valid vendor account ID is required."
+          }, { status: 400 });
+        }
+
+        if (!["approve", "reject"].includes(decision)) {
+          return Response.json({
+            success: false,
+            message: "Choose approve or reject."
+          }, { status: 400 });
+        }
+
+        const newStatus = decision === "approve"
+          ? "approved"
+          : "rejected";
+
+        const vendor = await env.DB.prepare(`
+          SELECT
+            users.id,
+            users.account_type,
+            vendors.user_id,
+            vendors.verification_status
+          FROM users
+          INNER JOIN vendors ON users.id = vendors.user_id
+          WHERE users.id = ?
+            AND users.account_type = 'vendor'
+          LIMIT 1
+        `).bind(vendorId).first();
+
+        if (!vendor) {
+          return Response.json({
+            success: false,
+            message: "Vendor account or business profile was not found."
+          }, { status: 404 });
+        }
+
+        if (vendor.verification_status !== "pending") {
+          return Response.json({
+            success: false,
+            message: `This vendor application is already ${vendor.verification_status}.`
+          }, { status: 409 });
+        }
+
+        const updateResult = await env.DB.prepare(`
+          UPDATE vendors
+          SET verification_status = ?
+          WHERE user_id = ?
+            AND verification_status = 'pending'
+        `).bind(newStatus, vendorId).run();
+
+        if (Number(updateResult.meta?.changes || 0) !== 1) {
+          return Response.json({
+            success: false,
+            message: "The vendor application could not be updated. Refresh and try again."
+          }, { status: 409 });
+        }
+
+        return Response.json({
+          success: true,
+          vendorId,
+          verificationStatus: newStatus,
+          message: decision === "approve"
+            ? "Vendor verification approved successfully."
+            : "Vendor application rejected successfully."
+        }, {
           headers: {
-            "Cache-Control": "no-store"
+            "Cache-Control": "no-store, no-cache, must-revalidate, private",
+            "Pragma": "no-cache",
+            "Expires": "0"
           }
+        });
+
+      } catch (error) {
+        console.error("FAME vendor verification error:", error);
+
+        return Response.json({
+          success: false,
+          message: "Unable to update vendor verification. Please try again."
+        }, {
+          status: 500,
+          headers: { "Cache-Control": "no-store" }
         });
       }
     }
@@ -686,11 +744,10 @@ export default {
           }, { status: 400 });
         }
 
-        const user = await env.DB.prepare(
-          `SELECT id, full_name, email, account_type,
-                  password_hash, status
-           FROM users WHERE email = ?`
-        ).bind(email).first();
+        const user = await env.DB.prepare(`
+          SELECT id, full_name, email, account_type, password_hash, status
+          FROM users WHERE email = ?
+        `).bind(email).first();
 
         if (
           !user ||
@@ -731,16 +788,11 @@ export default {
           Date.now() + 7 * 24 * 60 * 60 * 1000
         ).toISOString();
 
-        await env.DB.prepare(
-          `INSERT INTO user_sessions
-           (id, user_id, token_hash, expires_at)
-           VALUES (?, ?, ?, ?)`
-        ).bind(
-          sessionId,
-          user.id,
-          tokenHash,
-          expiresAt
-        ).run();
+        await env.DB.prepare(`
+          INSERT INTO user_sessions
+          (id, user_id, token_hash, expires_at)
+          VALUES (?, ?, ?, ?)
+        `).bind(sessionId, user.id, tokenHash, expiresAt).run();
 
         return Response.json({
           success: true,
@@ -780,12 +832,8 @@ export default {
         const password = String(data.password || "");
 
         if (
-          !fullName ||
-          !email ||
-          !phone ||
-          !country ||
-          !accountType ||
-          !password
+          !fullName || !email || !phone ||
+          !country || !accountType || !password
         ) {
           return Response.json({
             success: false,
@@ -825,13 +873,8 @@ export default {
             (id, full_name, email, phone, country, account_type, password_hash)
             VALUES (?, ?, ?, ?, ?, ?, ?)
           `).bind(
-            userId,
-            fullName,
-            email,
-            phone,
-            country,
-            accountType,
-            passwordHash
+            userId, fullName, email, phone,
+            country, accountType, passwordHash
           ),
 
           env.DB.prepare(`
@@ -840,8 +883,6 @@ export default {
           `).bind(walletId, userId)
         ];
 
-        // AUTOMATIC VENDOR BUSINESS PROFILE
-        // New vendor accounts begin with pending verification.
         if (accountType === "vendor") {
           statements.push(
             env.DB.prepare(`
@@ -859,16 +900,11 @@ export default {
                 WHERE id = ? AND account_type = 'vendor'
               )
             `).bind(
-              vendorId,
-              userId,
-              fullName,
-              phone,
-              userId
+              vendorId, userId, fullName, phone, userId
             )
           );
         }
 
-        // Save the user, wallet and vendor profile together.
         await env.DB.batch(statements);
 
         return Response.json({
@@ -878,9 +914,7 @@ export default {
             : "Your FAME account has been created."
         }, {
           status: 201,
-          headers: {
-            "Cache-Control": "no-store"
-          }
+          headers: { "Cache-Control": "no-store" }
         });
 
       } catch (error) {
