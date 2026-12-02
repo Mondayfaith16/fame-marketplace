@@ -89,6 +89,26 @@ async function hashToken(token) {
     .join("");
 }
 
+function constantTimeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") {
+    return false;
+  }
+
+  const encoder = new TextEncoder();
+  const first = encoder.encode(a);
+  const second = encoder.encode(b);
+
+  if (first.length !== second.length) return false;
+
+  let difference = 0;
+
+  for (let i = 0; i < first.length; i++) {
+    difference |= first[i] ^ second[i];
+  }
+
+  return difference === 0;
+}
+
 function getSessionToken(request) {
   const cookieHeader = request.headers.get("Cookie") || "";
 
@@ -192,6 +212,155 @@ export default {
         success: true,
         message: "FAME backend is running"
       });
+    }
+
+    // ONE-TIME PLATFORM OWNER SETUP
+    if (
+      url.pathname === "/api/admin/setup" &&
+      request.method === "POST"
+    ) {
+      try {
+        if (!env.FAME_ADMIN_SETUP_SECRET) {
+          return Response.json({
+            success: false,
+            message: "Administrator setup is not configured."
+          }, { status: 503 });
+        }
+
+        const data = await request.json();
+
+        const suppliedSecret = String(data.setupSecret || "");
+
+        if (
+          !constantTimeEqual(
+            suppliedSecret,
+            env.FAME_ADMIN_SETUP_SECRET
+          )
+        ) {
+          return Response.json({
+            success: false,
+            message: "Administrator setup authorization failed."
+          }, { status: 403 });
+        }
+
+        const fullName = String(data.fullName || "").trim();
+        const email = String(data.email || "").trim().toLowerCase();
+        const phone = String(data.phone || "").trim();
+        const country = String(data.country || "").trim();
+        const password = String(data.password || "");
+
+        if (!fullName || !email || !phone || !country || !password) {
+          return Response.json({
+            success: false,
+            message: "Please complete all required fields."
+          }, { status: 400 });
+        }
+
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return Response.json({
+            success: false,
+            message: "Please enter a valid email address."
+          }, { status: 400 });
+        }
+
+        if (password.length < 10) {
+          return Response.json({
+            success: false,
+            message: "Password must contain at least 10 characters."
+          }, { status: 400 });
+        }
+
+        const adminCount = await env.DB.prepare(
+          "SELECT COUNT(*) AS total FROM users WHERE account_type = 'admin'"
+        ).first();
+
+        if (Number(adminCount.total) > 0) {
+          return Response.json({
+            success: false,
+            message: "Platform Owner setup has already been completed."
+          }, { status: 409 });
+        }
+
+        const existingUser = await env.DB.prepare(
+          "SELECT id FROM users WHERE email = ?"
+        ).bind(email).first();
+
+        if (existingUser) {
+          return Response.json({
+            success: false,
+            message: "An account with this email already exists."
+          }, { status: 409 });
+        }
+
+        const userId = crypto.randomUUID();
+        const walletId = crypto.randomUUID();
+        const passwordHash = await hashPassword(password);
+
+        const results = await env.DB.batch([
+          env.DB.prepare(`
+            INSERT INTO users
+            (id, full_name, email, phone, country, account_type, password_hash)
+            SELECT ?, ?, ?, ?, ?, 'admin', ?
+            WHERE NOT EXISTS (
+              SELECT 1 FROM users WHERE account_type = 'admin'
+            )
+          `).bind(
+            userId,
+            fullName,
+            email,
+            phone,
+            country,
+            passwordHash
+          ),
+
+          env.DB.prepare(`
+            INSERT INTO wallets (id, user_id, currency)
+            SELECT ?, ?, 'NGN'
+            WHERE EXISTS (
+              SELECT 1 FROM users
+              WHERE id = ? AND account_type = 'admin'
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM wallets
+              WHERE user_id = ? AND currency = 'NGN'
+            )
+          `).bind(userId, userId, userId, userId)
+        ]);
+
+        const inserted = Number(results[0]?.meta?.changes || 0);
+
+        if (inserted !== 1) {
+          return Response.json({
+            success: false,
+            message: "Platform Owner setup has already been completed."
+          }, { status: 409 });
+        }
+
+        return Response.json({
+          success: true,
+          message: "Your FAME Platform Owner account has been created. You can now sign in."
+        }, {
+          status: 201,
+          headers: {
+            "Cache-Control": "no-store"
+          }
+        });
+
+      } catch (error) {
+        console.error("FAME administrator setup error:", error);
+
+        if (error.message?.toLowerCase().includes("unique")) {
+          return Response.json({
+            success: false,
+            message: "An account with this email already exists."
+          }, { status: 409 });
+        }
+
+        return Response.json({
+          success: false,
+          message: "Administrator setup failed. Please try again."
+        }, { status: 500 });
+      }
     }
 
     // ADMIN-ONLY DATABASE DIAGNOSTIC
@@ -363,7 +532,7 @@ export default {
       }
     }
 
-    // REGISTRATION
+    // PUBLIC REGISTRATION: CUSTOMERS AND VENDORS ONLY
     if (
       url.pathname === "/api/register" &&
       request.method === "POST"
