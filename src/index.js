@@ -943,8 +943,13 @@ export default {
         const email = String(data.email || "").trim().toLowerCase();
         const phone = String(data.phone || "").trim();
         const country = String(data.country || "").trim();
-        const accountType = String(data.accountType || "").trim();
+        const accountType = String(data.accountType || "").trim().toLowerCase();
         const password = String(data.password || "");
+
+        // Vendor-specific information
+        const businessName = String(data.businessName || "").trim();
+        const businessPhone = String(data.businessPhone || "").trim();
+        const businessAddress = String(data.businessAddress || "").trim();
 
         if (
           !fullName || !email || !phone ||
@@ -952,7 +957,7 @@ export default {
         ) {
           return Response.json({
             success: false,
-            message: "Please complete all required fields."
+            message: "Please complete all required personal information."
           }, { status: 400 });
         }
 
@@ -974,6 +979,38 @@ export default {
           return Response.json({
             success: false,
             message: "Password must contain at least 10 characters."
+          }, { status: 400 });
+        }
+
+        if (accountType === "vendor") {
+          if (!businessName || !businessPhone || !businessAddress) {
+            return Response.json({
+              success: false,
+              message: "Vendors must provide their business name, business phone and business address."
+            }, { status: 400 });
+          }
+
+          if (
+            businessName.length > 150 ||
+            businessPhone.length > 30 ||
+            businessAddress.length > 300
+          ) {
+            return Response.json({
+              success: false,
+              message: "Please check the length of your business details."
+            }, { status: 400 });
+          }
+        }
+
+        if (
+          fullName.length > 150 ||
+          email.length > 254 ||
+          phone.length > 30 ||
+          country.length > 100
+        ) {
+          return Response.json({
+            success: false,
+            message: "One or more registration fields are too long."
           }, { status: 400 });
         }
 
@@ -1001,21 +1038,21 @@ export default {
         if (accountType === "vendor") {
           statements.push(
             env.DB.prepare(`
-              INSERT INTO vendors
-              (
+              INSERT INTO vendors (
                 id,
                 user_id,
                 business_name,
                 business_phone,
+                business_address,
                 verification_status
               )
-              SELECT ?, ?, ?, ?, 'pending'
-              WHERE EXISTS (
-                SELECT 1 FROM users
-                WHERE id = ? AND account_type = 'vendor'
-              )
+              VALUES (?, ?, ?, ?, ?, 'pending')
             `).bind(
-              vendorId, userId, fullName, phone, userId
+              vendorId,
+              userId,
+              businessName,
+              businessPhone,
+              businessAddress
             )
           );
         }
@@ -1026,7 +1063,7 @@ export default {
           success: true,
           message: accountType === "vendor"
             ? "Your FAME vendor account and business profile have been created. Your verification status is pending."
-            : "Your FAME account has been created."
+            : "Your FAME customer account has been created. You can now sign in."
         }, {
           status: 201,
           headers: { "Cache-Control": "no-store" }
