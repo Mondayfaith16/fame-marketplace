@@ -533,6 +533,187 @@ export default {
       }
     }
 
+    // VENDOR-ONLY BUSINESS PROFILE: RETRIEVE OWN PROFILE
+    if (
+      url.pathname === "/api/vendor/profile" &&
+      request.method === "GET"
+    ) {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "vendor") {
+          return Response.json({
+            success: false,
+            message: "Vendor access required."
+          }, {
+            status: 403,
+            headers: { "Cache-Control": "no-store" }
+          });
+        }
+
+        const profile = await env.DB.prepare(`
+          SELECT
+            business_name,
+            business_phone,
+            business_address,
+            verification_status
+          FROM vendors
+          WHERE user_id = ?
+          LIMIT 1
+        `).bind(user.id).first();
+
+        if (!profile) {
+          return Response.json({
+            success: false,
+            message: "Your business profile was not found."
+          }, {
+            status: 404,
+            headers: { "Cache-Control": "no-store" }
+          });
+        }
+
+        return Response.json({
+          success: true,
+          profile
+        }, {
+          headers: {
+            "Cache-Control": "no-store, no-cache, must-revalidate, private",
+            "Pragma": "no-cache",
+            "Expires": "0"
+          }
+        });
+
+      } catch (error) {
+        console.error("FAME vendor profile retrieval error:", error);
+
+        return Response.json({
+          success: false,
+          message: "Unable to load your business profile."
+        }, {
+          status: 500,
+          headers: { "Cache-Control": "no-store" }
+        });
+      }
+    }
+
+    // VENDOR-ONLY BUSINESS PROFILE: UPDATE OWN PROFILE
+    if (
+      url.pathname === "/api/vendor/profile" &&
+      request.method === "PUT"
+    ) {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "vendor") {
+          return Response.json({
+            success: false,
+            message: "Vendor access required."
+          }, {
+            status: 403,
+            headers: { "Cache-Control": "no-store" }
+          });
+        }
+
+        const requestOrigin = request.headers.get("Origin");
+
+        if (requestOrigin && requestOrigin !== url.origin) {
+          return Response.json({
+            success: false,
+            message: "Request origin is not permitted."
+          }, { status: 403 });
+        }
+
+        const data = await request.json();
+
+        const businessName = String(data.businessName || "").trim();
+        const businessPhone = String(data.businessPhone || "").trim();
+        const businessAddress = String(data.businessAddress || "").trim();
+
+        if (!businessName || !businessPhone || !businessAddress) {
+          return Response.json({
+            success: false,
+            message: "Please complete all business profile fields."
+          }, { status: 400 });
+        }
+
+        if (
+          businessName.length > 150 ||
+          businessPhone.length > 30 ||
+          businessAddress.length > 300
+        ) {
+          return Response.json({
+            success: false,
+            message: "One or more business details are too long."
+          }, { status: 400 });
+        }
+
+        const result = await env.DB.prepare(`
+          UPDATE vendors
+          SET
+            business_name = ?,
+            business_phone = ?,
+            business_address = ?
+          WHERE user_id = ?
+            AND EXISTS (
+              SELECT 1
+              FROM users
+              WHERE users.id = vendors.user_id
+                AND users.account_type = 'vendor'
+                AND users.status = 'active'
+            )
+        `).bind(
+          businessName,
+          businessPhone,
+          businessAddress,
+          user.id
+        ).run();
+
+        if (Number(result.meta?.changes || 0) !== 1) {
+          return Response.json({
+            success: false,
+            message: "Your business profile could not be updated. Please contact support if the problem continues."
+          }, {
+            status: 404,
+            headers: { "Cache-Control": "no-store" }
+          });
+        }
+
+        const updatedProfile = await env.DB.prepare(`
+          SELECT
+            business_name,
+            business_phone,
+            business_address,
+            verification_status
+          FROM vendors
+          WHERE user_id = ?
+          LIMIT 1
+        `).bind(user.id).first();
+
+        return Response.json({
+          success: true,
+          message: "Your business profile has been updated successfully.",
+          profile: updatedProfile
+        }, {
+          headers: {
+            "Cache-Control": "no-store, no-cache, must-revalidate, private",
+            "Pragma": "no-cache",
+            "Expires": "0"
+          }
+        });
+
+      } catch (error) {
+        console.error("FAME vendor profile update error:", error);
+
+        return Response.json({
+          success: false,
+          message: "Unable to update your business profile. Please try again."
+        }, {
+          status: 500,
+          headers: { "Cache-Control": "no-store" }
+        });
+      }
+    }
+
     // ADMIN-ONLY VENDOR APPROVAL, REJECTION AND AUDIT LOGGING
     if (
       url.pathname === "/api/admin/vendor-verification" &&
@@ -946,7 +1127,6 @@ export default {
         const accountType = String(data.accountType || "").trim().toLowerCase();
         const password = String(data.password || "");
 
-        // Vendor-specific information
         const businessName = String(data.businessName || "").trim();
         const businessPhone = String(data.businessPhone || "").trim();
         const businessAddress = String(data.businessAddress || "").trim();
