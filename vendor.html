@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Vendor Dashboard | FAME</title>
+
 <style>
 :root {
   --purple:#54208B;
@@ -64,9 +65,50 @@ button {
   font-weight:bold;
   cursor:pointer;
 }
+button:disabled {opacity:.6;cursor:not-allowed}
+.profile {
+  margin-top:25px;
+  padding:20px;
+  background:#17121D;
+  border:1px solid var(--gold);
+  border-radius:8px;
+}
+.profile label {
+  display:block;
+  margin-top:15px;
+  margin-bottom:7px;
+  color:var(--gold);
+  font-size:14px;
+}
+.profile input, .profile textarea {
+  width:100%;
+  padding:12px;
+  background:#080808;
+  color:#FFFFFF;
+  border:1px solid #806A36;
+  border-radius:5px;
+  font-size:15px;
+}
+.profile textarea {
+  min-height:85px;
+  resize:vertical;
+}
+.status {
+  margin:15px 0;
+  padding:12px;
+  border:1px solid var(--gold);
+  border-radius:5px;
+  line-height:1.5;
+}
+.message {
+  margin-top:15px;
+  line-height:1.5;
+  font-size:14px;
+}
 footer {text-align:center;padding:25px;color:var(--gold)}
 </style>
 </head>
+
 <body>
 <header>
   <div class="logo">♛ FAME</div>
@@ -97,6 +139,7 @@ footer {text-align:center;padding:25px;color:var(--gold)}
   </div>
 
   <h2>Manage Your Business</h2>
+
   <div class="actions">
     <div class="action">
       <h3>Sell Services</h3>
@@ -116,13 +159,37 @@ footer {text-align:center;padding:25px;color:var(--gold)}
     </div>
     <div class="action">
       <h3>Business Profile</h3>
-      <p>Manage your vendor business information.</p>
+      <p>Update your business information below.</p>
     </div>
     <div class="action">
       <h3>Support</h3>
       <p>Get help with your vendor account.</p>
     </div>
   </div>
+
+  <section class="profile">
+    <h2>Business Profile</h2>
+    <p>View and update the business information connected to your FAME vendor account.</p>
+
+    <div class="status">
+      Verification Status: <strong id="verificationStatus">Loading...</strong>
+    </div>
+
+    <form id="profileForm">
+      <label for="businessName">Business Name</label>
+      <input id="businessName" name="businessName" type="text" maxlength="100" required>
+
+      <label for="businessPhone">Business Phone Number</label>
+      <input id="businessPhone" name="businessPhone" type="tel" maxlength="30" required>
+
+      <label for="businessAddress">Business Address</label>
+      <textarea id="businessAddress" name="businessAddress" maxlength="250" required></textarea>
+
+      <p id="profileMessage" class="message" aria-live="polite"></p>
+
+      <button id="saveProfileButton" type="submit">Save Business Profile</button>
+    </form>
+  </section>
 
   <p style="margin-top:25px">
     Vendor tools and real transactions will be activated after secure account and payment integration.
@@ -134,6 +201,111 @@ footer {text-align:center;padding:25px;color:var(--gold)}
 <footer>FAME — EXCELLENCE WITHOUT LIMITS</footer>
 
 <script>
+const profileForm = document.getElementById("profileForm");
+const profileMessage = document.getElementById("profileMessage");
+const saveButton = document.getElementById("saveProfileButton");
+
+async function loadBusinessProfile() {
+  try {
+    const response = await fetch("/api/vendor/profile", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store"
+    });
+
+    if (response.status === 401 || response.status === 403) {
+      window.location.replace("/login.html");
+      return;
+    }
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success || !result.profile) {
+      profileMessage.textContent =
+        result.message || "Unable to load your business profile.";
+      return;
+    }
+
+    document.getElementById("businessName").value =
+      result.profile.business_name || "";
+
+    document.getElementById("businessPhone").value =
+      result.profile.business_phone || "";
+
+    document.getElementById("businessAddress").value =
+      result.profile.business_address || "";
+
+    document.getElementById("verificationStatus").textContent =
+      result.profile.verification_status || "Pending";
+
+  } catch (error) {
+    profileMessage.textContent =
+      "Connection error. Please refresh the page and try again.";
+  }
+}
+
+profileForm.addEventListener("submit", async function(event) {
+  event.preventDefault();
+
+  saveButton.disabled = true;
+  saveButton.textContent = "Saving...";
+  profileMessage.textContent = "";
+
+  const profile = {
+    businessName: document.getElementById("businessName").value.trim(),
+    businessPhone: document.getElementById("businessPhone").value.trim(),
+    businessAddress: document.getElementById("businessAddress").value.trim()
+  };
+
+  try {
+    const response = await fetch("/api/vendor/profile", {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(profile)
+    });
+
+    if (response.status === 401 || response.status === 403) {
+      window.location.replace("/login.html");
+      return;
+    }
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      profileMessage.textContent =
+        result.message || "Unable to save your business profile.";
+      return;
+    }
+
+    if (result.profile) {
+      document.getElementById("businessName").value =
+        result.profile.business_name || "";
+
+      document.getElementById("businessPhone").value =
+        result.profile.business_phone || "";
+
+      document.getElementById("businessAddress").value =
+        result.profile.business_address || "";
+
+      document.getElementById("verificationStatus").textContent =
+        result.profile.verification_status || "Pending";
+    }
+
+    profileMessage.textContent =
+      "Your business profile has been updated successfully.";
+
+  } catch (error) {
+    profileMessage.textContent =
+      "Connection error. Please try again.";
+  } finally {
+    saveButton.disabled = false;
+    saveButton.textContent = "Save Business Profile";
+  }
+});
+
 async function signOut() {
   try {
     const response = await fetch("/api/logout", {
@@ -152,6 +324,8 @@ async function signOut() {
     alert("Connection error. Please try again.");
   }
 }
+
+loadBusinessProfile();
 </script>
 
 </body>
