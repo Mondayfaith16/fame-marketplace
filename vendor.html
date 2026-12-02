@@ -62,6 +62,7 @@ button {
   border:0;
   border-radius:5px;
   font-weight:bold;
+  cursor:pointer;
 }
 footer {text-align:center;padding:25px;color:var(--gold)}
 </style>
@@ -71,6 +72,7 @@ footer {text-align:center;padding:25px;color:var(--gold)}
   <div class="logo">♛ FAME</div>
   <p>Vendor Dashboard</p>
 </header>
+
 <main>
   <h2>Welcome, Vendor</h2>
   <p class="welcome">Manage your digital services business and monitor your performance on FAME.</p>
@@ -122,9 +124,35 @@ footer {text-align:center;padding:25px;color:var(--gold)}
     </div>
   </div>
 
-  <p style="margin-top:25px">Vendor tools and real transactions will be activated after secure account and payment integration.</p>
-  <button type="button" onclick="location.href='login.html'">Sign Out</button>
+  <p style="margin-top:25px">
+    Vendor tools and real transactions will be activated after secure account and payment integration.
+  </p>
+
+  <button type="button" onclick="signOut()">Sign Out</button>
 </main>
+
 <footer>FAME — EXCELLENCE WITHOUT LIMITS</footer>
+
+<script>
+async function signOut() {
+  try {
+    const response = await fetch("/api/logout", {
+      method: "POST",
+      credentials: "same-origin"
+    });
+
+    const result = await response.json();
+
+    if (result.success) {
+      window.location.replace("/login.html");
+    } else {
+      alert("Unable to sign out. Please try again.");
+    }
+  } catch (error) {
+    alert("Connection error. Please try again.");
+  }
+}
+</script>
+
 </body>
 </html>
