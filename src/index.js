@@ -435,6 +435,191 @@ export default {
       }
     }
 
+    // ADMIN-ONLY: VIEW ALL VENDOR SERVICES
+    if (url.pathname === "/api/admin/products" && request.method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "admin") {
+          return jsonError("Administrator access required.", 403);
+        }
+
+        const result = await env.DB.prepare(`
+          SELECT
+            products.id,
+            products.vendor_id,
+            products.name,
+            products.category,
+            products.description,
+            products.price_kobo,
+            products.status,
+            products.created_at,
+            vendors.business_name,
+            vendors.verification_status,
+            users.id AS vendor_user_id,
+            users.full_name AS vendor_full_name,
+            users.email AS vendor_email
+          FROM vendor_products AS products
+          INNER JOIN vendors ON vendors.id = products.vendor_id
+          INNER JOIN users ON users.id = vendors.user_id
+          ORDER BY
+            CASE WHEN products.status = 'pending' THEN 0 ELSE 1 END,
+            products.created_at DESC
+          LIMIT 200
+        `).all();
+
+        return Response.json({
+          success: true,
+          total: result.results.length,
+          products: result.results
+        }, { headers: privateHeaders() });
+
+      } catch (error) {
+        console.error("FAME admin product listing error:", error);
+        return jsonError("Unable to retrieve vendor services.", 500);
+      }
+    }
+
+    // ADMIN-ONLY: APPROVE OR REJECT VENDOR SERVICES
+    if (
+      url.pathname === "/api/admin/product-review" &&
+      request.method === "POST"
+    ) {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "admin") {
+          return jsonError("Administrator access required.", 403);
+        }
+
+        if (!validMutationOrigin(request, url)) {
+          return jsonError("Request origin is not permitted.", 403);
+        }
+
+        const data = await request.json();
+
+        const productId = String(data.productId || data.id || "").trim();
+        const decision = String(data.decision || "").trim().toLowerCase();
+
+        if (!productId || productId.length > 100) {
+          return jsonError("A valid service ID is required.");
+        }
+
+        if (!["approve", "reject"].includes(decision)) {
+          return jsonError("Choose approve or reject.");
+        }
+
+        const product = await env.DB.prepare(`
+          SELECT
+            products.id,
+            products.name,
+            products.category,
+            products.price_kobo,
+            products.status,
+            products.vendor_id,
+            vendors.business_name,
+            vendors.verification_status,
+            users.email AS vendor_email,
+            users.full_name AS vendor_full_name
+          FROM vendor_products AS products
+          INNER JOIN vendors ON vendors.id = products.vendor_id
+          INNER JOIN users ON users.id = vendors.user_id
+          WHERE products.id = ?
+          LIMIT 1
+        `).bind(productId).first();
+
+        if (!product) {
+          return jsonError("The requested service was not found.", 404);
+        }
+
+        if (product.status !== "pending") {
+          return jsonError(
+            "This service has already been reviewed. Refresh the list to see its current status.",
+            409
+          );
+        }
+
+        if (decision === "approve" && product.verification_status !== "approved") {
+          return jsonError(
+            "This service cannot be approved because its vendor account is not approved.",
+            409
+          );
+        }
+
+        const newStatus = decision === "approve" ? "active" : "inactive";
+        const auditId = crypto.randomUUID();
+
+        const auditDetails = JSON.stringify({
+          decision,
+          previousStatus: "pending",
+          newStatus,
+          serviceName: product.name,
+          serviceCategory: product.category,
+          priceKobo: product.price_kobo,
+          vendorBusinessName: product.business_name,
+          vendorEmail: product.vendor_email,
+          note: decision === "reject"
+            ? "Service rejected and marked inactive."
+            : "Service approved and activated."
+        });
+
+        const results = await env.DB.batch([
+          env.DB.prepare(`
+            UPDATE vendor_products
+            SET status = ?
+            WHERE id = ?
+              AND status = 'pending'
+          `).bind(newStatus, productId),
+
+          env.DB.prepare(`
+            INSERT INTO admin_audit_logs (
+              id, admin_user_id, action, target_type, target_id, details
+            )
+            SELECT ?, ?, ?, 'vendor_product', ?, ?
+            WHERE changes() = 1
+          `).bind(
+            auditId,
+            user.id,
+            decision === "approve" ? "product_approved" : "product_rejected",
+            productId,
+            auditDetails
+          )
+        ]);
+
+        const updateChanges = Number(results[0]?.meta?.changes || 0);
+        const auditChanges = Number(results[1]?.meta?.changes || 0);
+
+        if (updateChanges !== 1 || auditChanges !== 1) {
+          console.error("FAME product decision or audit record was not confirmed.", {
+            productId,
+            adminId: user.id,
+            updateChanges,
+            auditChanges
+          });
+
+          return jsonError(
+            "The service decision and audit record could not both be confirmed. Refresh the list and check the service before trying again.",
+            409
+          );
+        }
+
+        return Response.json({
+          success: true,
+          productId,
+          status: newStatus,
+          decision,
+          auditRecorded: true,
+          message: decision === "approve"
+            ? "Service approved and activated successfully."
+            : "Service rejected and marked inactive successfully."
+        }, { headers: privateHeaders() });
+
+      } catch (error) {
+        console.error("FAME admin product review error:", error);
+        return jsonError("Unable to review this service. Please try again.", 500);
+      }
+    }
+
     // VENDOR BUSINESS PROFILE: GET
     if (url.pathname === "/api/vendor/profile" && request.method === "GET") {
       try {
@@ -691,7 +876,7 @@ export default {
 
         const data = await request.json();
 
-        const productId = String(data.productId || "").trim();
+        const productId = String(data.productId || data.id || "").trim();
         const name = String(data.name || "").trim();
         const category = String(data.category || "").trim();
         const description = String(data.description || "").trim();
@@ -789,7 +974,7 @@ export default {
         }
 
         const data = await request.json();
-        const productId = String(data.productId || "").trim();
+        const productId = String(data.productId || data.id || "").trim();
         const newStatus = String(data.status || "").trim().toLowerCase();
 
         if (!productId || productId.length > 100) {
