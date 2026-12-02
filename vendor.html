@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Vendor Dashboard | FAME</title>
+<title>FAME Vendor Dashboard</title>
 
 <style>
 :root {
@@ -12,6 +12,9 @@
   --gold:#D4AF37;
   --black:#080808;
   --white:#FFFFFF;
+  --panel:#15121B;
+  --muted:#B9B3C2;
+  --border:#342944;
 }
 * {box-sizing:border-box}
 body {
@@ -21,311 +24,639 @@ body {
   font-family:Arial,sans-serif;
 }
 header {
-  padding:20px;
-  background:var(--purple);
-  border-bottom:2px solid var(--gold);
+  background:#110C18;
+  border-bottom:1px solid var(--border);
+  padding:18px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
 }
-.logo {color:var(--gold);font-size:25px;font-weight:bold}
-main {max-width:900px;margin:auto;padding:22px 16px}
-h2 {color:var(--gold)}
-.welcome {line-height:1.6}
-.stats {
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
-  gap:14px;
-  margin:25px 0;
+.brand {
+  color:var(--gold);
+  font-size:25px;
+  font-weight:bold;
+  letter-spacing:2px;
 }
-.stat {
-  background:#17121D;
-  border:1px solid var(--gold);
-  border-radius:8px;
-  padding:20px 12px;
+.tagline {
+  color:var(--muted);
+  font-size:11px;
+  margin-top:4px;
 }
-.stat h3 {color:var(--gold);font-size:14px}
-.value {font-size:23px;font-weight:bold}
-.actions {
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(145px,1fr));
-  gap:14px;
-}
-.action {
-  background:#17121D;
-  border:1px solid var(--gold);
-  border-radius:8px;
-  padding:20px 12px;
-}
-.action h3 {color:var(--gold);font-size:16px}
-.action p {font-size:13px;line-height:1.5}
 button {
-  padding:12px 18px;
-  background:var(--gold);
-  color:var(--black);
   border:0;
-  border-radius:5px;
+  border-radius:7px;
+  padding:12px 16px;
   font-weight:bold;
   cursor:pointer;
 }
-button:disabled {opacity:.6;cursor:not-allowed}
-.profile {
-  margin-top:25px;
-  padding:20px;
-  background:#17121D;
-  border:1px solid var(--gold);
-  border-radius:8px;
+.gold-btn {
+  background:var(--gold);
+  color:#080808;
 }
-.profile label {
-  display:block;
-  margin-top:15px;
-  margin-bottom:7px;
-  color:var(--gold);
-  font-size:14px;
+.purple-btn {
+  background:var(--purple);
+  color:white;
 }
-.profile input, .profile textarea {
+.dark-btn {
+  background:#292331;
+  color:white;
+  border:1px solid var(--border);
+}
+button:disabled {
+  opacity:.45;
+  cursor:not-allowed;
+}
+main {
   width:100%;
-  padding:12px;
-  background:#080808;
-  color:#FFFFFF;
-  border:1px solid #806A36;
-  border-radius:5px;
+  max-width:1150px;
+  margin:auto;
+  padding:22px 15px 50px;
+}
+h1 {
+  font-size:25px;
+  margin:5px 0 7px;
+}
+h2 {
+  font-size:19px;
+  margin:0 0 15px;
+  color:var(--gold);
+}
+h3 {
+  font-size:16px;
+  margin:0 0 8px;
+}
+p {
+  color:var(--muted);
+  line-height:1.5;
+}
+.section {
+  margin-top:27px;
+}
+.grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
+  gap:14px;
+}
+.panel {
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:11px;
+  padding:18px;
+}
+.stat-number {
+  font-size:25px;
+  color:var(--gold);
+  font-weight:bold;
+  margin-top:10px;
+}
+.action-card {
+  min-height:115px;
+}
+.action-card p {
+  font-size:13px;
+  margin-bottom:0;
+}
+.status {
+  display:inline-block;
+  padding:6px 10px;
+  border-radius:20px;
+  background:#493A16;
+  color:#F3D77A;
+  font-size:12px;
+  font-weight:bold;
+}
+.status.active {
+  background:#173B28;
+  color:#8FE0AA;
+}
+.status.inactive {
+  background:#38333F;
+  color:#D0C8D9;
+}
+input,select,textarea {
+  display:block;
+  width:100%;
+  padding:13px;
+  margin:7px 0 15px;
+  border-radius:7px;
+  border:1px solid #493A58;
+  background:#0D0A11;
+  color:white;
   font-size:15px;
 }
-.profile textarea {
+textarea {
   min-height:85px;
   resize:vertical;
 }
-.status {
-  margin:15px 0;
-  padding:12px;
-  border:1px solid var(--gold);
-  border-radius:5px;
-  line-height:1.5;
+label {
+  font-size:13px;
+  color:#E3DDEB;
+}
+.form-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:12px;
 }
 .message {
-  margin-top:15px;
+  margin-top:12px;
+  font-size:13px;
   line-height:1.5;
-  font-size:14px;
+  color:var(--gold);
 }
-footer {text-align:center;padding:25px;color:var(--gold)}
+.product-card {
+  border:1px solid var(--border);
+  background:#100D15;
+  border-radius:9px;
+  padding:15px;
+  margin-top:12px;
+}
+.product-card p {
+  font-size:13px;
+  margin:7px 0;
+}
+.product-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:12px;
+}
+.product-actions button {
+  padding:9px 12px;
+  font-size:12px;
+}
+hr {
+  border:0;
+  border-top:1px solid var(--border);
+  margin:18px 0;
+}
+.small {
+  font-size:12px;
+}
+.notice {
+  background:#211A2B;
+  border-left:3px solid var(--gold);
+  padding:13px;
+  border-radius:5px;
+  color:#E8E0EF;
+  font-size:13px;
+  line-height:1.5;
+}
+footer {
+  text-align:center;
+  color:#9A91A4;
+  font-size:11px;
+  padding:25px 10px;
+}
 </style>
 </head>
 
 <body>
+
 <header>
-  <div class="logo">♛ FAME</div>
-  <p>Vendor Dashboard</p>
+  <div>
+    <div class="brand">♛ FAME</div>
+    <div class="tagline">EXCELLENCE WITHOUT LIMITS.</div>
+  </div>
+  <button class="dark-btn" id="logoutBtn" onclick="signOut()">Sign Out</button>
 </header>
 
 <main>
-  <h2>Welcome, Vendor</h2>
-  <p class="welcome">Manage your digital services business and monitor your performance on FAME.</p>
 
-  <div class="stats">
-    <div class="stat">
-      <h3>Total Sales</h3>
-      <div class="value">₦0.00</div>
-    </div>
-    <div class="stat">
-      <h3>Your Earnings</h3>
-      <div class="value">₦0.00</div>
-    </div>
-    <div class="stat">
-      <h3>Available Balance</h3>
-      <div class="value">₦0.00</div>
-    </div>
-    <div class="stat">
-      <h3>Total Transactions</h3>
-      <div class="value">0</div>
-    </div>
-  </div>
+  <section>
+    <h1>Vendor Dashboard</h1>
+    <p>Manage your business, services and sales on FAME.</p>
+    <div id="accountStatus" class="status">Checking account status...</div>
+  </section>
 
-  <h2>Manage Your Business</h2>
+  <section class="section">
+    <h2>Business Overview</h2>
+    <div class="grid">
+      <div class="panel">
+        <div class="small">Total Sales</div>
+        <div class="stat-number">₦0.00</div>
+      </div>
+      <div class="panel">
+        <div class="small">Total Transactions</div>
+        <div class="stat-number">0</div>
+      </div>
+      <div class="panel">
+        <div class="small">My Services</div>
+        <div class="stat-number" id="serviceCount">0</div>
+      </div>
+      <div class="panel">
+        <div class="small">Available Balance</div>
+        <div class="stat-number">₦0.00</div>
+      </div>
+    </div>
+    <p class="small">Sales and balance figures will be connected to live transaction records in a later development step.</p>
+  </section>
 
-  <div class="actions">
-    <div class="action">
-      <h3>Sell Services</h3>
-      <p>Offer supported digital services to customers.</p>
+  <section class="section">
+    <h2>Business Management</h2>
+    <div class="grid">
+      <div class="panel action-card">
+        <h3>Sell Services</h3>
+        <p>Add and manage the services your business offers.</p>
+      </div>
+      <div class="panel action-card">
+        <h3>My Transactions</h3>
+        <p>View your business transaction history.</p>
+      </div>
+      <div class="panel action-card">
+        <h3>My Commissions</h3>
+        <p>Monitor commissions earned through FAME.</p>
+      </div>
+      <div class="panel action-card">
+        <h3>Withdrawals</h3>
+        <p>Manage withdrawal requests and payment records.</p>
+      </div>
+      <div class="panel action-card">
+        <h3>Business Profile</h3>
+        <p>Keep your business information up to date.</p>
+      </div>
+      <div class="panel action-card">
+        <h3>Support</h3>
+        <p>Get assistance with your vendor account.</p>
+      </div>
     </div>
-    <div class="action">
-      <h3>My Transactions</h3>
-      <p>Review your sales and transaction records.</p>
-    </div>
-    <div class="action">
-      <h3>My Commissions</h3>
-      <p>Monitor earnings from successful transactions.</p>
-    </div>
-    <div class="action">
-      <h3>Withdrawals</h3>
-      <p>Request withdrawal of eligible earnings.</p>
-    </div>
-    <div class="action">
-      <h3>Business Profile</h3>
-      <p>Update your business information below.</p>
-    </div>
-    <div class="action">
-      <h3>Support</h3>
-      <p>Get help with your vendor account.</p>
-    </div>
-  </div>
+  </section>
 
-  <section class="profile">
+  <section class="section panel" id="servicesSection">
+    <h2>Sell Services</h2>
+
+    <div id="approvalNotice" class="notice">
+      Checking your vendor approval status...
+    </div>
+
+    <div id="serviceFormArea" style="display:none;margin-top:18px;">
+      <h3 id="serviceFormTitle">Add a New Service</h3>
+
+      <form id="serviceForm">
+        <label for="serviceName">Service Name</label>
+        <input id="serviceName" maxlength="120" required placeholder="Example: Website Design">
+
+        <label for="serviceCategory">Service Category</label>
+        <select id="serviceCategory" required>
+          <option value="">Select a category</option>
+          <option value="Airtime">Airtime</option>
+          <option value="Data">Data</option>
+          <option value="Electricity">Electricity</option>
+          <option value="Cable TV">Cable TV</option>
+          <option value="Gift Cards">Gift Cards</option>
+          <option value="Exam Pins">Exam Pins</option>
+          <option value="Digital Services">Digital Services</option>
+          <option value="Other">Other</option>
+        </select>
+
+        <label for="serviceDescription">Description</label>
+        <textarea id="serviceDescription" maxlength="1000" placeholder="Describe what your service offers"></textarea>
+
+        <label for="servicePrice">Price in Naira (₦)</label>
+        <input id="servicePrice" type="number" min="0.01" step="0.01" required placeholder="Example: 2500">
+
+        <button class="gold-btn" id="saveServiceBtn" type="submit">Submit Service</button>
+        <button class="dark-btn" type="button" id="cancelEditBtn" onclick="cancelEdit()" style="display:none">Cancel Edit</button>
+      </form>
+
+      <div id="serviceMessage" class="message"></div>
+    </div>
+
+    <hr>
+
+    <h3>My Submitted Services</h3>
+    <div id="productsList">
+      <p>Loading your services...</p>
+    </div>
+  </section>
+
+  <section class="section panel">
     <h2>Business Profile</h2>
-    <p>View and update the business information connected to your FAME vendor account.</p>
-
-    <div class="status">
-      Verification Status: <strong id="verificationStatus">Loading...</strong>
-    </div>
+    <p>Manage the information associated with your vendor account.</p>
 
     <form id="profileForm">
       <label for="businessName">Business Name</label>
-      <input id="businessName" name="businessName" type="text" maxlength="100" required>
+      <input id="businessName" maxlength="120" required>
 
-      <label for="businessPhone">Business Phone Number</label>
-      <input id="businessPhone" name="businessPhone" type="tel" maxlength="30" required>
+      <label for="businessPhone">Business Phone</label>
+      <input id="businessPhone" maxlength="30" required>
 
       <label for="businessAddress">Business Address</label>
-      <textarea id="businessAddress" name="businessAddress" maxlength="250" required></textarea>
+      <textarea id="businessAddress" maxlength="300" required></textarea>
 
-      <p id="profileMessage" class="message" aria-live="polite"></p>
-
-      <button id="saveProfileButton" type="submit">Save Business Profile</button>
+      <button class="gold-btn" id="saveProfileBtn" type="submit">Save Business Profile</button>
     </form>
+
+    <div id="profileMessage" class="message"></div>
   </section>
 
-  <p style="margin-top:25px">
-    Vendor tools and real transactions will be activated after secure account and payment integration.
-  </p>
+  <section class="section panel">
+    <h2>Vendor Support</h2>
+    <p>For account or business assistance, contact FAME support when the support centre becomes available.</p>
+    <div class="notice">Keep your business information accurate and your account details secure.</div>
+  </section>
 
-  <button type="button" onclick="signOut()">Sign Out</button>
 </main>
 
-<footer>FAME — EXCELLENCE WITHOUT LIMITS</footer>
+<footer>
+  ♛ FAME — EXCELLENCE WITHOUT LIMITS.
+</footer>
 
 <script>
-const profileForm = document.getElementById("profileForm");
-const profileMessage = document.getElementById("profileMessage");
-const saveButton = document.getElementById("saveProfileButton");
+let vendorApproved = false;
+let products = [];
+let editingProductId = null;
 
-async function loadBusinessProfile() {
+async function apiRequest(url, options = {}) {
+  const response = await fetch(url, {
+    credentials: "same-origin",
+    cache: "no-store",
+    ...options,
+    headers: {
+      ...(options.headers || {})
+    }
+  });
+
+  let data;
   try {
-    const response = await fetch("/api/vendor/profile", {
-      method: "GET",
-      credentials: "same-origin",
-      cache: "no-store"
-    });
+    data = await response.json();
+  } catch {
+    throw new Error("The server returned an unexpected response.");
+  }
 
-    if (response.status === 401 || response.status === 403) {
-      window.location.replace("/login.html");
-      return;
+  if (!response.ok || data.success === false) {
+    throw new Error(data.message || data.error || "The request could not be completed.");
+  }
+
+  return data;
+}
+
+function showMessage(elementId, message, isError = false) {
+  const element = document.getElementById(elementId);
+  element.textContent = message;
+  element.style.color = isError ? "#FF9999" : "#D4AF37";
+}
+
+async function loadProfile() {
+  try {
+    const data = await apiRequest("/api/vendor/profile");
+    const profile = data.profile;
+
+    document.getElementById("businessName").value = profile.business_name || "";
+    document.getElementById("businessPhone").value = profile.business_phone || "";
+    document.getElementById("businessAddress").value = profile.business_address || "";
+
+    vendorApproved = profile.verification_status === "approved";
+
+    const status = document.getElementById("accountStatus");
+    status.textContent = "Vendor Status: " + (profile.verification_status || "pending");
+    status.className = "status" + (vendorApproved ? " active" : "");
+
+    const notice = document.getElementById("approvalNotice");
+
+    if (vendorApproved) {
+      notice.textContent = "Your vendor account is approved. You can now submit services for review. Services will need approval before they can become available to customers.";
+      document.getElementById("serviceFormArea").style.display = "block";
+    } else {
+      notice.textContent = "Your vendor account is awaiting approval. You can view this section, but submitting new services is unavailable until your account is approved.";
+      document.getElementById("serviceFormArea").style.display = "none";
     }
-
-    const result = await response.json();
-
-    if (!response.ok || !result.success || !result.profile) {
-      profileMessage.textContent =
-        result.message || "Unable to load your business profile.";
-      return;
-    }
-
-    document.getElementById("businessName").value =
-      result.profile.business_name || "";
-
-    document.getElementById("businessPhone").value =
-      result.profile.business_phone || "";
-
-    document.getElementById("businessAddress").value =
-      result.profile.business_address || "";
-
-    document.getElementById("verificationStatus").textContent =
-      result.profile.verification_status || "Pending";
 
   } catch (error) {
-    profileMessage.textContent =
-      "Connection error. Please refresh the page and try again.";
+    showMessage("profileMessage", error.message, true);
+    document.getElementById("accountStatus").textContent = "Unable to verify account";
   }
 }
 
-profileForm.addEventListener("submit", async function(event) {
+async function loadProducts() {
+  const container = document.getElementById("productsList");
+
+  try {
+    const data = await apiRequest("/api/vendor/products");
+    products = Array.isArray(data.products) ? data.products : [];
+
+    document.getElementById("serviceCount").textContent = products.length;
+
+    if (products.length === 0) {
+      container.innerHTML = "<p>You have not submitted any services yet.</p>";
+      return;
+    }
+
+    container.innerHTML = "";
+
+    products.forEach(product => {
+      const card = document.createElement("div");
+      card.className = "product-card";
+
+      const name = document.createElement("h3");
+      name.textContent = product.name || "Unnamed service";
+
+      const category = document.createElement("p");
+      category.textContent = "Category: " + (product.category || "Not specified");
+
+      const description = document.createElement("p");
+      description.textContent = product.description || "No description provided.";
+
+      const price = document.createElement("p");
+      price.textContent = "Price: ₦" + (Number(product.price_kobo || 0) / 100).toLocaleString("en-NG", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+
+      const status = document.createElement("span");
+      status.className = "status " + (product.status === "active" ? "active" : product.status === "inactive" ? "inactive" : "");
+      status.textContent = "Status: " + (product.status || "pending");
+
+      card.append(name, category, description, price, status);
+
+      const actions = document.createElement("div");
+      actions.className = "product-actions";
+
+      const editButton = document.createElement("button");
+      editButton.className = "dark-btn";
+      editButton.textContent = "Edit";
+      editButton.onclick = () => editProduct(product.id);
+
+      actions.appendChild(editButton);
+
+      if (product.status === "active" || product.status === "inactive") {
+        const toggleButton = document.createElement("button");
+        toggleButton.className = "purple-btn";
+        toggleButton.textContent = product.status === "active" ? "Deactivate" : "Activate";
+        toggleButton.onclick = () => changeProductStatus(
+          product.id,
+          product.status === "active" ? "inactive" : "active"
+        );
+        actions.appendChild(toggleButton);
+      }
+
+      card.appendChild(actions);
+      container.appendChild(card);
+    });
+
+  } catch (error) {
+    container.textContent = error.message;
+  }
+}
+
+document.getElementById("serviceForm").addEventListener("submit", async function(event) {
   event.preventDefault();
 
-  saveButton.disabled = true;
-  saveButton.textContent = "Saving...";
-  profileMessage.textContent = "";
+  if (!vendorApproved) {
+    showMessage("serviceMessage", "Your vendor account must be approved first.", true);
+    return;
+  }
 
-  const profile = {
+  const button = document.getElementById("saveServiceBtn");
+  button.disabled = true;
+
+  const payload = {
+    name: document.getElementById("serviceName").value.trim(),
+    category: document.getElementById("serviceCategory").value,
+    description: document.getElementById("serviceDescription").value.trim(),
+    priceNaira: Number(document.getElementById("servicePrice").value)
+  };
+
+  try {
+    if (!payload.name || !payload.category || !Number.isFinite(payload.priceNaira) || payload.priceNaira <= 0) {
+      throw new Error("Enter a service name, category and valid price.");
+    }
+
+    if (editingProductId) {
+      payload.id = editingProductId;
+
+      await apiRequest("/api/vendor/products", {
+        method: "PUT",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload)
+      });
+
+      showMessage("serviceMessage", "Your service details have been updated.");
+    } else {
+      await apiRequest("/api/vendor/products", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload)
+      });
+
+      showMessage("serviceMessage", "Your service has been submitted and is awaiting review.");
+    }
+
+    cancelEdit();
+    await loadProducts();
+
+  } catch (error) {
+    showMessage("serviceMessage", error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+function editProduct(id) {
+  const product = products.find(item => item.id === id);
+  if (!product) return;
+
+  if (!vendorApproved) {
+    showMessage("serviceMessage", "Your vendor account is awaiting approval.", true);
+    return;
+  }
+
+  editingProductId = id;
+
+  document.getElementById("serviceName").value = product.name || "";
+  document.getElementById("serviceCategory").value = product.category || "";
+  document.getElementById("serviceDescription").value = product.description || "";
+  document.getElementById("servicePrice").value = (Number(product.price_kobo || 0) / 100).toFixed(2);
+
+  document.getElementById("serviceFormTitle").textContent = "Edit Service";
+  document.getElementById("saveServiceBtn").textContent = "Save Changes";
+  document.getElementById("cancelEditBtn").style.display = "inline-block";
+
+  document.getElementById("servicesSection").scrollIntoView({behavior:"smooth"});
+}
+
+function cancelEdit() {
+  editingProductId = null;
+  document.getElementById("serviceForm").reset();
+  document.getElementById("serviceFormTitle").textContent = "Add a New Service";
+  document.getElementById("saveServiceBtn").textContent = "Submit Service";
+  document.getElementById("cancelEditBtn").style.display = "none";
+}
+
+async function changeProductStatus(id, status) {
+  const action = status === "active" ? "activate" : "deactivate";
+
+  if (!confirm("Are you sure you want to " + action + " this service?")) {
+    return;
+  }
+
+  try {
+    await apiRequest("/api/vendor/products/status", {
+      method: "PATCH",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({id, status})
+    });
+
+    showMessage("serviceMessage", "Service status updated.");
+    await loadProducts();
+
+  } catch (error) {
+    showMessage("serviceMessage", error.message, true);
+  }
+}
+
+document.getElementById("profileForm").addEventListener("submit", async function(event) {
+  event.preventDefault();
+
+  const button = document.getElementById("saveProfileBtn");
+  button.disabled = true;
+
+  const payload = {
     businessName: document.getElementById("businessName").value.trim(),
     businessPhone: document.getElementById("businessPhone").value.trim(),
     businessAddress: document.getElementById("businessAddress").value.trim()
   };
 
   try {
-    const response = await fetch("/api/vendor/profile", {
+    await apiRequest("/api/vendor/profile", {
       method: "PUT",
-      credentials: "same-origin",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(profile)
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)
     });
 
-    if (response.status === 401 || response.status === 403) {
-      window.location.replace("/login.html");
-      return;
-    }
-
-    const result = await response.json();
-
-    if (!response.ok || !result.success) {
-      profileMessage.textContent =
-        result.message || "Unable to save your business profile.";
-      return;
-    }
-
-    if (result.profile) {
-      document.getElementById("businessName").value =
-        result.profile.business_name || "";
-
-      document.getElementById("businessPhone").value =
-        result.profile.business_phone || "";
-
-      document.getElementById("businessAddress").value =
-        result.profile.business_address || "";
-
-      document.getElementById("verificationStatus").textContent =
-        result.profile.verification_status || "Pending";
-    }
-
-    profileMessage.textContent =
-      "Your business profile has been updated successfully.";
+    showMessage("profileMessage", "Business profile saved successfully.");
 
   } catch (error) {
-    profileMessage.textContent =
-      "Connection error. Please try again.";
+    showMessage("profileMessage", error.message, true);
   } finally {
-    saveButton.disabled = false;
-    saveButton.textContent = "Save Business Profile";
+    button.disabled = false;
   }
 });
 
 async function signOut() {
+  const button = document.getElementById("logoutBtn");
+  button.disabled = true;
+
   try {
-    const response = await fetch("/api/logout", {
-      method: "POST",
-      credentials: "same-origin"
+    await apiRequest("/api/logout", {
+      method: "POST"
     });
 
-    const result = await response.json();
+    window.location.href = "/login.html";
 
-    if (result.success) {
-      window.location.replace("/login.html");
-    } else {
-      alert("Unable to sign out. Please try again.");
-    }
   } catch (error) {
-    alert("Connection error. Please try again.");
+    button.disabled = false;
+    alert(error.message || "Unable to sign out. Please try again.");
   }
 }
 
-loadBusinessProfile();
+async function initializeDashboard() {
+  await loadProfile();
+  await loadProducts();
+}
+
+initializeDashboard();
 </script>
 
 </body>
