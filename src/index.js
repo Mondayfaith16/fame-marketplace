@@ -1,3 +1,4 @@
+
 async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
 
@@ -516,6 +517,75 @@ export default {
         return Response.json({
           success: false,
           message: "Unable to retrieve customer accounts."
+        }, {
+          status: 500,
+          headers: {
+            "Cache-Control": "no-store"
+          }
+        });
+      }
+    }
+
+    // ADMIN-ONLY VENDOR MANAGEMENT API
+    if (
+      url.pathname === "/api/admin/vendors" &&
+      request.method === "GET"
+    ) {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "admin") {
+          return Response.json({
+            success: false,
+            message: "Administrator access required."
+          }, {
+            status: 403,
+            headers: {
+              "Cache-Control": "no-store"
+            }
+          });
+        }
+
+        const result = await env.DB.prepare(`
+          SELECT
+            users.id,
+            users.full_name,
+            users.email,
+            users.phone,
+            users.country,
+            users.status,
+            users.created_at,
+            vendors.business_name,
+            vendors.business_phone,
+            vendors.business_address,
+            vendors.verification_status,
+            vendors.commission_rate
+          FROM users
+          LEFT JOIN vendors
+            ON users.id = vendors.user_id
+          WHERE users.account_type = 'vendor'
+          ORDER BY users.created_at DESC
+          LIMIT 100
+        `).all();
+
+        return Response.json({
+          success: true,
+          total: result.results.length,
+          vendors: result.results
+        }, {
+          headers: {
+            "Cache-Control": "no-store, no-cache, must-revalidate, private",
+            "Pragma": "no-cache",
+            "Expires": "0"
+          }
+        });
+
+      } catch (error) {
+        console.error("FAME vendor management error:", error);
+
+        return Response.json({
+          success: false,
+          message: "Unable to retrieve vendor accounts."
         }, {
           status: 500,
           headers: {
