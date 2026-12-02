@@ -551,7 +551,6 @@ export default {
           });
         }
 
-        // Reject requests submitted from a different website.
         const requestOrigin = request.headers.get("Origin");
 
         if (requestOrigin && requestOrigin !== url.origin) {
@@ -624,7 +623,6 @@ export default {
           vendorEmail: vendor.email
         });
 
-        // Update the vendor and write the audit record together.
         const results = await env.DB.batch([
           env.DB.prepare(`
             UPDATE vendors
@@ -663,23 +661,21 @@ export default {
           results[1]?.meta?.changes || 0
         );
 
-        if (updateChanges !== 1) {
-          return Response.json({
-            success: false,
-            message: "The vendor application could not be updated. Refresh and try again."
-          }, { status: 409 });
-        }
-
-        if (auditChanges !== 1) {
-          console.error(
-            "FAME vendor decision was updated but its audit record was not confirmed.",
-            { vendorId, adminId: user.id }
-          );
+        if (updateChanges !== 1 || auditChanges !== 1) {
+          console.error("FAME vendor decision or audit record was not confirmed.", {
+            vendorId,
+            adminId: user.id,
+            updateChanges,
+            auditChanges
+          });
 
           return Response.json({
             success: false,
-            message: "The vendor status was updated, but the audit record could not be confirmed. Please contact support."
-          }, { status: 500 });
+            message: "The vendor decision and audit record could not both be confirmed. Please refresh and check the records before trying again."
+          }, {
+            status: 409,
+            headers: { "Cache-Control": "no-store" }
+          });
         }
 
         return Response.json({
@@ -704,6 +700,67 @@ export default {
         return Response.json({
           success: false,
           message: "Unable to update vendor verification. Please try again."
+        }, {
+          status: 500,
+          headers: { "Cache-Control": "no-store" }
+        });
+      }
+    }
+
+    // ADMIN-ONLY READ-ONLY AUDIT LOGS
+    if (
+      url.pathname === "/api/admin/audit-logs" &&
+      request.method === "GET"
+    ) {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "admin") {
+          return Response.json({
+            success: false,
+            message: "Administrator access required."
+          }, {
+            status: 403,
+            headers: { "Cache-Control": "no-store" }
+          });
+        }
+
+        const result = await env.DB.prepare(`
+          SELECT
+            logs.id,
+            logs.admin_user_id,
+            administrators.full_name AS admin_name,
+            administrators.email AS admin_email,
+            logs.action,
+            logs.target_type,
+            logs.target_id,
+            logs.details,
+            logs.created_at
+          FROM admin_audit_logs AS logs
+          LEFT JOIN users AS administrators
+            ON administrators.id = logs.admin_user_id
+          ORDER BY logs.created_at DESC
+          LIMIT 100
+        `).all();
+
+        return Response.json({
+          success: true,
+          total: result.results.length,
+          auditLogs: result.results
+        }, {
+          headers: {
+            "Cache-Control": "no-store, no-cache, must-revalidate, private",
+            "Pragma": "no-cache",
+            "Expires": "0"
+          }
+        });
+
+      } catch (error) {
+        console.error("FAME audit log retrieval error:", error);
+
+        return Response.json({
+          success: false,
+          message: "Unable to retrieve audit records."
         }, {
           status: 500,
           headers: { "Cache-Control": "no-store" }
