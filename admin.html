@@ -74,6 +74,16 @@ button:disabled {
   opacity:0.6;
   cursor:not-allowed;
 }
+.approve-button {
+  background:#D4AF37;
+  margin:3px;
+}
+.reject-button {
+  background:#FFFFFF;
+  color:#080808;
+  border:1px solid #D4AF37;
+  margin:3px;
+}
 #statsMessage,#customerMessage,#vendorMessage {
   color:var(--gold);
   font-size:14px;
@@ -95,9 +105,7 @@ input {
   color:white;
   font-size:15px;
 }
-input::placeholder {
-  color:#bbb;
-}
+input::placeholder {color:#bbb}
 .table-wrapper {
   width:100%;
   overflow-x:auto;
@@ -120,23 +128,18 @@ th {
   background:var(--purple);
   color:var(--gold);
 }
-td {
-  color:var(--white);
-}
-.status-active {
+td {color:var(--white)}
+.status-active,.status-pending {
   color:var(--gold);
   font-weight:bold;
 }
-.status-pending {
-  color:var(--gold);
-  font-weight:bold;
-}
-.status-inactive {
-  color:#ccc;
-}
+.status-inactive {color:#ccc}
 .empty-message {
   padding:18px;
   color:#ccc;
+}
+.action-cell {
+  min-width:190px;
 }
 footer {
   text-align:center;
@@ -199,21 +202,17 @@ footer {
 
   <h2>Management Centre</h2>
 
-  <!-- CUSTOMER MANAGEMENT -->
-
   <div class="panel">
 
     <h3>Customer Management</h3>
 
     <p>View registered customers and their account information.</p>
 
-    <button type="button" id="loadCustomersButton"
-      onclick="loadCustomers()">
+    <button type="button" id="loadCustomersButton" onclick="loadCustomers()">
       View Customers
     </button>
 
     <div class="customer-tools">
-
       <input
         type="search"
         id="customerSearch"
@@ -222,11 +221,9 @@ footer {
         oninput="filterCustomers()"
       >
 
-      <button type="button" id="refreshCustomers"
-        onclick="loadCustomers()">
+      <button type="button" id="refreshCustomers" onclick="loadCustomers()">
         Refresh Customers
       </button>
-
     </div>
 
     <p id="customerMessage" aria-live="polite">
@@ -234,7 +231,6 @@ footer {
     </p>
 
     <div class="table-wrapper">
-
       <table>
         <thead>
           <tr>
@@ -255,7 +251,6 @@ footer {
           </tr>
         </tbody>
       </table>
-
     </div>
 
   </div>
@@ -268,10 +263,10 @@ footer {
 
     <p>
       Review vendor applications, business information and verification status.
+      Approve or reject pending applications.
     </p>
 
-    <button type="button" id="loadVendorsButton"
-      onclick="loadVendors()">
+    <button type="button" id="loadVendorsButton" onclick="loadVendors()">
       View Vendors
     </button>
 
@@ -285,8 +280,7 @@ footer {
         oninput="filterVendors()"
       >
 
-      <button type="button" id="refreshVendors"
-        onclick="loadVendors()">
+      <button type="button" id="refreshVendors" onclick="loadVendors()">
         Refresh Vendors
       </button>
 
@@ -297,7 +291,6 @@ footer {
     </p>
 
     <div class="table-wrapper">
-
       <table>
         <thead>
           <tr>
@@ -311,18 +304,18 @@ footer {
             <th>Verification Status</th>
             <th>Commission Rate</th>
             <th>Registration Date</th>
+            <th>Actions</th>
           </tr>
         </thead>
 
         <tbody id="vendorsTableBody">
           <tr>
-            <td colspan="10" class="empty-message">
+            <td colspan="11" class="empty-message">
               Vendor records have not been loaded.
             </td>
           </tr>
         </tbody>
       </table>
-
     </div>
 
   </div>
@@ -367,6 +360,7 @@ footer {
 
 let customerRecords = [];
 let vendorRecords = [];
+let vendorActionInProgress = false;
 
 // PLATFORM STATISTICS
 
@@ -386,15 +380,11 @@ async function loadAdminStats() {
       cache: "no-store"
     });
 
-    if (!response.ok) {
-      throw new Error("HTTP " + response.status);
-    }
+    if (!response.ok) throw new Error("HTTP " + response.status);
 
     const result = await response.json();
 
-    if (!result.success) {
-      throw new Error("Statistics could not be loaded.");
-    }
+    if (!result.success) throw new Error("Statistics could not be loaded.");
 
     document.getElementById("totalCustomers").textContent =
       Number(result.customers).toLocaleString();
@@ -411,14 +401,10 @@ async function loadAdminStats() {
     document.getElementById("platformRevenue").textContent =
       "₦" + Number(result.platformRevenueNaira).toLocaleString(
         "en-NG",
-        {
-          minimumFractionDigits:2,
-          maximumFractionDigits:2
-        }
+        { minimumFractionDigits:2, maximumFractionDigits:2 }
       );
 
-    message.textContent =
-      "Platform statistics loaded successfully.";
+    message.textContent = "Platform statistics loaded successfully.";
 
   } catch (error) {
 
@@ -432,7 +418,6 @@ async function loadAdminStats() {
     refreshButton.disabled = false;
 
   }
-
 }
 
 
@@ -468,7 +453,6 @@ async function loadCustomers() {
     }
 
     customerRecords = result.customers;
-
     renderCustomers(customerRecords);
 
     message.textContent =
@@ -488,14 +472,12 @@ async function loadCustomers() {
     refreshButton.disabled = false;
 
   }
-
 }
 
 
 function renderCustomers(customers) {
 
   const tableBody = document.getElementById("customersTableBody");
-
   tableBody.replaceChildren();
 
   if (customers.length === 0) {
@@ -509,7 +491,6 @@ function renderCustomers(customers) {
 
     row.appendChild(cell);
     tableBody.appendChild(row);
-
     return;
 
   }
@@ -546,7 +527,6 @@ function renderCustomers(customers) {
     tableBody.appendChild(row);
 
   });
-
 }
 
 
@@ -573,7 +553,6 @@ function filterCustomers() {
 
   document.getElementById("customerMessage").textContent =
     filtered.length + " matching customer record(s).";
-
 }
 
 
@@ -609,7 +588,6 @@ async function loadVendors() {
     }
 
     vendorRecords = result.vendors;
-
     renderVendors(vendorRecords);
 
     message.textContent =
@@ -629,14 +607,12 @@ async function loadVendors() {
     refreshButton.disabled = false;
 
   }
-
 }
 
 
 function renderVendors(vendors) {
 
   const tableBody = document.getElementById("vendorsTableBody");
-
   tableBody.replaceChildren();
 
   if (vendors.length === 0) {
@@ -644,13 +620,12 @@ function renderVendors(vendors) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
 
-    cell.colSpan = 10;
+    cell.colSpan = 11;
     cell.className = "empty-message";
     cell.textContent = "No matching vendor records found.";
 
     row.appendChild(cell);
     tableBody.appendChild(row);
-
     return;
 
   }
@@ -688,7 +663,7 @@ function renderVendors(vendors) {
 
         if (status === "active") {
           cell.className = "status-active";
-        } else if (status !== "not provided") {
+        } else {
           cell.className = "status-inactive";
         }
       }
@@ -698,7 +673,7 @@ function renderVendors(vendors) {
 
         if (status === "pending") {
           cell.className = "status-pending";
-        } else if (status === "verified" || status === "approved") {
+        } else if (status === "approved") {
           cell.className = "status-active";
         } else {
           cell.className = "status-inactive";
@@ -709,10 +684,143 @@ function renderVendors(vendors) {
 
     });
 
+    // VENDOR ACTIONS
+
+    const actionCell = document.createElement("td");
+    actionCell.className = "action-cell";
+
+    if (
+      String(vendor.verification_status || "").toLowerCase() === "pending"
+    ) {
+
+      const approveButton = document.createElement("button");
+
+      approveButton.type = "button";
+      approveButton.className = "approve-button";
+      approveButton.textContent = "Approve";
+      approveButton.setAttribute(
+        "aria-label",
+        "Approve " + (vendor.business_name || vendor.full_name)
+      );
+
+      approveButton.addEventListener("click", () => {
+        updateVendorVerification(vendor.id, "approve");
+      });
+
+      const rejectButton = document.createElement("button");
+
+      rejectButton.type = "button";
+      rejectButton.className = "reject-button";
+      rejectButton.textContent = "Reject";
+      rejectButton.setAttribute(
+        "aria-label",
+        "Reject " + (vendor.business_name || vendor.full_name)
+      );
+
+      rejectButton.addEventListener("click", () => {
+        updateVendorVerification(vendor.id, "reject");
+      });
+
+      actionCell.appendChild(approveButton);
+      actionCell.appendChild(rejectButton);
+
+    } else {
+
+      actionCell.textContent = "No action available";
+
+    }
+
+    row.appendChild(actionCell);
     tableBody.appendChild(row);
 
   });
+}
 
+
+// APPROVE OR REJECT VENDOR
+
+async function updateVendorVerification(vendorId, decision) {
+
+  if (vendorActionInProgress) return;
+
+  const vendor = vendorRecords.find(item => item.id === vendorId);
+
+  if (!vendor) {
+    document.getElementById("vendorMessage").textContent =
+      "Vendor record not found. Refresh the list.";
+    return;
+  }
+
+  if (
+    String(vendor.verification_status || "").toLowerCase() !== "pending"
+  ) {
+    document.getElementById("vendorMessage").textContent =
+      "Only pending applications can be reviewed.";
+    return;
+  }
+
+  const businessName =
+    vendor.business_name || vendor.full_name || "this vendor";
+
+  const actionText = decision === "approve" ? "approve" : "reject";
+
+  const confirmed = window.confirm(
+    "Are you sure you want to " + actionText +
+    " the verification application for " + businessName + "?"
+  );
+
+  if (!confirmed) return;
+
+  vendorActionInProgress = true;
+
+  const message = document.getElementById("vendorMessage");
+
+  message.textContent =
+    "Updating vendor verification. Please wait...";
+
+  try {
+
+    const response = await fetch("/api/admin/vendor-verification", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        vendorId: vendorId,
+        decision: decision
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(
+        result.message || "Vendor verification could not be updated."
+      );
+    }
+
+    message.textContent = result.message;
+
+    // Refresh records to display the new verification status.
+    await loadVendors();
+
+    // Keep the success message visible after refreshing.
+    message.textContent = result.message;
+
+  } catch (error) {
+
+    message.textContent =
+      error.message || "Unable to update vendor verification.";
+
+    console.error("FAME vendor approval error:", error);
+
+  } finally {
+
+    vendorActionInProgress = false;
+
+  }
 }
 
 
@@ -744,7 +852,6 @@ function filterVendors() {
 
   document.getElementById("vendorMessage").textContent =
     filtered.length + " matching vendor record(s).";
-
 }
 
 
@@ -752,9 +859,7 @@ function filterVendors() {
 
 function formatDate(dateValue) {
 
-  if (!dateValue) {
-    return "Not available";
-  }
+  if (!dateValue) return "Not available";
 
   let dateText = String(dateValue);
 
@@ -773,7 +878,6 @@ function formatDate(dateValue) {
     timeStyle:"short",
     timeZone:"Africa/Lagos"
   });
-
 }
 
 
@@ -791,13 +895,9 @@ async function signOut() {
     const result = await response.json();
 
     if (result.success) {
-
       window.location.replace("/login.html");
-
     } else {
-
       alert("Unable to sign out. Please try again.");
-
     }
 
   } catch (error) {
@@ -805,7 +905,6 @@ async function signOut() {
     alert("Connection error. Please try again.");
 
   }
-
 }
 
 
