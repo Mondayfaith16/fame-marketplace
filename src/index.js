@@ -1011,6 +1011,25 @@ export default {
           );
         }
 
+        // PREVENT REACTIVATION OF SERVICES REJECTED BY FAME
+        if (newStatus === "active") {
+          const rejection = await env.DB.prepare(`
+            SELECT id
+            FROM admin_audit_logs
+            WHERE target_type = 'vendor_product'
+              AND target_id = ?
+              AND action = 'product_rejected'
+            LIMIT 1
+          `).bind(productId).first();
+
+          if (rejection) {
+            return jsonError(
+              "This service was rejected by FAME administration and cannot be reactivated.",
+              403
+            );
+          }
+        }
+
         const result = await env.DB.prepare(`
           UPDATE vendor_products
           SET status = ?
