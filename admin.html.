@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FAME Admin Dashboard</title>
+
 <style>
 :root {
   --purple:#54208B;
@@ -66,6 +67,7 @@ button {
   border:0;
   border-radius:5px;
   font-weight:bold;
+  cursor:pointer;
 }
 footer {
   text-align:center;
@@ -74,6 +76,7 @@ footer {
 }
 </style>
 </head>
+
 <body>
 <header>
   <div class="logo">♛ FAME</div>
@@ -85,19 +88,23 @@ footer {
   <p>Manage and monitor the FAME digital marketplace.</p>
 
   <h2>Platform Overview</h2>
+
   <div class="stats">
     <div class="stat">
       <h3>Total Customers</h3>
       <div class="value">0</div>
     </div>
+
     <div class="stat">
       <h3>Total Vendors</h3>
       <div class="value">0</div>
     </div>
+
     <div class="stat">
       <h3>Transactions</h3>
       <div class="value">0</div>
     </div>
+
     <div class="stat">
       <h3>Platform Revenue</h3>
       <div class="value">₦0.00</div>
@@ -141,9 +148,36 @@ footer {
     Manage platform configuration and operational settings.
   </div>
 
-  <p>Administrative tools will be connected to a secure, owner-authorised backend before launch.</p>
+  <p>
+    Administrative tools will be connected to a secure,
+    owner-authorised backend before launch.
+  </p>
+
+  <button type="button" onclick="signOut()">Sign Out</button>
 </main>
 
 <footer>FAME — EXCELLENCE WITHOUT LIMITS</footer>
+
+<script>
+async function signOut() {
+  try {
+    const response = await fetch("/api/logout", {
+      method: "POST",
+      credentials: "same-origin"
+    });
+
+    const result = await response.json();
+
+    if (result.success) {
+      window.location.replace("/login.html");
+    } else {
+      alert("Unable to sign out. Please try again.");
+    }
+  } catch (error) {
+    alert("Connection error. Please try again.");
+  }
+}
+</script>
+
 </body>
 </html>
