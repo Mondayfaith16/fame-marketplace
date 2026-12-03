@@ -307,6 +307,50 @@ export default {
       }
     }
 
+    // CUSTOMER MARKETPLACE: VIEW APPROVED SERVICES
+    if (
+      url.pathname === "/api/customer/services" &&
+      request.method === "GET"
+    ) {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "customer") {
+          return jsonError("Customer access required.", 403);
+        }
+
+        const result = await env.DB.prepare(`
+          SELECT
+            products.id,
+            products.name,
+            products.category,
+            products.description,
+            products.price_kobo,
+            vendors.business_name
+          FROM vendor_products AS products
+          INNER JOIN vendors
+            ON vendors.id = products.vendor_id
+          INNER JOIN users AS vendor_users
+            ON vendor_users.id = vendors.user_id
+          WHERE products.status = 'active'
+            AND vendors.verification_status = 'verified'
+            AND vendor_users.status = 'active'
+          ORDER BY products.created_at DESC
+          LIMIT 100
+        `).all();
+
+        return Response.json({
+          success: true,
+          total: result.results.length,
+          services: result.results
+        }, { headers: privateHeaders() });
+
+      } catch (error) {
+        console.error("FAME customer marketplace error:", error);
+        return jsonError("Unable to load marketplace services.", 500);
+      }
+    }
+
     // ADMIN-ONLY LIVE DASHBOARD STATISTICS
     if (url.pathname === "/api/admin/stats" && request.method === "GET") {
       try {
@@ -1102,7 +1146,6 @@ export default {
           return jsonError("Choose approve or reject.");
         }
 
-        // DATABASE STATUS MUST BE 'verified', NOT 'approved'
         const newStatus = decision === "approve" ? "verified" : "rejected";
 
         const vendor = await env.DB.prepare(`
