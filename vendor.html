@@ -51,49 +51,25 @@ button {
   font-weight:bold;
   cursor:pointer;
 }
-.gold-btn {
-  background:var(--gold);
-  color:#080808;
-}
-.purple-btn {
-  background:var(--purple);
-  color:white;
-}
+.gold-btn {background:var(--gold);color:#080808}
+.purple-btn {background:var(--purple);color:white}
 .dark-btn {
   background:#292331;
   color:white;
   border:1px solid var(--border);
 }
-button:disabled {
-  opacity:.45;
-  cursor:not-allowed;
-}
+button:disabled {opacity:.45;cursor:not-allowed}
 main {
   width:100%;
   max-width:1150px;
   margin:auto;
   padding:22px 15px 50px;
 }
-h1 {
-  font-size:25px;
-  margin:5px 0 7px;
-}
-h2 {
-  font-size:19px;
-  margin:0 0 15px;
-  color:var(--gold);
-}
-h3 {
-  font-size:16px;
-  margin:0 0 8px;
-}
-p {
-  color:var(--muted);
-  line-height:1.5;
-}
-.section {
-  margin-top:27px;
-}
+h1 {font-size:25px;margin:5px 0 7px}
+h2 {font-size:19px;margin:0 0 15px;color:var(--gold)}
+h3 {font-size:16px;margin:0 0 8px}
+p {color:var(--muted);line-height:1.5}
+.section {margin-top:27px}
 .grid {
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
@@ -111,13 +87,8 @@ p {
   font-weight:bold;
   margin-top:10px;
 }
-.action-card {
-  min-height:115px;
-}
-.action-card p {
-  font-size:13px;
-  margin-bottom:0;
-}
+.action-card {min-height:115px}
+.action-card p {font-size:13px;margin-bottom:0}
 .status {
   display:inline-block;
   padding:6px 10px;
@@ -127,14 +98,8 @@ p {
   font-size:12px;
   font-weight:bold;
 }
-.status.active {
-  background:#173B28;
-  color:#8FE0AA;
-}
-.status.inactive {
-  background:#38333F;
-  color:#D0C8D9;
-}
+.status.active {background:#173B28;color:#8FE0AA}
+.status.inactive {background:#38333F;color:#D0C8D9}
 input,select,textarea {
   display:block;
   width:100%;
@@ -146,19 +111,8 @@ input,select,textarea {
   color:white;
   font-size:15px;
 }
-textarea {
-  min-height:85px;
-  resize:vertical;
-}
-label {
-  font-size:13px;
-  color:#E3DDEB;
-}
-.form-grid {
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
-  gap:12px;
-}
+textarea {min-height:85px;resize:vertical}
+label {font-size:13px;color:#E3DDEB}
 .message {
   margin-top:12px;
   font-size:13px;
@@ -172,28 +126,16 @@ label {
   padding:15px;
   margin-top:12px;
 }
-.product-card p {
-  font-size:13px;
-  margin:7px 0;
-}
+.product-card p {font-size:13px;margin:7px 0}
 .product-actions {
   display:flex;
   flex-wrap:wrap;
   gap:8px;
   margin-top:12px;
 }
-.product-actions button {
-  padding:9px 12px;
-  font-size:12px;
-}
-hr {
-  border:0;
-  border-top:1px solid var(--border);
-  margin:18px 0;
-}
-.small {
-  font-size:12px;
-}
+.product-actions button {padding:9px 12px;font-size:12px}
+hr {border:0;border-top:1px solid var(--border);margin:18px 0}
+.small {font-size:12px}
 .notice {
   background:#211A2B;
   border-left:3px solid var(--gold);
@@ -287,7 +229,7 @@ footer {
     <h2>Sell Services</h2>
 
     <div id="approvalNotice" class="notice">
-      Checking your vendor approval status...
+      Checking your vendor verification status...
     </div>
 
     <div id="serviceFormArea" style="display:none;margin-top:18px;">
@@ -406,31 +348,40 @@ function isRejectedByFame(product) {
 async function loadProfile() {
   try {
     const data = await apiRequest("/api/vendor/profile");
-    const profile = data.profile;
+    const profile = data.profile || {};
 
     document.getElementById("businessName").value = profile.business_name || "";
     document.getElementById("businessPhone").value = profile.business_phone || "";
     document.getElementById("businessAddress").value = profile.business_address || "";
 
-    vendorApproved = profile.verification_status === "approved";
+    // The database uses "verified", not "approved".
+    vendorApproved =
+      String(profile.verification_status || "").toLowerCase() === "verified";
 
     const status = document.getElementById("accountStatus");
     status.textContent = "Vendor Status: " + (profile.verification_status || "pending");
     status.className = "status" + (vendorApproved ? " active" : "");
 
     const notice = document.getElementById("approvalNotice");
+    const formArea = document.getElementById("serviceFormArea");
 
     if (vendorApproved) {
-      notice.textContent = "Your vendor account is approved. You can now submit services for review. Services will need approval before they can become available to customers.";
-      document.getElementById("serviceFormArea").style.display = "block";
+      notice.textContent =
+        "Your vendor account is verified. You can now submit services for FAME review. Submitted services must be approved before they become available to customers.";
+      formArea.style.display = "block";
     } else {
-      notice.textContent = "Your vendor account is awaiting approval. You can view this section, but submitting new services is unavailable until your account is approved.";
-      document.getElementById("serviceFormArea").style.display = "none";
+      notice.textContent =
+        "Your vendor account is awaiting verification. You can view this section, but submitting new services is unavailable until your account is verified.";
+      formArea.style.display = "none";
     }
 
   } catch (error) {
+    vendorApproved = false;
     showMessage("profileMessage", error.message, true);
     document.getElementById("accountStatus").textContent = "Unable to verify account";
+    document.getElementById("approvalNotice").textContent =
+      "Your verification status could not be checked. Please refresh the dashboard and try again.";
+    document.getElementById("serviceFormArea").style.display = "none";
   }
 }
 
@@ -489,12 +440,14 @@ async function loadProducts() {
       if (rejected) {
         const rejectionNotice = document.createElement("p");
         rejectionNotice.className = "small";
-        rejectionNotice.textContent = "This service was rejected by FAME administration. It cannot be edited or reactivated.";
+        rejectionNotice.textContent =
+          "This service was rejected by FAME administration. It cannot be edited or reactivated.";
         card.appendChild(rejectionNotice);
       } else if (product.status === "pending") {
         const pendingNotice = document.createElement("p");
         pendingNotice.className = "small";
-        pendingNotice.textContent = "This service is awaiting FAME review. Editing and status changes are unavailable until it has been reviewed.";
+        pendingNotice.textContent =
+          "This service is awaiting FAME review. Editing and status changes are unavailable until it has been reviewed.";
         card.appendChild(pendingNotice);
       } else if (product.status === "active" || product.status === "inactive") {
         const actions = document.createElement("div");
@@ -529,7 +482,7 @@ document.getElementById("serviceForm").addEventListener("submit", async function
   event.preventDefault();
 
   if (!vendorApproved) {
-    showMessage("serviceMessage", "Your vendor account must be approved first.", true);
+    showMessage("serviceMessage", "Your vendor account must be verified first.", true);
     return;
   }
 
@@ -554,7 +507,8 @@ document.getElementById("serviceForm").addEventListener("submit", async function
   };
 
   try {
-    if (!payload.name || !payload.category || !Number.isFinite(payload.priceNaira) || payload.priceNaira <= 0) {
+    if (!payload.name || !payload.category ||
+        !Number.isFinite(payload.priceNaira) || payload.priceNaira <= 0) {
       throw new Error("Enter a service name, category and valid price.");
     }
 
@@ -575,7 +529,7 @@ document.getElementById("serviceForm").addEventListener("submit", async function
         body: JSON.stringify(payload)
       });
 
-      showMessage("serviceMessage", "Your service has been submitted and is awaiting review.");
+      showMessage("serviceMessage", "Your service has been submitted and is awaiting FAME review.");
     }
 
     cancelEdit();
@@ -593,7 +547,7 @@ function editProduct(id) {
   if (!product) return;
 
   if (!vendorApproved) {
-    showMessage("serviceMessage", "Your vendor account is awaiting approval.", true);
+    showMessage("serviceMessage", "Your vendor account is awaiting verification.", true);
     return;
   }
 
@@ -612,7 +566,8 @@ function editProduct(id) {
   document.getElementById("serviceName").value = product.name || "";
   document.getElementById("serviceCategory").value = product.category || "";
   document.getElementById("serviceDescription").value = product.description || "";
-  document.getElementById("servicePrice").value = (Number(product.price_kobo || 0) / 100).toFixed(2);
+  document.getElementById("servicePrice").value =
+    (Number(product.price_kobo || 0) / 100).toFixed(2);
 
   document.getElementById("serviceFormTitle").textContent = "Edit Service";
   document.getElementById("saveServiceBtn").textContent = "Save Changes";
