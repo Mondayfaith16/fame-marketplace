@@ -351,6 +351,213 @@ export default {
       }
     }
 
+    // CUSTOMER ORDER CREATION
+    if (
+      url.pathname === "/api/customer/orders" &&
+      request.method === "POST"
+    ) {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "customer") {
+          return jsonError("Customer access required.", 403);
+        }
+
+        if (!validMutationOrigin(request, url)) {
+          return jsonError("Request origin is not permitted.", 403);
+        }
+
+        const data = await request.json();
+
+        const productId = String(data.productId || "").trim();
+        const quantity = Number(data.quantity);
+
+        if (!productId || productId.length > 100) {
+          return jsonError("Please select a valid service.");
+        }
+
+        if (
+          !Number.isSafeInteger(quantity) ||
+          quantity < 1 ||
+          quantity > 10
+        ) {
+          return jsonError("Choose a quantity between 1 and 10.");
+        }
+
+        // ALWAYS READ THE PRICE FROM FAME'S DATABASE.
+        // NEVER TRUST A PRICE SENT BY THE CUSTOMER.
+        const product = await env.DB.prepare(`
+          SELECT
+            products.id,
+            products.name,
+            products.price_kobo,
+            products.vendor_id,
+            vendors.business_name
+          FROM vendor_products AS products
+          INNER JOIN vendors
+            ON vendors.id = products.vendor_id
+          INNER JOIN users AS vendor_users
+            ON vendor_users.id = vendors.user_id
+          WHERE products.id = ?
+            AND products.status = 'active'
+            AND vendors.verification_status = 'verified'
+            AND vendor_users.status = 'active'
+          LIMIT 1
+        `).bind(productId).first();
+
+        if (!product) {
+          return jsonError(
+            "This service is unavailable or is no longer approved.",
+            404
+          );
+        }
+
+        const unitPriceKobo = Number(product.price_kobo);
+
+        if (
+          !Number.isSafeInteger(unitPriceKobo) ||
+          unitPriceKobo <= 0
+        ) {
+          return jsonError("This service has an invalid price.", 409);
+        }
+
+        const totalAmountKobo = unitPriceKobo * quantity;
+
+        if (
+          !Number.isSafeInteger(totalAmountKobo) ||
+          totalAmountKobo <= 0
+        ) {
+          return jsonError("The order total is invalid.");
+        }
+
+        const orderId = crypto.randomUUID();
+
+        const insertResult = await env.DB.prepare(`
+          INSERT INTO customer_orders (
+            id,
+            customer_user_id,
+            vendor_id,
+            product_id,
+            quantity,
+            unit_price_kobo,
+            total_amount_kobo,
+            status
+          )
+          SELECT ?, ?, ?, ?, ?, ?, ?, 'pending_payment'
+          WHERE EXISTS (
+            SELECT 1
+            FROM vendor_products AS products
+            INNER JOIN vendors
+              ON vendors.id = products.vendor_id
+            INNER JOIN users AS vendor_users
+              ON vendor_users.id = vendors.user_id
+            WHERE products.id = ?
+              AND products.status = 'active'
+              AND products.price_kobo = ?
+              AND products.vendor_id = ?
+              AND vendors.verification_status = 'verified'
+              AND vendor_users.status = 'active'
+          )
+        `).bind(
+          orderId,
+          user.id,
+          product.vendor_id,
+          product.id,
+          quantity,
+          unitPriceKobo,
+          totalAmountKobo,
+          product.id,
+          unitPriceKobo,
+          product.vendor_id
+        ).run();
+
+        if (Number(insertResult.meta?.changes || 0) !== 1) {
+          return jsonError(
+            "The service price or availability changed. Please refresh the marketplace and try again.",
+            409
+          );
+        }
+
+        return Response.json({
+          success: true,
+          order: {
+            id: orderId,
+            productId: product.id,
+            serviceName: product.name,
+            vendorName: product.business_name,
+            quantity,
+            unitPriceNaira: unitPriceKobo / 100,
+            totalAmountNaira: totalAmountKobo / 100,
+            currency: "NGN",
+            status: "pending_payment",
+            paymentStatus: "unpaid"
+          },
+          paymentRequired: true,
+          message: "Your order has been created and is awaiting payment. No payment has been taken and no service has been delivered."
+        }, {
+          status: 201,
+          headers: privateHeaders()
+        });
+
+      } catch (error) {
+        console.error("FAME customer order creation error:", error);
+        return jsonError("Unable to create your order. Please try again.", 500);
+      }
+    }
+
+    // CUSTOMER: VIEW OWN ORDER HISTORY
+    if (
+      url.pathname === "/api/customer/orders" &&
+      request.method === "GET"
+    ) {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "customer") {
+          return jsonError("Customer access required.", 403);
+        }
+
+        const result = await env.DB.prepare(`
+          SELECT
+            orders.id,
+            orders.product_id,
+            orders.vendor_id,
+            orders.quantity,
+            orders.unit_price_kobo,
+            orders.total_amount_kobo,
+            orders.status,
+            orders.created_at,
+            vendors.business_name,
+            products.name AS service_name,
+            'unpaid' AS payment_status
+          FROM customer_orders AS orders
+          LEFT JOIN vendors
+            ON vendors.id = orders.vendor_id
+          LEFT JOIN vendor_products AS products
+            ON products.id = orders.product_id
+          WHERE orders.customer_user_id = ?
+          ORDER BY orders.created_at DESC
+          LIMIT 100
+        `).bind(user.id).all();
+
+        const orders = result.results.map(order => ({
+          ...order,
+          unit_price_naira: Number(order.unit_price_kobo) / 100,
+          total_amount_naira: Number(order.total_amount_kobo) / 100
+        }));
+
+        return Response.json({
+          success: true,
+          total: orders.length,
+          orders
+        }, { headers: privateHeaders() });
+
+      } catch (error) {
+        console.error("FAME customer order history error:", error);
+        return jsonError("Unable to load your order history.", 500);
+      }
+    }
+
     // ADMIN-ONLY LIVE DASHBOARD STATISTICS
     if (url.pathname === "/api/admin/stats" && request.method === "GET") {
       try {
@@ -1072,7 +1279,6 @@ export default {
           );
         }
 
-        // PREVENT REACTIVATION OF SERVICES REJECTED BY FAME
         if (newStatus === "active") {
           const rejection = await env.DB.prepare(`
             SELECT id
