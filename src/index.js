@@ -741,11 +741,28 @@ export default {
         }
 
         const result = await env.DB.prepare(`
-          SELECT id, name, category, description, price_kobo,
-                 status, created_at
-          FROM vendor_products
-          WHERE vendor_id = ?
-          ORDER BY created_at DESC
+          SELECT
+            products.id,
+            products.name,
+            products.category,
+            products.description,
+            products.price_kobo,
+            products.status,
+            products.created_at,
+            CASE
+              WHEN EXISTS (
+                SELECT 1
+                FROM admin_audit_logs
+                WHERE admin_audit_logs.target_type = 'vendor_product'
+                  AND admin_audit_logs.target_id = products.id
+                  AND admin_audit_logs.action = 'product_rejected'
+              )
+              THEN 1
+              ELSE 0
+            END AS rejected_by_admin
+          FROM vendor_products AS products
+          WHERE products.vendor_id = ?
+          ORDER BY products.created_at DESC
           LIMIT 100
         `).bind(vendor.id).all();
 
