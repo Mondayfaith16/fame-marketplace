@@ -539,9 +539,9 @@ export default {
           );
         }
 
-        if (decision === "approve" && product.verification_status !== "approved") {
+        if (decision === "approve" && product.verification_status !== "verified") {
           return jsonError(
-            "This service cannot be approved because its vendor account is not approved.",
+            "This service cannot be approved because its vendor account is not verified.",
             409
           );
         }
@@ -804,9 +804,9 @@ export default {
           return jsonError("Your vendor profile was not found.", 404);
         }
 
-        if (vendor.verification_status !== "approved") {
+        if (vendor.verification_status !== "verified") {
           return jsonError(
-            "Your vendor account must be approved before you can submit services.",
+            "Your vendor account must be verified before you can submit services.",
             403
           );
         }
@@ -1102,7 +1102,8 @@ export default {
           return jsonError("Choose approve or reject.");
         }
 
-        const newStatus = decision === "approve" ? "approved" : "rejected";
+        // DATABASE STATUS MUST BE 'verified', NOT 'approved'
+        const newStatus = decision === "approve" ? "verified" : "rejected";
 
         const vendor = await env.DB.prepare(`
           SELECT users.id, users.full_name, users.email,
