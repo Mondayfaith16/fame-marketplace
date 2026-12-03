@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Customer Dashboard | FAME</title>
+
 <style>
 :root {
   --purple:#54208B;
@@ -12,22 +13,45 @@
   --black:#080808;
   --white:#FFFFFF;
 }
-* {box-sizing:border-box}
+
+* {
+  box-sizing:border-box;
+}
+
 body {
   margin:0;
   background:var(--black);
   color:var(--white);
   font-family:Arial,sans-serif;
 }
+
 header {
   padding:20px;
   background:var(--purple);
   border-bottom:2px solid var(--gold);
 }
-.logo {color:var(--gold);font-size:25px;font-weight:bold}
-main {padding:22px 16px;max-width:850px;margin:auto}
-h2 {color:var(--gold)}
-.welcome {line-height:1.6}
+
+.logo {
+  color:var(--gold);
+  font-size:25px;
+  font-weight:bold;
+}
+
+main {
+  padding:22px 16px;
+  max-width:1000px;
+  margin:auto;
+}
+
+h2 {
+  color:var(--gold);
+  margin-top:30px;
+}
+
+.welcome {
+  line-height:1.6;
+}
+
 .wallet {
   padding:25px;
   margin:22px 0;
@@ -35,21 +59,13 @@ h2 {color:var(--gold)}
   border:1px solid var(--gold);
   border-radius:10px;
 }
-.balance {font-size:30px;color:var(--gold);font-weight:bold}
-.services {
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
-  gap:14px;
+
+.balance {
+  font-size:30px;
+  color:var(--gold);
+  font-weight:bold;
 }
-.service {
-  padding:22px 12px;
-  background:#17121D;
-  border:1px solid var(--gold);
-  border-radius:8px;
-  text-align:center;
-}
-.service h3 {color:var(--gold);font-size:16px}
-.service p {font-size:13px}
+
 button {
   padding:12px 18px;
   background:var(--gold);
@@ -57,7 +73,96 @@ button {
   border:0;
   border-radius:5px;
   font-weight:bold;
+  cursor:pointer;
 }
+
+button:disabled {
+  opacity:0.6;
+  cursor:not-allowed;
+}
+
+.services {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+  gap:14px;
+}
+
+.service {
+  padding:22px 12px;
+  background:#17121D;
+  border:1px solid var(--gold);
+  border-radius:8px;
+  text-align:center;
+}
+
+.service h3 {
+  color:var(--gold);
+  font-size:16px;
+}
+
+.service p {
+  font-size:13px;
+  line-height:1.5;
+}
+
+.marketplace {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:15px;
+  margin-top:18px;
+}
+
+.product-card {
+  padding:18px;
+  background:#17121D;
+  border:1px solid var(--gold);
+  border-radius:9px;
+  overflow-wrap:anywhere;
+}
+
+.product-card h3 {
+  color:var(--gold);
+  margin-top:0;
+}
+
+.product-category {
+  display:inline-block;
+  padding:5px 9px;
+  border:1px solid var(--gold);
+  border-radius:20px;
+  color:var(--gold);
+  font-size:12px;
+}
+
+.product-price {
+  color:var(--gold);
+  font-size:22px;
+  font-weight:bold;
+  margin:15px 0;
+}
+
+.product-vendor {
+  color:#D0C5DC;
+  font-size:13px;
+}
+
+.product-card button {
+  width:100%;
+  margin-top:10px;
+}
+
+.status-message {
+  padding:15px;
+  background:#17121D;
+  border:1px solid #6A557C;
+  border-radius:8px;
+  line-height:1.6;
+}
+
+.error-message {
+  border-color:#B85C5C;
+}
+
 footer {
   text-align:center;
   padding:25px;
@@ -65,38 +170,189 @@ footer {
 }
 </style>
 </head>
+
 <body>
+
 <header>
   <div class="logo">♛ FAME</div>
   <p>Customer Dashboard</p>
 </header>
+
 <main>
+
   <h2>Welcome to FAME</h2>
-  <p class="welcome">Manage your digital services and view your activity from one convenient place.</p>
+
+  <p class="welcome">
+    Manage your digital services and view your activity from one convenient place.
+  </p>
 
   <section class="wallet">
     <p>Wallet Balance</p>
     <div class="balance">₦0.00</div>
-    <p>Wallet funding will be connected securely.</p>
-    <button type="button" onclick="alert('Secure wallet funding is not connected yet.')">Fund Wallet</button>
+    <p>Secure wallet funding is not connected yet.</p>
+    <button type="button" onclick="alert('Wallet funding is not available yet.')">
+      Fund Wallet
+    </button>
   </section>
 
   <h2>Our Services</h2>
+
   <div class="services">
-    <div class="service"><h3>Airtime</h3><p>Buy mobile airtime</p></div>
-    <div class="service"><h3>Data</h3><p>Buy data bundles</p></div>
-    <div class="service"><h3>Electricity</h3><p>Pay electricity bills</p></div>
-    <div class="service"><h3>Cable TV</h3><p>Renew TV subscriptions</p></div>
-    <div class="service"><h3>Gift Cards</h3><p>Digital gift cards</p></div>
-    <div class="service"><h3>Exam Pins</h3><p>Educational vouchers</p></div>
+    <div class="service">
+      <h3>Airtime</h3>
+      <p>Mobile airtime services</p>
+    </div>
+
+    <div class="service">
+      <h3>Data</h3>
+      <p>Mobile data bundles</p>
+    </div>
+
+    <div class="service">
+      <h3>Electricity</h3>
+      <p>Electricity bill services</p>
+    </div>
+
+    <div class="service">
+      <h3>Cable TV</h3>
+      <p>TV subscription services</p>
+    </div>
+
+    <div class="service">
+      <h3>Gift Cards</h3>
+      <p>Digital gift cards</p>
+    </div>
+
+    <div class="service">
+      <h3>Exam Pins</h3>
+      <p>Educational vouchers</p>
+    </div>
   </div>
 
+  <h2>Available Services</h2>
+
+  <p class="welcome">
+    Browse services submitted by FAME vendors and approved by our administration.
+  </p>
+
+  <div id="marketplaceMessage" class="status-message">
+    Loading available services...
+  </div>
+
+  <div id="marketplace" class="marketplace"></div>
+
   <h2>Recent Transactions</h2>
-  <p>Your transaction history will appear here once purchases are connected.</p>
+
+  <p>
+    Your transaction history will appear here once purchases are connected.
+  </p>
+
   <button type="button" onclick="signOut()">Sign Out</button>
+
 </main>
-<footer>FAME — EXCELLENCE WITHOUT LIMITS</footer>
+
+<footer>
+  FAME — EXCELLENCE WITHOUT LIMITS
+</footer>
+
 <script>
+const marketplace = document.getElementById("marketplace");
+const marketplaceMessage = document.getElementById("marketplaceMessage");
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[character]);
+}
+
+function formatNaira(kobo) {
+  const amount = Number(kobo);
+
+  if (!Number.isFinite(amount)) {
+    return "Price unavailable";
+  }
+
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: "NGN",
+    minimumFractionDigits: 2
+  }).format(amount / 100);
+}
+
+async function loadMarketplace() {
+  marketplace.innerHTML = "";
+
+  marketplaceMessage.className = "status-message";
+  marketplaceMessage.textContent = "Loading available services...";
+
+  try {
+    const response = await fetch("/api/customer/services", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store"
+    });
+
+    const result = await response.json();
+
+    if (response.status === 401 || response.status === 403) {
+      window.location.replace("/login.html");
+      return;
+    }
+
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || "Unable to load available services.");
+    }
+
+    const services = Array.isArray(result.services)
+      ? result.services
+      : [];
+
+    if (services.length === 0) {
+      marketplaceMessage.textContent =
+        "There are no approved services available yet. Please check back later.";
+      return;
+    }
+
+    marketplaceMessage.textContent =
+      `${services.length} approved service(s) available.`;
+
+    marketplace.innerHTML = services.map(service => `
+      <article class="product-card">
+        <span class="product-category">
+          ${escapeHTML(service.category)}
+        </span>
+
+        <h3>${escapeHTML(service.name)}</h3>
+
+        <p>${escapeHTML(service.description || "No description provided.")}</p>
+
+        <p class="product-vendor">
+          Vendor: ${escapeHTML(service.business_name)}
+        </p>
+
+        <div class="product-price">
+          ${escapeHTML(formatNaira(service.price_kobo))}
+        </div>
+
+        <button type="button" disabled>
+          Purchases Not Available Yet
+        </button>
+      </article>
+    `).join("");
+
+  } catch (error) {
+    console.error("FAME marketplace loading error:", error);
+
+    marketplaceMessage.className = "status-message error-message";
+    marketplaceMessage.textContent =
+      "We could not load the marketplace. Please refresh the page and try again.";
+  }
+}
+
 async function signOut() {
   try {
     const response = await fetch("/api/logout", {
@@ -111,10 +367,14 @@ async function signOut() {
     } else {
       alert("Unable to sign out. Please try again.");
     }
+
   } catch (error) {
     alert("Connection error. Please try again.");
   }
 }
+
+loadMarketplace();
 </script>
+
 </body>
 </html>
