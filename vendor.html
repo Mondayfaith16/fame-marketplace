@@ -398,6 +398,11 @@ function showMessage(elementId, message, isError = false) {
   element.style.color = isError ? "#FF9999" : "#D4AF37";
 }
 
+function isRejectedByFame(product) {
+  return product.rejected_by_admin === true ||
+         Number(product.rejected_by_admin) === 1;
+}
+
 async function loadProfile() {
   try {
     const data = await apiRequest("/api/vendor/profile");
@@ -446,6 +451,8 @@ async function loadProducts() {
     container.innerHTML = "";
 
     products.forEach(product => {
+      const rejected = isRejectedByFame(product);
+
       const card = document.createElement("div");
       card.className = "product-card";
 
@@ -465,22 +472,39 @@ async function loadProducts() {
       });
 
       const status = document.createElement("span");
-      status.className = "status " + (product.status === "active" ? "active" : product.status === "inactive" ? "inactive" : "");
-      status.textContent = "Status: " + (product.status || "pending");
+
+      if (rejected) {
+        status.className = "status inactive";
+        status.textContent = "Rejected by FAME";
+      } else {
+        status.className = "status " +
+          (product.status === "active" ? "active" :
+          product.status === "inactive" ? "inactive" : "");
+
+        status.textContent = "Status: " + (product.status || "pending");
+      }
 
       card.append(name, category, description, price, status);
 
-      const actions = document.createElement("div");
-      actions.className = "product-actions";
+      if (rejected) {
+        const rejectionNotice = document.createElement("p");
+        rejectionNotice.className = "small";
+        rejectionNotice.textContent = "This service was rejected by FAME administration. It cannot be edited or reactivated.";
+        card.appendChild(rejectionNotice);
+      } else if (product.status === "pending") {
+        const pendingNotice = document.createElement("p");
+        pendingNotice.className = "small";
+        pendingNotice.textContent = "This service is awaiting FAME review. Editing and status changes are unavailable until it has been reviewed.";
+        card.appendChild(pendingNotice);
+      } else if (product.status === "active" || product.status === "inactive") {
+        const actions = document.createElement("div");
+        actions.className = "product-actions";
 
-      const editButton = document.createElement("button");
-      editButton.className = "dark-btn";
-      editButton.textContent = "Edit";
-      editButton.onclick = () => editProduct(product.id);
+        const editButton = document.createElement("button");
+        editButton.className = "dark-btn";
+        editButton.textContent = "Edit";
+        editButton.onclick = () => editProduct(product.id);
 
-      actions.appendChild(editButton);
-
-      if (product.status === "active" || product.status === "inactive") {
         const toggleButton = document.createElement("button");
         toggleButton.className = "purple-btn";
         toggleButton.textContent = product.status === "active" ? "Deactivate" : "Activate";
@@ -488,10 +512,11 @@ async function loadProducts() {
           product.id,
           product.status === "active" ? "inactive" : "active"
         );
-        actions.appendChild(toggleButton);
+
+        actions.append(editButton, toggleButton);
+        card.appendChild(actions);
       }
 
-      card.appendChild(actions);
       container.appendChild(card);
     });
 
@@ -506,6 +531,16 @@ document.getElementById("serviceForm").addEventListener("submit", async function
   if (!vendorApproved) {
     showMessage("serviceMessage", "Your vendor account must be approved first.", true);
     return;
+  }
+
+  if (editingProductId) {
+    const product = products.find(item => item.id === editingProductId);
+
+    if (!product || isRejectedByFame(product) || product.status === "pending") {
+      showMessage("serviceMessage", "This service cannot be edited.", true);
+      cancelEdit();
+      return;
+    }
   }
 
   const button = document.getElementById("saveServiceBtn");
@@ -562,6 +597,16 @@ function editProduct(id) {
     return;
   }
 
+  if (isRejectedByFame(product)) {
+    showMessage("serviceMessage", "This service was rejected by FAME and cannot be edited.", true);
+    return;
+  }
+
+  if (product.status === "pending") {
+    showMessage("serviceMessage", "This service is awaiting FAME review and cannot be edited yet.", true);
+    return;
+  }
+
   editingProductId = id;
 
   document.getElementById("serviceName").value = product.name || "";
@@ -585,6 +630,23 @@ function cancelEdit() {
 }
 
 async function changeProductStatus(id, status) {
+  const product = products.find(item => item.id === id);
+
+  if (!product) {
+    showMessage("serviceMessage", "Service not found. Refresh and try again.", true);
+    return;
+  }
+
+  if (isRejectedByFame(product)) {
+    showMessage("serviceMessage", "This service was rejected by FAME and cannot be reactivated.", true);
+    return;
+  }
+
+  if (product.status === "pending") {
+    showMessage("serviceMessage", "Pending services cannot be activated or deactivated.", true);
+    return;
+  }
+
   const action = status === "active" ? "activate" : "deactivate";
 
   if (!confirm("Are you sure you want to " + action + " this service?")) {
