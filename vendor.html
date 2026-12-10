@@ -5,7 +5,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FAME Vendor Dashboard</title>
-
 <style>
 :root {
   --purple:#54208B;
@@ -17,143 +16,64 @@
   --border:#342944;
 }
 * {box-sizing:border-box}
-body {
-  margin:0;
-  background:var(--black);
-  color:var(--white);
-  font-family:Arial,sans-serif;
-}
+body {margin:0;background:var(--black);color:var(--white);font-family:Arial,sans-serif}
 header {
-  background:#110C18;
-  border-bottom:1px solid var(--border);
-  padding:18px;
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:12px;
-  flex-wrap:wrap;
+  background:#110C18;border-bottom:1px solid var(--border);padding:18px;
+  display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap
 }
-.brand {
-  color:var(--gold);
-  font-size:25px;
-  font-weight:bold;
-  letter-spacing:2px;
-}
-.tagline {
-  color:var(--muted);
-  font-size:11px;
-  margin-top:4px;
-}
+.brand {color:var(--gold);font-size:25px;font-weight:bold;letter-spacing:2px}
+.tagline {color:var(--muted);font-size:11px;margin-top:4px}
 button {
-  border:0;
-  border-radius:7px;
-  padding:12px 16px;
-  font-weight:bold;
-  cursor:pointer;
+  border:0;border-radius:7px;padding:12px 16px;font-weight:bold;cursor:pointer
 }
 .gold-btn {background:var(--gold);color:#080808}
 .purple-btn {background:var(--purple);color:white}
-.dark-btn {
-  background:#292331;
-  color:white;
-  border:1px solid var(--border);
-}
+.dark-btn {background:#292331;color:white;border:1px solid var(--border)}
 button:disabled {opacity:.45;cursor:not-allowed}
-main {
-  width:100%;
-  max-width:1150px;
-  margin:auto;
-  padding:22px 15px 50px;
-}
+main {width:100%;max-width:1150px;margin:auto;padding:22px 15px 50px}
 h1 {font-size:25px;margin:5px 0 7px}
 h2 {font-size:19px;margin:0 0 15px;color:var(--gold)}
 h3 {font-size:16px;margin:0 0 8px}
 p {color:var(--muted);line-height:1.5}
 .section {margin-top:27px}
-.grid {
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
-  gap:14px;
-}
-.panel {
-  background:var(--panel);
-  border:1px solid var(--border);
-  border-radius:11px;
-  padding:18px;
-}
-.stat-number {
-  font-size:25px;
-  color:var(--gold);
-  font-weight:bold;
-  margin-top:10px;
-}
+.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.panel {background:var(--panel);border:1px solid var(--border);border-radius:11px;padding:18px}
+.stat-number {font-size:25px;color:var(--gold);font-weight:bold;margin-top:10px}
 .action-card {min-height:115px}
 .action-card p {font-size:13px;margin-bottom:0}
 .status {
-  display:inline-block;
-  padding:6px 10px;
-  border-radius:20px;
-  background:#493A16;
-  color:#F3D77A;
-  font-size:12px;
-  font-weight:bold;
+  display:inline-block;padding:6px 10px;border-radius:20px;background:#493A16;
+  color:#F3D77A;font-size:12px;font-weight:bold
 }
 .status.active {background:#173B28;color:#8FE0AA}
 .status.inactive {background:#38333F;color:#D0C8D9}
 input,select,textarea {
-  display:block;
-  width:100%;
-  padding:13px;
-  margin:7px 0 15px;
-  border-radius:7px;
-  border:1px solid #493A58;
-  background:#0D0A11;
-  color:white;
-  font-size:15px;
+  display:block;width:100%;padding:13px;margin:7px 0 15px;border-radius:7px;
+  border:1px solid #493A58;background:#0D0A11;color:white;font-size:15px
 }
 textarea {min-height:85px;resize:vertical}
 label {font-size:13px;color:#E3DDEB}
-.message {
-  margin-top:12px;
-  font-size:13px;
-  line-height:1.5;
-  color:var(--gold);
+.message {margin-top:12px;font-size:13px;line-height:1.5;color:var(--gold)}
+.product-card,.order-card {
+  border:1px solid var(--border);background:#100D15;border-radius:9px;
+  padding:15px;margin-top:12px
 }
-.product-card {
-  border:1px solid var(--border);
-  background:#100D15;
-  border-radius:9px;
-  padding:15px;
-  margin-top:12px;
-}
-.product-card p {font-size:13px;margin:7px 0}
-.product-actions {
-  display:flex;
-  flex-wrap:wrap;
-  gap:8px;
-  margin-top:12px;
-}
+.product-card p,.order-card p {font-size:13px;margin:7px 0}
+.product-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .product-actions button {padding:9px 12px;font-size:12px}
 hr {border:0;border-top:1px solid var(--border);margin:18px 0}
 .small {font-size:12px}
 .notice {
-  background:#211A2B;
-  border-left:3px solid var(--gold);
-  padding:13px;
-  border-radius:5px;
-  color:#E8E0EF;
-  font-size:13px;
-  line-height:1.5;
+  background:#211A2B;border-left:3px solid var(--gold);padding:13px;
+  border-radius:5px;color:#E8E0EF;font-size:13px;line-height:1.5
 }
-footer {
-  text-align:center;
-  color:#9A91A4;
-  font-size:11px;
-  padding:25px 10px;
-}
+footer {text-align:center;color:#9A91A4;font-size:11px;padding:25px 10px}
+a.action-link {color:inherit;text-decoration:none;display:block}
+a.action-link:focus {outline:2px solid var(--gold);outline-offset:4px}
+.order-meta {color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.order-total {color:var(--gold);font-weight:bold;font-size:17px}
 </style>
 </head>
-
 <body>
 
 <header>
@@ -165,7 +85,6 @@ footer {
 </header>
 
 <main>
-
   <section>
     <h1>Vendor Dashboard</h1>
     <p>Manage your business, services and sales on FAME.</p>
@@ -198,10 +117,18 @@ footer {
   <section class="section">
     <h2>Business Management</h2>
     <div class="grid">
-      <div class="panel action-card">
-        <h3>Sell Services</h3>
-        <p>Add and manage the services your business offers.</p>
-      </div>
+      <a class="action-link" href="#servicesSection">
+        <div class="panel action-card">
+          <h3>Sell Services</h3>
+          <p>Add and manage the services your business offers.</p>
+        </div>
+      </a>
+      <a class="action-link" href="#ordersSection">
+        <div class="panel action-card">
+          <h3>My Orders</h3>
+          <p>View customer orders placed for your services.</p>
+        </div>
+      </a>
       <div class="panel action-card">
         <h3>My Transactions</h3>
         <p>View your business transaction history.</p>
@@ -214,10 +141,12 @@ footer {
         <h3>Withdrawals</h3>
         <p>Manage withdrawal requests and payment records.</p>
       </div>
-      <div class="panel action-card">
-        <h3>Business Profile</h3>
-        <p>Keep your business information up to date.</p>
-      </div>
+      <a class="action-link" href="#profileSection">
+        <div class="panel action-card">
+          <h3>Business Profile</h3>
+          <p>Keep your business information up to date.</p>
+        </div>
+      </a>
       <div class="panel action-card">
         <h3>Support</h3>
         <p>Get assistance with your vendor account.</p>
@@ -225,16 +154,23 @@ footer {
     </div>
   </section>
 
+  <section class="section panel" id="ordersSection">
+    <h2>My Orders</h2>
+    <p>Orders placed by customers for services belonging to your business.</p>
+    <div class="notice">
+      Orders are currently awaiting payment. FAME has not yet connected live payment processing, so an order is not proof that payment has been received.
+    </div>
+    <div id="ordersMessage" class="message">Loading your orders...</div>
+    <div id="ordersList"></div>
+    <button class="dark-btn" type="button" id="refreshOrdersBtn" style="margin-top:14px" onclick="loadOrders()">Refresh Orders</button>
+  </section>
+
   <section class="section panel" id="servicesSection">
     <h2>Sell Services</h2>
-
-    <div id="approvalNotice" class="notice">
-      Checking your vendor verification status...
-    </div>
+    <div id="approvalNotice" class="notice">Checking your vendor verification status...</div>
 
     <div id="serviceFormArea" style="display:none;margin-top:18px;">
       <h3 id="serviceFormTitle">Add a New Service</h3>
-
       <form id="serviceForm">
         <label for="serviceName">Service Name</label>
         <input id="serviceName" maxlength="120" required placeholder="Example: Website Design">
@@ -261,35 +197,26 @@ footer {
         <button class="gold-btn" id="saveServiceBtn" type="submit">Submit Service</button>
         <button class="dark-btn" type="button" id="cancelEditBtn" onclick="cancelEdit()" style="display:none">Cancel Edit</button>
       </form>
-
       <div id="serviceMessage" class="message"></div>
     </div>
 
     <hr>
-
     <h3>My Submitted Services</h3>
-    <div id="productsList">
-      <p>Loading your services...</p>
-    </div>
+    <div id="productsList"><p>Loading your services...</p></div>
   </section>
 
-  <section class="section panel">
+  <section class="section panel" id="profileSection">
     <h2>Business Profile</h2>
     <p>Manage the information associated with your vendor account.</p>
-
     <form id="profileForm">
       <label for="businessName">Business Name</label>
       <input id="businessName" maxlength="120" required>
-
       <label for="businessPhone">Business Phone</label>
       <input id="businessPhone" maxlength="30" required>
-
       <label for="businessAddress">Business Address</label>
       <textarea id="businessAddress" maxlength="300" required></textarea>
-
       <button class="gold-btn" id="saveProfileBtn" type="submit">Save Business Profile</button>
     </form>
-
     <div id="profileMessage" class="message"></div>
   </section>
 
@@ -298,12 +225,9 @@ footer {
     <p>For account or business assistance, contact FAME support when the support centre becomes available.</p>
     <div class="notice">Keep your business information accurate and your account details secure.</div>
   </section>
-
 </main>
 
-<footer>
-  ♛ FAME — EXCELLENCE WITHOUT LIMITS.
-</footer>
+<footer>♛ FAME — EXCELLENCE WITHOUT LIMITS.</footer>
 
 <script>
 let vendorApproved = false;
@@ -315,9 +239,7 @@ async function apiRequest(url, options = {}) {
     credentials: "same-origin",
     cache: "no-store",
     ...options,
-    headers: {
-      ...(options.headers || {})
-    }
+    headers: { ...(options.headers || {}) }
   });
 
   let data;
@@ -330,7 +252,6 @@ async function apiRequest(url, options = {}) {
   if (!response.ok || data.success === false) {
     throw new Error(data.message || data.error || "The request could not be completed.");
   }
-
   return data;
 }
 
@@ -341,8 +262,103 @@ function showMessage(elementId, message, isError = false) {
 }
 
 function isRejectedByFame(product) {
-  return product.rejected_by_admin === true ||
-         Number(product.rejected_by_admin) === 1;
+  return product.rejected_by_admin === true || Number(product.rejected_by_admin) === 1;
+}
+
+function formatNaira(amount) {
+  return "₦" + Number(amount || 0).toLocaleString("en-NG", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+}
+
+function formatOrderDate(value) {
+  if (!value) return "Date unavailable";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString("en-NG", {
+    dateStyle: "medium",
+    timeStyle: "short"
+  });
+}
+
+function readableStatus(value) {
+  return String(value || "pending").replaceAll("_", " ");
+}
+
+async function loadOrders() {
+  const container = document.getElementById("ordersList");
+  const message = document.getElementById("ordersMessage");
+  const button = document.getElementById("refreshOrdersBtn");
+
+  button.disabled = true;
+  message.textContent = "Loading your orders...";
+  container.replaceChildren();
+
+  try {
+    const data = await apiRequest("/api/vendor/orders");
+    const orders = Array.isArray(data.orders) ? data.orders : [];
+
+    if (orders.length === 0) {
+      message.textContent = "You do not have any customer orders yet.";
+      return;
+    }
+
+    message.textContent = "You have " + orders.length + " order(s) listed.";
+
+    orders.forEach(order => {
+      const card = document.createElement("div");
+      card.className = "order-card";
+
+      const title = document.createElement("h3");
+      title.textContent = order.service_name || "Service";
+
+      const customer = document.createElement("p");
+      customer.textContent = "Customer: " + (order.customer_name || "Customer account");
+
+      const quantity = document.createElement("p");
+      quantity.textContent = "Quantity: " + Number(order.quantity || 0);
+
+      const unitPrice = document.createElement("p");
+      unitPrice.textContent = "Unit price: " + formatNaira(order.unit_price_naira);
+
+      const total = document.createElement("p");
+      total.className = "order-total";
+      total.textContent = "Order total: " + formatNaira(order.total_amount_naira);
+
+      const orderStatus = document.createElement("p");
+      orderStatus.textContent = "Order status: " + readableStatus(order.status);
+
+      const paymentStatus = document.createElement("p");
+      paymentStatus.textContent = "Payment status: Unpaid — awaiting payment";
+
+      const date = document.createElement("p");
+      date.className = "order-meta";
+      date.textContent = "Date: " + formatOrderDate(order.created_at);
+
+      const orderId = document.createElement("p");
+      orderId.className = "order-meta";
+      orderId.textContent = "Order ID: " + (order.id || "Unavailable");
+
+      card.append(
+        title,
+        customer,
+        quantity,
+        unitPrice,
+        total,
+        orderStatus,
+        paymentStatus,
+        date,
+        orderId
+      );
+
+      container.appendChild(card);
+    });
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function loadProfile() {
@@ -354,9 +370,7 @@ async function loadProfile() {
     document.getElementById("businessPhone").value = profile.business_phone || "";
     document.getElementById("businessAddress").value = profile.business_address || "";
 
-    // The database uses "verified", not "approved".
-    vendorApproved =
-      String(profile.verification_status || "").toLowerCase() === "verified";
+    vendorApproved = String(profile.verification_status || "").toLowerCase() === "verified";
 
     const status = document.getElementById("accountStatus");
     status.textContent = "Vendor Status: " + (profile.verification_status || "pending");
@@ -366,89 +380,70 @@ async function loadProfile() {
     const formArea = document.getElementById("serviceFormArea");
 
     if (vendorApproved) {
-      notice.textContent =
-        "Your vendor account is verified. You can now submit services for FAME review. Submitted services must be approved before they become available to customers.";
+      notice.textContent = "Your vendor account is verified. You can now submit services for FAME review. Submitted services must be approved before they become available to customers.";
       formArea.style.display = "block";
     } else {
-      notice.textContent =
-        "Your vendor account is awaiting verification. You can view this section, but submitting new services is unavailable until your account is verified.";
+      notice.textContent = "Your vendor account is awaiting verification. You can view this section, but submitting new services is unavailable until your account is verified.";
       formArea.style.display = "none";
     }
-
   } catch (error) {
     vendorApproved = false;
     showMessage("profileMessage", error.message, true);
     document.getElementById("accountStatus").textContent = "Unable to verify account";
-    document.getElementById("approvalNotice").textContent =
-      "Your verification status could not be checked. Please refresh the dashboard and try again.";
+    document.getElementById("approvalNotice").textContent = "Your verification status could not be checked. Please refresh the dashboard and try again.";
     document.getElementById("serviceFormArea").style.display = "none";
   }
 }
 
 async function loadProducts() {
   const container = document.getElementById("productsList");
-
   try {
     const data = await apiRequest("/api/vendor/products");
     products = Array.isArray(data.products) ? data.products : [];
-
     document.getElementById("serviceCount").textContent = products.length;
 
     if (products.length === 0) {
-      container.innerHTML = "<p>You have not submitted any services yet.</p>";
+      container.textContent = "You have not submitted any services yet.";
       return;
     }
 
-    container.innerHTML = "";
+    container.replaceChildren();
 
     products.forEach(product => {
       const rejected = isRejectedByFame(product);
-
       const card = document.createElement("div");
       card.className = "product-card";
 
       const name = document.createElement("h3");
       name.textContent = product.name || "Unnamed service";
-
       const category = document.createElement("p");
       category.textContent = "Category: " + (product.category || "Not specified");
-
       const description = document.createElement("p");
       description.textContent = product.description || "No description provided.";
-
       const price = document.createElement("p");
-      price.textContent = "Price: ₦" + (Number(product.price_kobo || 0) / 100).toLocaleString("en-NG", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-      });
-
+      price.textContent = "Price: " + formatNaira(Number(product.price_kobo || 0) / 100);
       const status = document.createElement("span");
 
       if (rejected) {
         status.className = "status inactive";
         status.textContent = "Rejected by FAME";
       } else {
-        status.className = "status " +
-          (product.status === "active" ? "active" :
-          product.status === "inactive" ? "inactive" : "");
-
+        status.className = "status " + (product.status === "active" ? "active" : product.status === "inactive" ? "inactive" : "");
         status.textContent = "Status: " + (product.status || "pending");
       }
 
       card.append(name, category, description, price, status);
 
       if (rejected) {
-        const rejectionNotice = document.createElement("p");
-        rejectionNotice.className = "small";
-        rejectionNotice.textContent =
-          "This service was rejected by FAME administration. It cannot be edited or reactivated.";
-        card.appendChild(rejectionNotice);
+        const note = document.createElement("p");
+        note.className = "small";
+        note.textContent = "This service was rejected by FAME administration. It cannot be edited or reactivated.";
+        card.appendChild(note);
       } else if (product.status === "pending") {
-        const pendingNotice = document.createElement("p");
-        pendingNotice.className = "small";
-        pendingNotice.textContent =
-          "This service is awaiting FAME review. Editing and status changes are unavailable until it has been reviewed.";
-        card.appendChild(pendingNotice);
+        const note = document.createElement("p");
+        note.className = "small";
+        note.textContent = "This service is awaiting FAME review. Editing and status changes are unavailable until it has been reviewed.";
+        card.appendChild(note);
       } else if (product.status === "active" || product.status === "inactive") {
         const actions = document.createElement("div");
         actions.className = "product-actions";
@@ -461,18 +456,13 @@ async function loadProducts() {
         const toggleButton = document.createElement("button");
         toggleButton.className = "purple-btn";
         toggleButton.textContent = product.status === "active" ? "Deactivate" : "Activate";
-        toggleButton.onclick = () => changeProductStatus(
-          product.id,
-          product.status === "active" ? "inactive" : "active"
-        );
+        toggleButton.onclick = () => changeProductStatus(product.id, product.status === "active" ? "inactive" : "active");
 
         actions.append(editButton, toggleButton);
         card.appendChild(actions);
       }
-
       container.appendChild(card);
     });
-
   } catch (error) {
     container.textContent = error.message;
   }
@@ -480,7 +470,6 @@ async function loadProducts() {
 
 document.getElementById("serviceForm").addEventListener("submit", async function(event) {
   event.preventDefault();
-
   if (!vendorApproved) {
     showMessage("serviceMessage", "Your vendor account must be verified first.", true);
     return;
@@ -488,7 +477,6 @@ document.getElementById("serviceForm").addEventListener("submit", async function
 
   if (editingProductId) {
     const product = products.find(item => item.id === editingProductId);
-
     if (!product || isRejectedByFame(product) || product.status === "pending") {
       showMessage("serviceMessage", "This service cannot be edited.", true);
       cancelEdit();
@@ -498,7 +486,6 @@ document.getElementById("serviceForm").addEventListener("submit", async function
 
   const button = document.getElementById("saveServiceBtn");
   button.disabled = true;
-
   const payload = {
     name: document.getElementById("serviceName").value.trim(),
     category: document.getElementById("serviceCategory").value,
@@ -507,20 +494,17 @@ document.getElementById("serviceForm").addEventListener("submit", async function
   };
 
   try {
-    if (!payload.name || !payload.category ||
-        !Number.isFinite(payload.priceNaira) || payload.priceNaira <= 0) {
+    if (!payload.name || !payload.category || !Number.isFinite(payload.priceNaira) || payload.priceNaira <= 0) {
       throw new Error("Enter a service name, category and valid price.");
     }
 
     if (editingProductId) {
       payload.id = editingProductId;
-
       await apiRequest("/api/vendor/products", {
         method: "PUT",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify(payload)
       });
-
       showMessage("serviceMessage", "Your service details have been updated.");
     } else {
       await apiRequest("/api/vendor/products", {
@@ -528,13 +512,11 @@ document.getElementById("serviceForm").addEventListener("submit", async function
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify(payload)
       });
-
       showMessage("serviceMessage", "Your service has been submitted and is awaiting FAME review.");
     }
 
     cancelEdit();
     await loadProducts();
-
   } catch (error) {
     showMessage("serviceMessage", error.message, true);
   } finally {
@@ -545,34 +527,27 @@ document.getElementById("serviceForm").addEventListener("submit", async function
 function editProduct(id) {
   const product = products.find(item => item.id === id);
   if (!product) return;
-
   if (!vendorApproved) {
     showMessage("serviceMessage", "Your vendor account is awaiting verification.", true);
     return;
   }
-
   if (isRejectedByFame(product)) {
     showMessage("serviceMessage", "This service was rejected by FAME and cannot be edited.", true);
     return;
   }
-
   if (product.status === "pending") {
     showMessage("serviceMessage", "This service is awaiting FAME review and cannot be edited yet.", true);
     return;
   }
 
   editingProductId = id;
-
   document.getElementById("serviceName").value = product.name || "";
   document.getElementById("serviceCategory").value = product.category || "";
   document.getElementById("serviceDescription").value = product.description || "";
-  document.getElementById("servicePrice").value =
-    (Number(product.price_kobo || 0) / 100).toFixed(2);
-
+  document.getElementById("servicePrice").value = (Number(product.price_kobo || 0) / 100).toFixed(2);
   document.getElementById("serviceFormTitle").textContent = "Edit Service";
   document.getElementById("saveServiceBtn").textContent = "Save Changes";
   document.getElementById("cancelEditBtn").style.display = "inline-block";
-
   document.getElementById("servicesSection").scrollIntoView({behavior:"smooth"});
 }
 
@@ -586,27 +561,21 @@ function cancelEdit() {
 
 async function changeProductStatus(id, status) {
   const product = products.find(item => item.id === id);
-
   if (!product) {
     showMessage("serviceMessage", "Service not found. Refresh and try again.", true);
     return;
   }
-
   if (isRejectedByFame(product)) {
     showMessage("serviceMessage", "This service was rejected by FAME and cannot be reactivated.", true);
     return;
   }
-
   if (product.status === "pending") {
     showMessage("serviceMessage", "Pending services cannot be activated or deactivated.", true);
     return;
   }
 
   const action = status === "active" ? "activate" : "deactivate";
-
-  if (!confirm("Are you sure you want to " + action + " this service?")) {
-    return;
-  }
+  if (!confirm("Are you sure you want to " + action + " this service?")) return;
 
   try {
     await apiRequest("/api/vendor/products/status", {
@@ -614,10 +583,8 @@ async function changeProductStatus(id, status) {
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({id, status})
     });
-
     showMessage("serviceMessage", "Service status updated.");
     await loadProducts();
-
   } catch (error) {
     showMessage("serviceMessage", error.message, true);
   }
@@ -625,10 +592,8 @@ async function changeProductStatus(id, status) {
 
 document.getElementById("profileForm").addEventListener("submit", async function(event) {
   event.preventDefault();
-
   const button = document.getElementById("saveProfileBtn");
   button.disabled = true;
-
   const payload = {
     businessName: document.getElementById("businessName").value.trim(),
     businessPhone: document.getElementById("businessPhone").value.trim(),
@@ -641,9 +606,7 @@ document.getElementById("profileForm").addEventListener("submit", async function
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify(payload)
     });
-
     showMessage("profileMessage", "Business profile saved successfully.");
-
   } catch (error) {
     showMessage("profileMessage", error.message, true);
   } finally {
@@ -654,14 +617,9 @@ document.getElementById("profileForm").addEventListener("submit", async function
 async function signOut() {
   const button = document.getElementById("logoutBtn");
   button.disabled = true;
-
   try {
-    await apiRequest("/api/logout", {
-      method: "POST"
-    });
-
+    await apiRequest("/api/logout", {method: "POST"});
     window.location.href = "/login.html";
-
   } catch (error) {
     button.disabled = false;
     alert(error.message || "Unable to sign out. Please try again.");
@@ -670,11 +628,10 @@ async function signOut() {
 
 async function initializeDashboard() {
   await loadProfile();
-  await loadProducts();
+  await Promise.all([loadProducts(), loadOrders()]);
 }
 
 initializeDashboard();
 </script>
-
 </body>
 </html>
