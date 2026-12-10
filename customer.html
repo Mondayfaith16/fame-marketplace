@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FAME | Customer Dashboard</title>
+
 <style>
 :root {
   --purple:#54208B;
@@ -15,13 +16,16 @@
   --border:rgba(212,175,55,.25);
   --muted:#bdb5c8;
 }
+
 *{box-sizing:border-box}
+
 body{
   margin:0;
   background:var(--black);
   color:var(--white);
   font-family:Arial,sans-serif;
 }
+
 header{
   background:#120c19;
   border-bottom:1px solid var(--border);
@@ -32,20 +36,29 @@ header{
   gap:12px;
   flex-wrap:wrap;
 }
+
 .brand{
   color:var(--gold);
   font-size:25px;
   font-weight:900;
   letter-spacing:2px;
 }
+
 .tagline{
   color:#ddd;
   font-size:10px;
   letter-spacing:2px;
   margin-top:4px;
 }
+
 button,input{font:inherit}
 button{cursor:pointer}
+
+button:disabled{
+  opacity:.5;
+  cursor:not-allowed;
+}
+
 .signout{
   background:transparent;
   border:1px solid var(--gold);
@@ -53,15 +66,19 @@ button{cursor:pointer}
   padding:10px 15px;
   border-radius:7px;
 }
+
 main{
   width:92%;
   max-width:1100px;
   margin:25px auto 50px;
 }
+
 h1,h2,h3{margin-top:0}
+
 h1{color:var(--gold);font-size:25px}
 h2{color:var(--gold);font-size:19px}
 p{color:#d2cbd9;line-height:1.5}
+
 .panel{
   background:var(--panel);
   border:1px solid var(--border);
@@ -69,6 +86,7 @@ p{color:#d2cbd9;line-height:1.5}
   padding:20px;
   margin:20px 0;
 }
+
 .wallet{
   display:flex;
   justify-content:space-between;
@@ -76,13 +94,19 @@ p{color:#d2cbd9;line-height:1.5}
   flex-wrap:wrap;
   gap:15px;
 }
-.balance-label{color:var(--muted);font-size:13px}
+
+.balance-label{
+  color:var(--muted);
+  font-size:13px;
+}
+
 .balance{
   color:var(--gold);
   font-size:27px;
   font-weight:bold;
   margin-top:7px;
 }
+
 .gold-button{
   background:var(--gold);
   color:var(--black);
@@ -91,12 +115,13 @@ p{color:#d2cbd9;line-height:1.5}
   padding:12px 17px;
   font-weight:bold;
 }
-.gold-button:disabled{opacity:.5;cursor:not-allowed}
+
 .categories{
   display:grid;
   grid-template-columns:repeat(3,1fr);
   gap:12px;
 }
+
 .category{
   background:#21152d;
   border:1px solid var(--border);
@@ -106,41 +131,56 @@ p{color:#d2cbd9;line-height:1.5}
   color:white;
   font-size:13px;
 }
+
 .category strong{
   display:block;
   color:var(--gold);
   margin-bottom:6px;
 }
+
 .marketplace{
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
   gap:15px;
 }
+
 .product-card{
   background:#21152d;
   border:1px solid var(--border);
   border-radius:10px;
   padding:16px;
 }
-.product-card h3{color:var(--gold);margin-bottom:8px}
-.product-card p{font-size:13px;margin:7px 0}
+
+.product-card h3{
+  color:var(--gold);
+  margin-bottom:8px;
+}
+
+.product-card p{
+  font-size:13px;
+  margin:7px 0;
+}
+
 .price{
   color:var(--gold);
   font-size:19px;
   font-weight:bold;
   margin:12px 0;
 }
+
 .order-controls{
   border-top:1px solid var(--border);
   margin-top:14px;
   padding-top:14px;
 }
+
 .order-controls label{
   display:block;
   color:var(--muted);
   font-size:12px;
   margin:10px 0 6px;
 }
+
 .order-controls input{
   width:100%;
   background:#100b16;
@@ -149,18 +189,54 @@ p{color:#d2cbd9;line-height:1.5}
   border-radius:6px;
   padding:11px;
 }
+
 .order-total{
   color:var(--gold);
   font-weight:bold;
   margin:12px 0;
 }
+
 .order-button{width:100%}
+
 .order-card{
-  border-bottom:1px solid var(--border);
-  padding:14px 0;
+  background:#21152d;
+  border:1px solid var(--border);
+  border-radius:9px;
+  padding:16px;
+  margin:13px 0;
 }
-.order-card:last-child{border-bottom:0}
-.order-card strong{color:var(--gold)}
+
+.order-card strong{
+  color:var(--gold);
+}
+
+.order-details{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:8px;
+  margin-top:12px;
+}
+
+.order-detail{
+  background:#100b16;
+  border:1px solid var(--border);
+  border-radius:7px;
+  padding:10px;
+  min-width:0;
+}
+
+.detail-label{
+  color:var(--muted);
+  font-size:11px;
+  margin-bottom:6px;
+}
+
+.detail-value{
+  color:white;
+  font-size:13px;
+  overflow-wrap:anywhere;
+}
+
 .status{
   display:inline-block;
   border:1px solid var(--border);
@@ -168,11 +244,17 @@ p{color:#d2cbd9;line-height:1.5}
   padding:5px 9px;
   font-size:11px;
   color:var(--gold);
-  margin-top:7px;
+  margin:5px 5px 5px 0;
 }
-.notice{color:var(--muted);font-size:12px}
+
+.notice{
+  color:var(--muted);
+  font-size:12px;
+}
+
 .error{color:#ff8e8e}
 .success{color:#8ee0a5}
+
 footer{
   text-align:center;
   color:var(--gold);
@@ -180,6 +262,7 @@ footer{
   letter-spacing:2px;
   padding:25px;
 }
+
 @media(max-width:500px){
   .categories{grid-template-columns:repeat(2,1fr)}
   main{width:94%}
@@ -187,29 +270,38 @@ footer{
 }
 </style>
 </head>
+
 <body>
+
 <header>
   <div>
     <div class="brand">♛ FAME</div>
     <div class="tagline">EXCELLENCE WITHOUT LIMITS.</div>
   </div>
+
   <button class="signout" id="signOutButton">Sign Out</button>
 </header>
+
 <main>
+
   <section>
     <h1>Customer Dashboard</h1>
     <p>Welcome to FAME. Discover digital services and manage your orders in one place.</p>
   </section>
+
   <section class="panel wallet">
     <div>
       <div class="balance-label">WALLET BALANCE</div>
       <div class="balance">₦0.00</div>
       <p class="notice">Wallet funding will become available when payment services are connected.</p>
     </div>
+
     <button class="gold-button" disabled>Fund Wallet</button>
   </section>
+
   <section class="panel">
     <h2>Explore Services</h2>
+
     <div class="categories">
       <div class="category"><strong>AIRTIME</strong>Recharge</div>
       <div class="category"><strong>DATA</strong>Data bundles</div>
@@ -219,24 +311,36 @@ footer{
       <div class="category"><strong>EXAM PINS</strong>Exam services</div>
     </div>
   </section>
+
   <section class="panel">
     <h2>Available Services</h2>
     <p>Choose a service offered by an approved FAME vendor.</p>
-    <div id="marketplaceMessage" class="notice">Loading available services...</div>
+
+    <div id="marketplaceMessage" class="notice">
+      Loading available services...
+    </div>
+
     <div id="marketplace" class="marketplace"></div>
   </section>
 
   <section class="panel">
     <h2>My Orders</h2>
-    <p>View the orders you have placed through FAME.</p>
-    <div id="ordersMessage" class="notice">Loading your orders...</div>
+    <p>View and track the orders you have placed through FAME.</p>
+
+    <div id="ordersMessage" class="notice">
+      Loading your orders...
+    </div>
+
     <div id="ordersList"></div>
   </section>
 
   <section class="panel">
     <h2>Recent Transactions</h2>
-    <p class="notice">Payment and transaction records will appear here after payment services are connected.</p>
+    <p class="notice">
+      Payment and transaction records will appear here after payment services are connected.
+    </p>
   </section>
+
 </main>
 
 <footer>YOUR SERVICE. YOUR CHOICE. YOUR FAME.</footer>
@@ -276,7 +380,51 @@ function formatStatus(status) {
     cancelled:"Cancelled",
     refunded:"Refunded"
   };
+
   return labels[status] || status || "Pending";
+}
+
+function formatPaymentStatus(order) {
+  const paymentStatus = order.payment_status || order.paymentStatus;
+
+  if (paymentStatus) {
+    return formatStatus(paymentStatus);
+  }
+
+  if (order.status === "pending_payment") {
+    return "Awaiting payment";
+  }
+
+  if (["paid","processing","completed"].includes(order.status)) {
+    return "Paid";
+  }
+
+  return "Not confirmed";
+}
+
+function formatOrderDate(order) {
+  const rawDate =
+    order.created_at ||
+    order.createdAt ||
+    order.order_date ||
+    order.date_created ||
+    order.created ||
+    order.timestamp;
+
+  if (!rawDate) {
+    return "Date unavailable";
+  }
+
+  const date = new Date(rawDate);
+
+  if (Number.isNaN(date.getTime())) {
+    return "Date unavailable";
+  }
+
+  return date.toLocaleString("en-NG", {
+    dateStyle:"medium",
+    timeStyle:"short"
+  });
 }
 
 async function apiRequest(url, options = {}) {
@@ -291,12 +439,17 @@ async function apiRequest(url, options = {}) {
   });
 
   let result = {};
+
   try {
     result = await response.json();
   } catch (_) {}
 
   if (!response.ok) {
-    throw new Error(result.error || result.message || "The request could not be completed.");
+    throw new Error(
+      result.error ||
+      result.message ||
+      "The request could not be completed."
+    );
   }
 
   return result;
@@ -306,6 +459,7 @@ function updateOrderSummary(card) {
   const quantityInput = card.querySelector(".quantity-input");
   const totalElement = card.querySelector(".order-total");
   const priceKobo = Number(card.dataset.priceKobo);
+
   let quantity = Number(quantityInput.value);
 
   if (!Number.isInteger(quantity) || quantity < 1) {
@@ -318,21 +472,25 @@ function updateOrderSummary(card) {
     quantityInput.value = 10;
   }
 
-  totalElement.textContent = "Total: " + formatNaira(priceKobo * quantity);
+  totalElement.textContent =
+    "Total: " + formatNaira(priceKobo * quantity);
 }
 
 function renderServices(services) {
   marketplace.innerHTML = "";
 
   if (!services.length) {
-    marketplaceMessage.textContent = "There are no approved services available yet.";
+    marketplaceMessage.textContent =
+      "There are no approved services available yet.";
     return;
   }
 
-  marketplaceMessage.textContent = services.length + " service(s) available.";
+  marketplaceMessage.textContent =
+    services.length + " service(s) available.";
 
   services.forEach(function(service) {
     const priceKobo = Number(service.price_kobo);
+
     const card = document.createElement("article");
 
     card.className = "product-card";
@@ -341,15 +499,41 @@ function renderServices(services) {
 
     card.innerHTML = `
       <h3>${escapeHTML(service.name)}</h3>
-      <p><strong>Category:</strong> ${escapeHTML(service.category)}</p>
-      <p>${escapeHTML(service.description || "No description provided.")}</p>
-      <p><strong>Vendor:</strong> ${escapeHTML(service.business_name || service.vendor_name || "FAME Vendor")}</p>
+
+      <p><strong>Category:</strong>
+        ${escapeHTML(service.category)}
+      </p>
+
+      <p>
+        ${escapeHTML(service.description || "No description provided.")}
+      </p>
+
+      <p><strong>Vendor:</strong>
+        ${escapeHTML(service.business_name || service.vendor_name || "FAME Vendor")}
+      </p>
+
       <div class="price">${formatNaira(priceKobo)}</div>
+
       <div class="order-controls">
         <label>Quantity (1–10)</label>
-        <input class="quantity-input" type="number" min="1" max="10" step="1" value="1">
-        <div class="order-total">Total: ${formatNaira(priceKobo)}</div>
-        <button class="gold-button order-button">Place Order</button>
+
+        <input
+          class="quantity-input"
+          type="number"
+          min="1"
+          max="10"
+          step="1"
+          value="1"
+        >
+
+        <div class="order-total">
+          Total: ${formatNaira(priceKobo)}
+        </div>
+
+        <button class="gold-button order-button">
+          Place Order
+        </button>
+
         <div class="order-message notice"></div>
       </div>
     `;
@@ -375,11 +559,18 @@ async function loadMarketplace() {
 
   try {
     const result = await apiRequest("/api/customer/services");
-    const services = Array.isArray(result) ? result : (result.services || []);
+
+    const services = Array.isArray(result)
+      ? result
+      : (result.services || []);
+
     renderServices(services);
+
   } catch (error) {
     marketplaceMessage.innerHTML =
-      '<span class="error">' + escapeHTML(error.message) + '</span>';
+      '<span class="error">' +
+      escapeHTML(error.message) +
+      '</span>';
   }
 }
 
@@ -387,10 +578,13 @@ async function placeOrder(card, productId) {
   const button = card.querySelector(".order-button");
   const message = card.querySelector(".order-message");
   const quantityInput = card.querySelector(".quantity-input");
+
   const quantity = Number(quantityInput.value);
 
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
-    message.textContent = "Please enter a quantity between 1 and 10.";
+    message.textContent =
+      "Please enter a quantity between 1 and 10.";
+
     message.className = "order-message error";
     return;
   }
@@ -407,21 +601,116 @@ async function placeOrder(card, productId) {
         quantity:quantity
       })
     });
+
     const order = result.order || {};
 
     message.className = "order-message success";
-    message.textContent = "Your order has been created. Order ID: " +
+
+    message.textContent =
+      "Your order has been created. Order ID: " +
       (order.id || "Created");
 
     button.textContent = "Order Created";
+
     await loadOrders();
 
   } catch (error) {
     message.className = "order-message error";
     message.textContent = error.message;
+
     button.disabled = false;
     button.textContent = "Place Order";
   }
+}
+
+function renderOrder(order) {
+  const item = document.createElement("div");
+
+  item.className = "order-card";
+
+  const serviceName =
+    order.service_name ||
+    order.product_name ||
+    "FAME Service";
+
+  const vendorName =
+    order.business_name ||
+    order.vendor_name ||
+    "FAME Vendor";
+
+  const total =
+    order.total_amount_kobo ||
+    0;
+
+  const quantity =
+    order.quantity ||
+    1;
+
+  const status =
+    order.status ||
+    "pending_payment";
+
+  const paymentStatus = formatPaymentStatus(order);
+  const orderDate = formatOrderDate(order);
+
+  item.innerHTML = `
+    <strong>${escapeHTML(serviceName)}</strong>
+
+    <div class="order-details">
+
+      <div class="order-detail">
+        <div class="detail-label">VENDOR</div>
+        <div class="detail-value">
+          ${escapeHTML(vendorName)}
+        </div>
+      </div>
+
+      <div class="order-detail">
+        <div class="detail-label">QUANTITY</div>
+        <div class="detail-value">
+          ${escapeHTML(quantity)}
+        </div>
+      </div>
+
+      <div class="order-detail">
+        <div class="detail-label">TOTAL AMOUNT</div>
+        <div class="detail-value">
+          ${formatNaira(total)}
+        </div>
+      </div>
+
+      <div class="order-detail">
+        <div class="detail-label">ORDER DATE</div>
+        <div class="detail-value">
+          ${escapeHTML(orderDate)}
+        </div>
+      </div>
+
+      <div class="order-detail">
+        <div class="detail-label">ORDER ID</div>
+        <div class="detail-value">
+          ${escapeHTML(order.id || "Unavailable")}
+        </div>
+      </div>
+
+    </div>
+
+    <div style="margin-top:12px">
+      <span class="status">
+        Order: ${escapeHTML(formatStatus(status))}
+      </span>
+
+      <span class="status">
+        Payment: ${escapeHTML(paymentStatus)}
+      </span>
+    </div>
+
+    <p class="notice">
+      Payment and service delivery are not yet connected.
+    </p>
+  `;
+
+  return item;
 }
 
 async function loadOrders() {
@@ -430,59 +719,51 @@ async function loadOrders() {
 
   try {
     const result = await apiRequest("/api/customer/orders");
-    const orders = Array.isArray(result) ? result : (result.orders || []);
+
+    const orders = Array.isArray(result)
+      ? result
+      : (result.orders || []);
 
     if (!orders.length) {
-      ordersMessage.textContent = "You have not placed any orders yet.";
+      ordersMessage.textContent =
+        "You have not placed any orders yet.";
       return;
     }
 
-    ordersMessage.textContent = orders.length + " order(s) found.";
+    ordersMessage.textContent =
+      orders.length + " order(s) found.";
 
     orders.forEach(function(order) {
-      const item = document.createElement("div");
-      item.className = "order-card";
-
-      const serviceName = order.service_name || order.product_name || "FAME Service";
-      const vendorName = order.business_name || order.vendor_name || "FAME Vendor";
-      const total = order.total_amount_kobo || 0;
-      const quantity = order.quantity || 1;
-      const status = order.status || "pending_payment";
-
-      item.innerHTML = `
-        <strong>${escapeHTML(serviceName)}</strong>
-        <p>Vendor: ${escapeHTML(vendorName)}</p>
-        <p>Quantity: ${escapeHTML(quantity)}</p>
-        <p>Total: ${formatNaira(total)}</p>
-        <p>Order ID: ${escapeHTML(order.id || "")}</p>
-        <span class="status">${escapeHTML(formatStatus(status))}</span>
-        <p class="notice">Payment and service delivery are not yet connected.</p>
-      `;
-
-      ordersList.appendChild(item);
+      ordersList.appendChild(renderOrder(order));
     });
 
   } catch (error) {
     ordersMessage.innerHTML =
-      '<span class="error">' + escapeHTML(error.message) + '</span>';
+      '<span class="error">' +
+      escapeHTML(error.message) +
+      '</span>';
   }
 }
 
-document.getElementById("signOutButton").addEventListener("click", async function() {
-  const button = this;
-  button.disabled = true;
-  button.textContent = "Signing Out...";
+document.getElementById("signOutButton")
+  .addEventListener("click", async function() {
 
-  try {
-    await fetch("/api/logout", {
-      method:"POST",
-      credentials:"same-origin",
-      cache:"no-store"
-    });
-  } finally {
-    window.location.href = "/login.html";
-  }
-});
+    const button = this;
+
+    button.disabled = true;
+    button.textContent = "Signing Out...";
+
+    try {
+      await fetch("/api/logout", {
+        method:"POST",
+        credentials:"same-origin",
+        cache:"no-store"
+      });
+
+    } finally {
+      window.location.href = "/login.html";
+    }
+  });
 
 async function initializeDashboard() {
   await loadMarketplace();
@@ -491,5 +772,6 @@ async function initializeDashboard() {
 
 initializeDashboard();
 </script>
+
 </body>
 </html>
