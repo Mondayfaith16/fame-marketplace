@@ -99,6 +99,14 @@ input:focus, select:focus {
   box-shadow: 0 0 0 2px rgba(84,32,139,.10);
 }
 
+.field-note {
+  display: block;
+  margin-top: 6px;
+  color: #777;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .business-section {
   display: none;
   margin-top: 22px;
@@ -210,7 +218,7 @@ footer {
 
   <h2>Create Your Account</h2>
   <p class="intro">
-    Join a global marketplace built around genuine digital services and opportunities.
+    Join FAME and access digital services and marketplace opportunities.
   </p>
 
   <form id="registerForm">
@@ -235,15 +243,19 @@ footer {
       placeholder="Enter your email address"
     >
 
-    <label for="phone">Phone Number</label>
+    <label for="phone">Personal Phone Number</label>
     <input
       type="tel"
       id="phone"
       autocomplete="tel"
+      inputmode="tel"
       required
       maxlength="30"
-      placeholder="Enter your phone number"
+      placeholder="e.g. 08012345678"
     >
+    <small class="field-note">
+      Enter your phone number here, not your email address.
+    </small>
 
     <label for="country">Country</label>
     <select id="country" required>
@@ -275,6 +287,7 @@ footer {
       <input
         type="tel"
         id="businessPhone"
+        inputmode="tel"
         maxlength="30"
         placeholder="Enter your business phone number"
       >
@@ -294,8 +307,8 @@ footer {
       id="password"
       autocomplete="new-password"
       required
-      minlength="8"
-      placeholder="Create a password (at least 8 characters)"
+      minlength="10"
+      placeholder="Create a password (at least 10 characters)"
     >
 
     <label for="confirmPassword">Confirm Password</label>
@@ -304,7 +317,7 @@ footer {
       id="confirmPassword"
       autocomplete="new-password"
       required
-      minlength="8"
+      minlength="10"
       placeholder="Enter your password again"
     >
 
@@ -353,6 +366,16 @@ function updateBusinessFields() {
   }
 }
 
+function isValidPhoneNumber(value) {
+  const digits = value.replace(/\D/g, "");
+  return digits.length >= 7 && digits.length <= 15;
+}
+
+function showMessage(text, type) {
+  message.textContent = text;
+  message.className = "message " + type;
+}
+
 accountType.addEventListener("change", updateBusinessFields);
 
 form.addEventListener("submit", async function(event) {
@@ -369,8 +392,18 @@ form.addEventListener("submit", async function(event) {
   const password = document.getElementById("password").value;
   const confirmPassword = document.getElementById("confirmPassword").value;
 
-  if (password.length < 8) {
-    showMessage("Your password must contain at least 8 characters.", "error");
+  if (!fullName || !email || !phone || !country) {
+    showMessage("Please complete all required fields.", "error");
+    return;
+  }
+
+  if (!isValidPhoneNumber(phone)) {
+    showMessage("Please enter a valid phone number containing between 7 and 15 digits.", "error");
+    return;
+  }
+
+  if (password.length < 10) {
+    showMessage("Your password must contain at least 10 characters.", "error");
     return;
   }
 
@@ -406,6 +439,11 @@ form.addEventListener("submit", async function(event) {
       showMessage("Please complete all business information fields.", "error");
       return;
     }
+
+    if (!isValidPhoneNumber(registrationData.businessPhone)) {
+      showMessage("Please enter a valid business phone number.", "error");
+      return;
+    }
   }
 
   submitButton.disabled = true;
@@ -423,30 +461,35 @@ form.addEventListener("submit", async function(event) {
     const result = await response.json();
 
     if (!response.ok || !result.success) {
-      throw new Error(result.error || result.message || "Registration failed. Please try again.");
+      throw new Error(
+        result.error ||
+        result.message ||
+        "Registration failed. Please try again."
+      );
     }
 
-    showMessage("Your account has been created successfully. Redirecting...", "success");
+    showMessage(
+      "Your account has been created successfully. Redirecting...",
+      "success"
+    );
 
     const destination = result.redirectTo ||
       (selectedAccountType === "vendor" ? "/vendor.html" : "/customer.html");
 
-    setTimeout(function() {
+    window.setTimeout(function() {
       window.location.replace(destination);
     }, 1000);
 
   } catch (error) {
-    showMessage(error.message || "Unable to create your account. Please try again.", "error");
+    showMessage(
+      error.message || "Unable to create your account. Please try again.",
+      "error"
+    );
 
     submitButton.disabled = false;
     submitButton.textContent = "CREATE ACCOUNT";
   }
 });
-
-function showMessage(text, type) {
-  message.textContent = text;
-  message.className = "message " + type;
-}
 </script>
 
 </body>
