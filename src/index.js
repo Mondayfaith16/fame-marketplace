@@ -1,4 +1,3 @@
-
 async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -244,6 +243,260 @@ export default {
       }
     }
 
+    // FLUTTERWAVE CHECKOUT
+    if (path === "/api/customer/payments/checkout" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured yet.", 503);
+
+        const data = await request.json();
+        const orderId = String(data.orderId || "").trim();
+        if (!orderId || orderId.length > 100) return jsonError("A valid order ID is required.");
+
+        const order = await env.DB.prepare(`
+          SELECT id, customer_user_id, total_amount_kobo, status
+          FROM customer_orders
+          WHERE id = ? AND customer_user_id = ?
+          LIMIT 1
+        `).bind(orderId, user.id).first();
+
+        if (!order) return jsonError("Order not found in your account.", 404);
+        if (order.status !== "pending_payment") {
+          if (["paid", "processing", "completed"].includes(order.status)) {
+            return jsonError("This order has already been paid.", 409);
+          }
+          return jsonError("This order is not available for payment.", 409);
+        }
+
+        const amountKobo = Number(order.total_amount_kobo);
+        if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) {
+          return jsonError("The order amount is invalid.", 409);
+        }
+
+        const customer = await env.DB.prepare(`
+          SELECT full_name, email, phone FROM users
+          WHERE id = ? AND account_type = 'customer' AND status = 'active'
+          LIMIT 1
+        `).bind(user.id).first();
+
+        if (!customer) return jsonError("Your customer account could not be verified.", 403);
+
+        const paymentReference = `FAME-${crypto.randomUUID()}`;
+        const paymentId = crypto.randomUUID();
+
+        await env.DB.prepare(`
+          INSERT INTO customer_order_payments (
+            id, customer_order_id, user_id, provider,
+            payment_reference, amount_kobo, currency, status
+          ) VALUES (?, ?, ?, 'flutterwave', ?, ?, 'NGN', 'pending')
+        `).bind(paymentId, order.id, user.id, paymentReference, amountKobo).run();
+
+        let providerResponse;
+        try {
+          providerResponse = await fetch("https://api.flutterwave.com/v3/payments", {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${env.FLW_SECRET_KEY}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              tx_ref: paymentReference,
+              amount: amountKobo / 100,
+              currency: "NGN",
+              redirect_url: `${url.origin}/customer.html?payment=return`,
+              customer: {
+                email: customer.email,
+                name: customer.full_name,
+                phonenumber: customer.phone || undefined
+              },
+              customizations: {
+                title: "FAME",
+                description: "FAME digital services"
+              }
+            })
+          });
+        } catch (providerError) {
+          console.error("FAME Flutterwave connection error:", providerError);
+          await env.DB.prepare(`
+            UPDATE customer_order_payments
+            SET status = 'failed', updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND status = 'pending'
+          `).bind(paymentId).run();
+          return jsonError("Unable to connect to the payment service. Please try again.", 502);
+        }
+
+        const providerData = await providerResponse.json().catch(() => ({}));
+        const checkoutUrl = providerData?.data?.link;
+
+        if (!providerResponse.ok || providerData.status !== "success" ||
+            typeof checkoutUrl !== "string" || !checkoutUrl.startsWith("https://")) {
+          console.error("FAME Flutterwave checkout rejected:", providerData?.message || providerResponse.status);
+          await env.DB.prepare(`
+            UPDATE customer_order_payments
+            SET status = 'failed', updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND status = 'pending'
+          `).bind(paymentId).run();
+          return jsonError("The payment service could not create checkout. Please try again.", 502);
+        }
+
+        await env.DB.prepare(`
+          UPDATE customer_order_payments
+          SET checkout_url = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND status = 'pending'
+        `).bind(checkoutUrl, paymentId).run();
+
+        return Response.json({
+          success: true,
+          checkoutUrl,
+          paymentReference,
+          message: "Secure payment checkout created."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Flutterwave checkout error:", error);
+        return jsonError("Unable to start payment. Please try again.", 500);
+      }
+    }
+
+    // FLUTTERWAVE PAYMENT VERIFICATION
+    if (path === "/api/customer/payments/verify" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured yet.", 503);
+
+        const data = await request.json();
+        const paymentReference = String(data.tx_ref || "").trim();
+        if (!paymentReference || paymentReference.length > 150 || !paymentReference.startsWith("FAME-")) {
+          return jsonError("A valid payment reference is required.");
+        }
+
+        const payment = await env.DB.prepare(`
+          SELECT cp.id, cp.customer_order_id, cp.user_id, cp.payment_reference,
+                 cp.amount_kobo, cp.currency, cp.status,
+                 o.status AS order_status
+          FROM customer_order_payments cp
+          INNER JOIN customer_orders o ON o.id = cp.customer_order_id
+          WHERE cp.payment_reference = ? AND cp.user_id = ?
+          LIMIT 1
+        `).bind(paymentReference, user.id).first();
+
+        if (!payment) return jsonError("Payment record not found in your account.", 404);
+
+        if (payment.status === "successful" &&
+            ["paid", "processing", "completed"].includes(payment.order_status)) {
+          return Response.json({
+            success: true,
+            paymentStatus: "successful",
+            orderStatus: payment.order_status,
+            message: "Your payment has already been confirmed."
+          }, { headers: privateHeaders() });
+        }
+
+        let verificationResponse;
+        try {
+          verificationResponse = await fetch(
+            `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(paymentReference)}`,
+            {
+              method: "GET",
+              headers: {
+                "Authorization": `Bearer ${env.FLW_SECRET_KEY}`,
+                "Content-Type": "application/json"
+              }
+            }
+          );
+        } catch (verifyError) {
+          console.error("FAME Flutterwave verification connection error:", verifyError);
+          return jsonError("We could not reach the payment provider to verify this payment. Please try again.", 502);
+        }
+
+        const verification = await verificationResponse.json().catch(() => ({}));
+        const paid = verification?.data;
+
+        if (!verificationResponse.ok || verification.status !== "success" || !paid) {
+          console.error("FAME Flutterwave verification response:", verification?.message || verificationResponse.status);
+          return jsonError("Payment verification is not yet available. Please try again.", 502);
+        }
+
+        const expectedAmount = Number(payment.amount_kobo) / 100;
+        const receivedAmount = Number(paid.amount);
+        const chargedAmount = Number(paid.charged_amount);
+
+        const exactAmountMatches =
+          Number.isFinite(receivedAmount) &&
+          Math.round(receivedAmount * 100) === Number(payment.amount_kobo);
+
+        const chargedAmountMatches =
+          !Number.isFinite(chargedAmount) ||
+          Math.round(chargedAmount * 100) >= Number(payment.amount_kobo);
+
+        const verified =
+          paid.status === "successful" &&
+          paid.tx_ref === paymentReference &&
+          String(paid.currency || "").toUpperCase() === "NGN" &&
+          exactAmountMatches &&
+          chargedAmountMatches &&
+          payment.currency === "NGN";
+
+        if (!verified) {
+          return Response.json({
+            success: false,
+            paymentStatus: "pending",
+            message: "Flutterwave has not confirmed the exact payment for this order yet. Please check again shortly."
+          }, { status: 202, headers: privateHeaders() });
+        }
+
+        const transactionId = paid.id == null ? null : String(paid.id);
+
+        const results = await env.DB.batch([
+          env.DB.prepare(`
+            UPDATE customer_order_payments
+            SET status = 'successful',
+                flutterwave_transaction_id = COALESCE(?, flutterwave_transaction_id),
+                verified_at = CURRENT_TIMESTAMP,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND user_id = ? AND status IN ('pending', 'successful')
+          `).bind(transactionId, payment.id, user.id),
+
+          env.DB.prepare(`
+            UPDATE customer_orders
+            SET status = 'paid', updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND customer_user_id = ? AND status = 'pending_payment'
+              AND EXISTS (
+                SELECT 1 FROM customer_order_payments
+                WHERE id = ? AND status = 'successful'
+              )
+          `).bind(payment.customer_order_id, user.id, payment.id)
+        ]);
+
+        const updatedPayment = await env.DB.prepare(`
+          SELECT status FROM customer_order_payments WHERE id = ? AND user_id = ? LIMIT 1
+        `).bind(payment.id, user.id).first();
+
+        const updatedOrder = await env.DB.prepare(`
+          SELECT status FROM customer_orders WHERE id = ? AND customer_user_id = ? LIMIT 1
+        `).bind(payment.customer_order_id, user.id).first();
+
+        if (updatedPayment?.status !== "successful" ||
+            !["paid", "processing", "completed"].includes(updatedOrder?.status)) {
+          console.error("FAME payment verification update did not complete:", results);
+          return jsonError("Payment was verified but the order update needs attention. Please contact FAME support before trying to pay again.", 500);
+        }
+
+        return Response.json({
+          success: true,
+          paymentStatus: "successful",
+          orderStatus: updatedOrder.status,
+          message: "Payment confirmed successfully. Your order is now marked as paid."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Flutterwave payment verification error:", error);
+        return jsonError("Unable to verify payment. Please try again.", 500);
+      }
+    }
+
     // CUSTOMER ORDER HISTORY
     if (path === "/api/customer/orders" && method === "GET") {
       try {
@@ -252,7 +505,15 @@ export default {
         const result = await env.DB.prepare(`
           SELECT o.id, o.product_id, o.vendor_id, o.quantity, o.unit_price_kobo,
                  o.total_amount_kobo, o.status, o.created_at, v.business_name,
-                 p.name AS service_name, 'unpaid' AS payment_status
+                 p.name AS service_name,
+                 CASE
+                   WHEN o.status IN ('paid','processing','completed') THEN 'successful'
+                   ELSE COALESCE((
+                     SELECT cp.status FROM customer_order_payments cp
+                     WHERE cp.customer_order_id = o.id
+                     ORDER BY cp.created_at DESC LIMIT 1
+                   ), 'unpaid')
+                 END AS payment_status
           FROM customer_orders o
           LEFT JOIN vendors v ON v.id = o.vendor_id
           LEFT JOIN vendor_products p ON p.id = o.product_id
@@ -281,7 +542,15 @@ export default {
         const result = await env.DB.prepare(`
           SELECT o.id, o.product_id, o.vendor_id, o.quantity, o.unit_price_kobo,
                  o.total_amount_kobo, o.status, o.created_at, v.business_name,
-                 c.full_name AS customer_name, p.name AS service_name, 'unpaid' AS payment_status
+                 c.full_name AS customer_name, p.name AS service_name,
+                 CASE
+                   WHEN o.status IN ('paid','processing','completed') THEN 'successful'
+                   ELSE COALESCE((
+                     SELECT cp.status FROM customer_order_payments cp
+                     WHERE cp.customer_order_id = o.id
+                     ORDER BY cp.created_at DESC LIMIT 1
+                   ), 'unpaid')
+                 END AS payment_status
           FROM customer_orders o
           INNER JOIN vendors v ON v.id = o.vendor_id
           LEFT JOIN users c ON c.id = o.customer_user_id
@@ -310,7 +579,11 @@ export default {
           env.DB.prepare("SELECT COUNT(*) AS total FROM service_transactions").first(),
           env.DB.prepare("SELECT COUNT(*) AS total FROM service_transactions WHERE LOWER(TRIM(status)) = 'successful'").first(),
           env.DB.prepare("SELECT COALESCE(SUM(commission_amount_kobo), 0) AS total FROM vendor_commissions WHERE status IN ('earned','paid')").first(),
-          env.DB.prepare("SELECT COUNT(*) AS total FROM payment_records").first(),
+          env.DB.prepare(`
+            SELECT
+              (SELECT COUNT(*) FROM payment_records) +
+              (SELECT COUNT(*) FROM customer_order_payments) AS total
+          `).first(),
           env.DB.prepare("SELECT COUNT(*) AS total FROM customer_orders WHERE status = 'pending_payment'").first()
         ]);
         return Response.json({
@@ -478,11 +751,11 @@ export default {
       }
     }
 
-    // ADMIN TRANSACTIONS: PAYMENTS, SERVICE FULFILMENT AND CUSTOMER ORDERS
+    // ADMIN TRANSACTIONS
     if (path === "/api/admin/transactions" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
-        const [payments, serviceTransactions, orders] = await Promise.all([
+        const [payments, serviceTransactions, orders, marketplacePayments] = await Promise.all([
           env.DB.prepare(`
             SELECT p.id, p.order_id, p.provider, p.provider_reference, p.amount_kobo,
                    p.currency, p.status, p.created_at,
@@ -510,11 +783,22 @@ export default {
             LEFT JOIN vendors v ON v.id = o.vendor_id
             LEFT JOIN vendor_products p ON p.id = o.product_id
             ORDER BY o.created_at DESC LIMIT 200
+          `).all(),
+          env.DB.prepare(`
+            SELECT cp.id, cp.customer_order_id AS order_id, cp.provider,
+                   cp.payment_reference AS provider_reference,
+                   cp.flutterwave_transaction_id, cp.amount_kobo, cp.currency,
+                   cp.status, cp.created_at, cp.verified_at,
+                   u.full_name AS customer_name, u.email AS customer_email
+            FROM customer_order_payments cp
+            LEFT JOIN users u ON u.id = cp.user_id
+            ORDER BY cp.created_at DESC LIMIT 200
           `).all()
         ]);
         return Response.json({
           success: true,
           payments: payments.results,
+          marketplacePayments: marketplacePayments.results,
           serviceTransactions: serviceTransactions.results,
           orders: orders.results
         }, { headers: privateHeaders() });
@@ -585,7 +869,7 @@ export default {
       }
     }
 
-    // ADMIN WITHDRAWAL REQUESTS: NEVER RETURN ENCRYPTED ACCOUNT NUMBER
+    // ADMIN WITHDRAWAL REQUESTS
     if (path === "/api/admin/withdrawals" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
