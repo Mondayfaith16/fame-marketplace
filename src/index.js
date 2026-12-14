@@ -970,7 +970,7 @@ export default {
         if (Number(results[0]?.meta?.changes || 0) !== 1) return jsonError("The support ticket status could not be updated.", 409);
         return Response.json({ success: true, message: "Support ticket status updated.", status }, { headers: privateHeaders() });
       } catch (error) {
-        console.error("FAME support ticket update error:", error);
+        console.error("FAME support ticket status update error:", error);
         return jsonError("Unable to update support ticket status.", 500);
       }
     }
@@ -1203,7 +1203,7 @@ export default {
         }
         return Response.json({ success: true, message: "You have signed out successfully." }, {
           headers: {
-            "Set-Cookie": "fame_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0",
+            "Set-Cookie": "fame_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0",
             "Cache-Control": "no-store"
           }
         });
@@ -1239,7 +1239,7 @@ export default {
         `).bind(sessionId, user.id, tokenHash, expiresAt).run();
         return Response.json({ success: true, message: "Login successful.", redirectTo }, {
           headers: {
-            "Set-Cookie": `fame_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800`,
+            "Set-Cookie": `fame_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`,
             "Cache-Control": "no-store"
           }
         });
