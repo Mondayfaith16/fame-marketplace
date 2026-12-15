@@ -16,7 +16,7 @@
   --border:rgba(212,175,55,.25);
   --muted:#bdb5c8;
 }
-*{box-sizing:border-box}
+*{box-sizing:border-box;scroll-behavior:smooth}
 body{
   margin:0;background:var(--black);color:var(--white);
   font-family:Arial,sans-serif;
@@ -28,12 +28,29 @@ header{
 }
 .brand{color:var(--gold);font-size:25px;font-weight:900;letter-spacing:2px}
 .tagline{color:#ddd;font-size:10px;letter-spacing:2px;margin-top:4px}
+.header-actions{display:flex;align-items:center;gap:9px}
 button,input{font:inherit}
 button{cursor:pointer}
 button:disabled{opacity:.5;cursor:not-allowed}
 .signout{
   background:transparent;border:1px solid var(--gold);
   color:var(--gold);padding:10px 15px;border-radius:7px;
+}
+.menu-toggle{
+  display:none;background:var(--purple);border:1px solid var(--gold);
+  color:white;padding:10px 15px;border-radius:7px;font-weight:bold;
+}
+.dashboard-nav{
+  background:#171020;border-bottom:1px solid var(--border);
+  padding:9px 14px;display:flex;justify-content:center;
+  flex-wrap:wrap;gap:7px;position:sticky;top:0;z-index:20;
+}
+.dashboard-nav a{
+  color:#E8E0EF;text-decoration:none;font-size:13px;
+  font-weight:bold;padding:11px 13px;border-radius:6px;
+}
+.dashboard-nav a:hover,.dashboard-nav a:focus{
+  background:var(--purple);color:white;
 }
 main{width:92%;max-width:1100px;margin:25px auto 50px}
 h1,h2,h3{margin-top:0}
@@ -43,6 +60,7 @@ p{color:#d2cbd9;line-height:1.5}
 .panel{
   background:var(--panel);border:1px solid var(--border);
   border-radius:12px;padding:20px;margin:20px 0;
+  scroll-margin-top:75px;
 }
 .wallet{
   display:flex;justify-content:space-between;align-items:center;
@@ -117,6 +135,18 @@ footer{
   text-align:center;color:var(--gold);font-size:11px;
   letter-spacing:2px;padding:25px;
 }
+@media(max-width:700px){
+  header{padding:15px 4%}
+  .menu-toggle{display:inline-block}
+  .dashboard-nav{
+    display:none;position:static;flex-direction:column;
+    align-items:stretch;padding:10px 14px;
+  }
+  .dashboard-nav.open{display:flex}
+  .dashboard-nav a{
+    padding:13px;border-bottom:1px solid var(--border);
+  }
+}
 @media(max-width:500px){
   .categories{grid-template-columns:repeat(2,1fr)}
   main{width:94%}
@@ -131,18 +161,33 @@ footer{
     <div class="brand">♛ FAME</div>
     <div class="tagline">EXCELLENCE WITHOUT LIMITS.</div>
   </div>
-  <button class="signout" id="signOutButton">Sign Out</button>
+  <div class="header-actions">
+    <button class="menu-toggle" id="menuToggle" type="button"
+      aria-expanded="false" aria-controls="customerNav"
+      onclick="toggleCustomerMenu()">Menu</button>
+    <button class="signout" id="signOutButton">Sign Out</button>
+  </div>
 </header>
 
+<nav class="dashboard-nav" id="customerNav" aria-label="Customer dashboard navigation">
+  <a href="#overviewSection" onclick="closeCustomerMenu()">Overview</a>
+  <a href="#walletSection" onclick="closeCustomerMenu()">My Wallet</a>
+  <a href="#servicesSection" onclick="closeCustomerMenu()">Explore Services</a>
+  <a href="#marketplaceSection" onclick="closeCustomerMenu()">Available Services</a>
+  <a href="#ordersSection" onclick="closeCustomerMenu()">My Orders</a>
+  <a href="#transactionsSection" onclick="closeCustomerMenu()">Transactions</a>
+  <a href="#supportSection" onclick="closeCustomerMenu()">Support</a>
+</nav>
+
 <main>
-  <section>
+  <section id="overviewSection">
     <h1>Customer Dashboard</h1>
     <p>Welcome to FAME. Discover digital services and manage your orders in one place.</p>
   </section>
 
   <div id="paymentNotice" class="payment-notice" role="status"></div>
 
-  <section class="panel wallet">
+  <section class="panel wallet" id="walletSection">
     <div>
       <div class="balance-label">WALLET BALANCE</div>
       <div class="balance">₦0.00</div>
@@ -151,7 +196,7 @@ footer{
     <button class="gold-button" disabled>Fund Wallet</button>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="servicesSection">
     <h2>Explore Services</h2>
     <div class="categories">
       <div class="category"><strong>AIRTIME</strong>Recharge</div>
@@ -163,29 +208,51 @@ footer{
     </div>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="marketplaceSection">
     <h2>Available Services</h2>
     <p>Choose a service offered by an approved FAME vendor.</p>
     <div id="marketplaceMessage" class="notice">Loading available services...</div>
     <div id="marketplace" class="marketplace"></div>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="ordersSection">
     <h2>My Orders</h2>
     <p>View, pay for and track the orders you have placed through FAME.</p>
     <div id="ordersMessage" class="notice">Loading your orders...</div>
     <div id="ordersList"></div>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="transactionsSection">
     <h2>Recent Transactions</h2>
     <p class="notice">Your order payment status will appear in the My Orders section.</p>
+  </section>
+
+  <section class="panel" id="supportSection">
+    <h2>Customer Support</h2>
+    <p>For assistance with your FAME account, orders or payments, please use the support contact provided by FAME when support services become available.</p>
+    <div class="notice">Keep your account details secure. Never share your password or payment verification codes.</div>
   </section>
 </main>
 
 <footer>YOUR SERVICE. YOUR CHOICE. YOUR FAME.</footer>
 
 <script>
+function toggleCustomerMenu() {
+  const nav = document.getElementById("customerNav");
+  const button = document.getElementById("menuToggle");
+  const isOpen = nav.classList.toggle("open");
+  button.setAttribute("aria-expanded", String(isOpen));
+  button.textContent = isOpen ? "Close Menu" : "Menu";
+}
+
+function closeCustomerMenu() {
+  const nav = document.getElementById("customerNav");
+  const button = document.getElementById("menuToggle");
+  nav.classList.remove("open");
+  button.setAttribute("aria-expanded", "false");
+  button.textContent = "Menu";
+}
+
 const marketplace = document.getElementById("marketplace");
 const marketplaceMessage = document.getElementById("marketplaceMessage");
 const ordersList = document.getElementById("ordersList");
