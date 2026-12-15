@@ -12,7 +12,7 @@ body{margin:0;background:var(--black);color:var(--white);font-family:Arial,sans-
 header{background:#110d16;border-bottom:1px solid var(--border);padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .brand{font-size:25px;font-weight:800;color:var(--gold)}
 .brand small{display:block;font-size:10px;letter-spacing:2px;color:white;margin-top:4px}
-button,input,select,textarea{font:inherit}
+button,input,select{font:inherit}
 button{cursor:pointer;border:0;border-radius:7px;padding:10px 14px;background:var(--purple);color:white;font-weight:700}
 button:hover{filter:brightness(1.2)}
 button:disabled{opacity:.5;cursor:not-allowed}
@@ -24,15 +24,16 @@ main{max-width:1500px;margin:auto;padding:20px}
 .welcome{margin-bottom:20px}
 h1{font-size:23px;margin:0 0 7px}
 h2{font-size:17px;margin:0 0 16px}
-h3{font-size:15px;margin:0 0 12px}
+h3{font-size:15px;margin:0 0 12px;color:var(--gold)}
 .muted{color:var(--muted);font-size:13px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:18px 0 25px}
 .stat,.panel{background:var(--panel);border:1px solid var(--border);border-radius:11px;padding:17px}
 .stat span{display:block;color:var(--muted);font-size:12px}
 .stat strong{display:block;font-size:25px;margin-top:10px;color:var(--gold);overflow-wrap:anywhere}
-.nav{display:flex;gap:8px;overflow-x:auto;padding:4px 0 14px;margin-bottom:10px}
+.nav{display:flex;gap:8px;flex-wrap:wrap;padding:4px 0 14px;margin-bottom:10px}
 .nav button{white-space:nowrap;background:#211a2a;border:1px solid var(--border)}
 .nav button.active{background:var(--purple);border-color:var(--gold)}
+.menu-toggle{display:none}
 .panel{margin-bottom:18px;min-width:0}
 .toolbar{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:14px}
 .toolbar input,.toolbar select,.field input,.field select,.field textarea{background:#0e0b12;color:white;border:1px solid var(--border);border-radius:7px;padding:11px;width:100%;min-width:0}
@@ -57,11 +58,24 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
 .section{display:none}
 .section.active{display:block}
 .detail{white-space:pre-wrap;overflow-wrap:anywhere;max-width:320px}
-.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:13px;margin:15px 0}
-.field label{display:block;color:var(--muted);font-size:12px;margin-bottom:7px}
-.field input,.field select{margin-bottom:0}
+.field{margin-bottom:13px}
+.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:7px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .form-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
-@media(max-width:600px){main{padding:12px}header{padding:13px}.stat{padding:13px}.stat strong{font-size:21px}h1{font-size:20px}}
+.rate-panel{margin-bottom:18px}
+.rate-help{font-size:12px;color:var(--muted);margin:0 0 14px}
+@media(max-width:700px){
+ main{padding:12px}
+ header{padding:13px}
+ .stat{padding:13px}
+ .stat strong{font-size:21px}
+ h1{font-size:20px}
+ .menu-toggle{display:block;width:100%;margin-top:5px}
+ .nav{display:none;flex-direction:column;padding:8px 0 14px}
+ .nav.open{display:flex}
+ .nav button{text-align:left;width:100%;padding:12px}
+ .form-grid{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
@@ -69,12 +83,15 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
   <div class="brand">♛ FAME<small>ADMINISTRATION</small></div>
   <button class="danger" onclick="signOut()">Sign Out</button>
 </header>
+
 <main>
   <div class="welcome">
     <h1>Platform Administration</h1>
     <div class="muted">Manage customers, vendors, services and platform activity.</div>
   </div>
+
   <div id="message" class="message"></div>
+
   <div class="stats">
     <div class="stat"><span>Total Customers</span><strong id="statCustomers">—</strong></div>
     <div class="stat"><span>Total Vendors</span><strong id="statVendors">—</strong></div>
@@ -85,13 +102,19 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     <div class="stat"><span>Unpaid Orders</span><strong id="statUnpaid">—</strong></div>
   </div>
 
+  <button class="menu-toggle" id="menuToggle" onclick="toggleMenu()">Open Admin Menu</button>
+
   <nav class="nav" id="navigation">
     <button class="active" data-section="overview">Overview</button>
     <button data-section="customers">Customers</button>
     <button data-section="vendors">Vendors</button>
     <button data-section="products">Vendor Services</button>
     <button data-section="transactions">Transactions</button>
-    <button data-section="commissions">Commissions</button>
+    <button data-section="commissions">Commission Overview</button>
+    <button data-section="defaultRate">Default Commission</button>
+    <button data-section="categoryRates">Category Rates</button>
+    <button data-section="productRates">Service Rates</button>
+    <button data-section="vendorRates">Vendor Rates</button>
     <button data-section="catalog">Service Catalogue</button>
     <button data-section="withdrawals">Withdrawals</button>
     <button data-section="tickets">Support Tickets</button>
@@ -102,7 +125,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
   <section id="overview" class="section active">
     <div class="panel">
       <h2>Platform Overview</h2>
-      <p class="muted">Use the navigation above to manage each part of FAME.</p>
+      <p class="muted">Use the navigation menu to manage each part of FAME.</p>
       <button onclick="refreshAll()">Refresh Dashboard</button>
     </div>
   </section>
@@ -110,7 +133,10 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
   <section id="customers" class="section">
     <div class="panel">
       <h2>Customer Management</h2>
-      <div class="toolbar"><input placeholder="Search customers..." oninput="filterTable('customerTable',this.value)"><button onclick="loadCustomers()">Refresh</button></div>
+      <div class="toolbar">
+        <input id="customerSearch" placeholder="Search customers..." oninput="filterTable('customerTable',this.value)">
+        <button onclick="loadCustomers()">Refresh</button>
+      </div>
       <div class="table-wrap"><table id="customerTable"><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Country</th><th>Status</th><th>Joined</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
@@ -118,7 +144,10 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
   <section id="vendors" class="section">
     <div class="panel">
       <h2>Vendor Management</h2>
-      <div class="toolbar"><input placeholder="Search vendors..." oninput="filterTable('vendorTable',this.value)"><button onclick="loadVendors()">Refresh</button></div>
+      <div class="toolbar">
+        <input id="vendorSearch" placeholder="Search vendors..." oninput="filterTable('vendorTable',this.value)">
+        <button onclick="loadVendors()">Refresh</button>
+      </div>
       <div class="table-wrap"><table id="vendorTable"><thead><tr><th>Vendor</th><th>Business</th><th>Contact</th><th>Address</th><th>Verification</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
@@ -126,7 +155,10 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
   <section id="products" class="section">
     <div class="panel">
       <h2>Vendor Service Review</h2>
-      <div class="toolbar"><input placeholder="Search services..." oninput="filterTable('productTable',this.value)"><button onclick="loadProducts()">Refresh</button></div>
+      <div class="toolbar">
+        <input id="productSearch" placeholder="Search services..." oninput="filterTable('productTable',this.value)">
+        <button onclick="loadProducts()">Refresh</button>
+      </div>
       <div class="table-wrap"><table id="productTable"><thead><tr><th>Service</th><th>Vendor</th><th>Category</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
@@ -139,7 +171,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     </div>
     <div class="panel">
       <h2>Marketplace Payments</h2>
-      <div class="table-wrap"><table id="marketplacePaymentTable"><thead><tr><th>Reference</th><th>Customer</th><th>Amount</th><th>Provider</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
+      <div class="table-wrap"><table id="marketplacePaymentTable"><thead><tr><th>Reference</th><th>Customer</th><th>Provider</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="panel">
       <h2>Service Fulfilment Transactions</h2>
@@ -147,7 +179,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     </div>
     <div class="panel">
       <h2>Marketplace Service Transactions</h2>
-      <div class="table-wrap"><table id="marketplaceTransactionTable"><thead><tr><th>Order</th><th>Customer</th><th>Vendor</th><th>Service</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
+      <div class="table-wrap"><table id="marketplaceServiceTable"><thead><tr><th>Reference</th><th>Customer</th><th>Business</th><th>Service</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="panel">
       <h2>Customer Orders</h2>
@@ -158,10 +190,70 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
 
   <section id="commissions" class="section">
     <div class="panel">
-      <h2>Commission Records</h2>
-      <div class="notice">Commission records show amounts recorded from verified marketplace payments. A commission must not be marked paid until an actual vendor payout has been completed and verified.</div>
-      <div class="toolbar"><input placeholder="Search commissions..." oninput="filterTable('commissionTable',this.value)"><button onclick="loadCommissions()">Refresh</button></div>
+      <h2>Commission Overview</h2>
+      <p class="muted">This section contains recorded commission transactions only. Rate settings are managed separately in the other commission sections.</p>
+      <div class="toolbar"><input placeholder="Search commission records..." oninput="filterTable('commissionTable',this.value)"><button onclick="loadCommissions()">Refresh</button></div>
       <div class="table-wrap"><table id="commissionTable"><thead><tr><th>Vendor</th><th>Order ID</th><th>Sale Amount</th><th>Commission</th><th>Rate</th><th>Record Type</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="defaultRate" class="section">
+    <div class="panel rate-panel">
+      <h2>Default Commission Rate</h2>
+      <p class="rate-help">This rate applies when no matching vendor, service or category override exists. The initial FAME rate is 2%.</p>
+      <div class="field">
+        <label for="defaultRateValue">Default commission percentage</label>
+        <input id="defaultRateValue" type="number" min="0" max="100" step="0.01" placeholder="2">
+      </div>
+      <button class="gold" onclick="saveRate('default','all','defaultRateValue')">Save Default Rate</button>
+    </div>
+    <div class="panel">
+      <h3>Saved Default Rate</h3>
+      <div class="table-wrap"><table id="defaultRateTable"><thead><tr><th>Rate</th><th>Status</th><th>Last Updated</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="categoryRates" class="section">
+    <div class="panel rate-panel">
+      <h2>Category Commission Rates</h2>
+      <p class="rate-help">Set a commission percentage for a service category. The category must match the category used by the vendor service.</p>
+      <div class="form-grid">
+        <div class="field"><label for="categoryKey">Service category</label><input id="categoryKey" maxlength="150" placeholder="Example: Data"></div>
+        <div class="field"><label for="categoryRateValue">Commission percentage</label><input id="categoryRateValue" type="number" min="0" max="100" step="0.01" placeholder="Enter rate"></div>
+      </div>
+      <button class="gold" onclick="saveRate('category','categoryKey','categoryRateValue')">Save Category Rate</button>
+    </div>
+    <div class="panel">
+      <h3>Saved Category Rates</h3>
+      <div class="table-wrap"><table id="categoryRateTable"><thead><tr><th>Category</th><th>Commission Rate</th><th>Status</th><th>Last Updated</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="productRates" class="section">
+    <div class="panel rate-panel">
+      <h2>Individual Service Commission Rates</h2>
+      <p class="rate-help">Choose a vendor service and set its own commission percentage. This overrides the category and default rates.</p>
+      <div class="field"><label for="productRateKey">Vendor service</label><select id="productRateKey"><option value="">Loading services...</option></select></div>
+      <div class="field"><label for="productRateValue">Commission percentage</label><input id="productRateValue" type="number" min="0" max="100" step="0.01" placeholder="Enter rate"></div>
+      <button class="gold" onclick="saveRate('product','productRateKey','productRateValue')">Save Service Rate</button>
+    </div>
+    <div class="panel">
+      <h3>Saved Service Rates</h3>
+      <div class="table-wrap"><table id="productRateTable"><thead><tr><th>Service</th><th>Service ID</th><th>Commission Rate</th><th>Status</th><th>Last Updated</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="vendorRates" class="section">
+    <div class="panel rate-panel">
+      <h2>Vendor Commission Rates</h2>
+      <p class="rate-help">Set an individual commission percentage for a vendor. Vendor rates take priority over service, category and default rates.</p>
+      <div class="field"><label for="vendorRateKey">Vendor</label><select id="vendorRateKey"><option value="">Loading vendors...</option></select></div>
+      <div class="field"><label for="vendorRateValue">Commission percentage</label><input id="vendorRateValue" type="number" min="0" max="100" step="0.01" placeholder="Enter rate"></div>
+      <button class="gold" onclick="saveRate('vendor','vendorRateKey','vendorRateValue')">Save Vendor Rate</button>
+    </div>
+    <div class="panel">
+      <h3>Saved Vendor Rates</h3>
+      <div class="table-wrap"><table id="vendorRateTable"><thead><tr><th>Vendor</th><th>Vendor ID</th><th>Commission Rate</th><th>Status</th><th>Last Updated</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
 
@@ -201,61 +293,9 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
 
   <section id="settings" class="section">
     <div class="panel">
-      <h2>FAME Commission Settings</h2>
-      <div class="notice">The default platform commission is 2%. A more specific active rate overrides the default in this order: vendor, service, category, then default. Changes apply to future verified payments; existing commission records are not recalculated.</div>
-
-      <h3>Default Commission Rate</h3>
-      <div class="form-grid">
-        <div class="field">
-          <label for="defaultRate">Default rate (%)</label>
-          <input id="defaultRate" type="number" min="0" max="100" step="0.01" value="2">
-        </div>
-      </div>
-      <div class="form-actions">
-        <button class="gold" onclick="saveDefaultRate()">Save Default Rate</button>
-        <button class="secondary" onclick="loadCommissionRates()">Refresh Rates</button>
-      </div>
-    </div>
-
-    <div class="panel">
-      <h2>Add or Update a Commission Override</h2>
-      <p class="muted">Set a different commission for a category, individual service or vendor. Use the exact service or vendor selected from the lists.</p>
-      <div class="form-grid">
-        <div class="field">
-          <label for="rateScope">Commission applies to</label>
-          <select id="rateScope" onchange="updateRateKeyOptions()">
-            <option value="category">Category</option>
-            <option value="product">Individual Service</option>
-            <option value="vendor">Vendor</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="rateKey">Select target</label>
-          <select id="rateKey"></select>
-        </div>
-        <div class="field">
-          <label for="overrideRate">Commission rate (%)</label>
-          <input id="overrideRate" type="number" min="0" max="100" step="0.01" placeholder="Enter percentage">
-        </div>
-      </div>
-      <div class="form-actions">
-        <button class="gold" onclick="saveOverrideRate()">Save Commission Override</button>
-      </div>
-    </div>
-
-    <div class="panel">
-      <h2>Saved Commission Rates</h2>
-      <div class="table-wrap">
-        <table id="rateTable">
-          <thead><tr><th>Scope</th><th>Target</th><th>Rate</th><th>Status</th><th>Last Updated</th></tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="panel">
-      <h2>Database Connection</h2>
-      <p class="muted">Check the FAME database connection and table availability.</p>
+      <h2>Platform Settings</h2>
+      <div class="notice">General persistent platform settings have not yet been configured. Commission rates are managed in their separate sections.</div>
+      <p class="muted">A general settings system requires an approved database design before it can safely control platform-wide behaviour.</p>
       <button onclick="databaseTest()">Check Database Connection</button>
       <p id="databaseResult" class="muted"></p>
     </div>
@@ -267,12 +307,8 @@ const $ = id => document.getElementById(id);
 const money = value => "₦" + (Number(value || 0)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
 const naira = value => "₦" + Number(value || 0).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const date = value => value ? new Date(String(value).replace(" ","T")+"Z").toLocaleString() : "—";
+const date = value => value ? new Date(value.replace(" ","T")+"Z").toLocaleString() : "—";
 const statusBadge = value => `<span class="badge ${esc(String(value||"").toLowerCase())}">${esc(value||"unknown")}</span>`;
-
-let cachedVendors = [];
-let cachedProducts = [];
-let cachedRates = [];
 
 function showMessage(message,type="ok"){
   const box=$("message");
@@ -305,15 +341,36 @@ function filterTable(tableId,query){
   });
 }
 
+function toggleMenu(){
+  const nav=$("navigation");
+  nav.classList.toggle("open");
+  $("menuToggle").textContent=nav.classList.contains("open")?"Close Admin Menu":"Open Admin Menu";
+}
+
 function nav(section){
   document.querySelectorAll(".section").forEach(x=>x.classList.remove("active"));
   document.querySelectorAll(".nav button").forEach(x=>x.classList.toggle("active",x.dataset.section===section));
   $(section).classList.add("active");
+
+  if(window.innerWidth<=700){
+    $("navigation").classList.remove("open");
+    $("menuToggle").textContent="Open Admin Menu";
+  }
+
   const loaders={
-    customers:loadCustomers,vendors:loadVendors,products:loadProducts,
-    transactions:loadTransactions,commissions:loadCommissions,
-    catalog:loadCatalog,withdrawals:loadWithdrawals,
-    tickets:loadTickets,audit:loadAuditLogs,settings:loadSettings
+    customers:loadCustomers,
+    vendors:loadVendors,
+    products:loadProducts,
+    transactions:loadTransactions,
+    commissions:loadCommissions,
+    defaultRate:loadCommissionRates,
+    categoryRates:loadCommissionRates,
+    productRates:loadCommissionRates,
+    vendorRates:loadCommissionRates,
+    catalog:loadCatalog,
+    withdrawals:loadWithdrawals,
+    tickets:loadTickets,
+    audit:loadAuditLogs
   };
   if(loaders[section]) loaders[section]();
 }
@@ -337,15 +394,14 @@ async function loadAdminStats(){
 async function loadCustomers(){
   try{
     const d=await api("/api/admin/customers");
-    setRows("customerTable",(d.customers||[]).map(x=>`<tr><td>${esc(x.full_name)}</td><td>${esc(x.email)}</td><td>${esc(x.phone)}</td><td>${esc(x.country)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
+    setRows("customerTable",d.customers.map(x=>`<tr><td>${esc(x.full_name)}</td><td>${esc(x.email)}</td><td>${esc(x.phone)}</td><td>${esc(x.country)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
 }
 
 async function loadVendors(){
   try{
     const d=await api("/api/admin/vendors");
-    cachedVendors=d.vendors||[];
-    setRows("vendorTable",cachedVendors.map(x=>`<tr>
+    setRows("vendorTable",d.vendors.map(x=>`<tr>
       <td>${esc(x.full_name)}<small>${esc(x.email)}</small></td>
       <td>${esc(x.business_name)}</td>
       <td>${esc(x.business_phone||x.phone)}</td>
@@ -353,7 +409,7 @@ async function loadVendors(){
       <td>${statusBadge(x.verification_status)}</td>
       <td>${x.verification_status==="pending"?`<div class="actions"><button class="success" onclick="reviewVendor('${esc(x.id)}','approve')">Approve</button><button class="danger" onclick="reviewVendor('${esc(x.id)}','reject')">Reject</button></div>`:"—"}</td>
     </tr>`).join(""));
-    updateRateKeyOptions();
+    fillVendorRateOptions(d.vendors);
   }catch(e){showMessage(e.message,"error")}
 }
 
@@ -369,14 +425,13 @@ async function reviewVendor(id,decision){
 async function loadProducts(){
   try{
     const d=await api("/api/admin/products");
-    cachedProducts=d.products||[];
-    setRows("productTable",cachedProducts.map(x=>`<tr>
+    setRows("productTable",d.products.map(x=>`<tr>
       <td>${esc(x.name)}<small>${esc(x.description)}</small></td>
       <td>${esc(x.business_name)}<small>${esc(x.vendor_full_name)} · ${esc(x.vendor_email)}</small></td>
       <td>${esc(x.category)}</td><td>${money(x.price_kobo)}</td><td>${statusBadge(x.status)}</td>
       <td>${x.status==="pending"?`<div class="actions"><button class="success" onclick="reviewProduct('${esc(x.id)}','approve')">Approve</button><button class="danger" onclick="reviewProduct('${esc(x.id)}','reject')">Reject</button></div>`:"—"}</td>
     </tr>`).join(""));
-    updateRateKeyOptions();
+    fillProductRateOptions(d.products);
   }catch(e){showMessage(e.message,"error")}
 }
 
@@ -393,9 +448,9 @@ async function loadTransactions(){
   try{
     const d=await api("/api/admin/transactions");
     setRows("paymentTable",(d.payments||[]).map(x=>`<tr><td>${esc(x.provider_reference)}<small>${esc(x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.provider)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
-    setRows("marketplacePaymentTable",(d.marketplacePayments||[]).map(x=>`<tr><td>${esc(x.provider_reference)}<small>${esc(x.order_id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${money(x.amount_kobo)}</td><td>${esc(x.provider)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
+    setRows("marketplacePaymentTable",(d.marketplacePayments||[]).map(x=>`<tr><td>${esc(x.provider_reference)}<small>${esc(x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.provider)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
     setRows("serviceTransactionTable",(d.serviceTransactions||[]).map(x=>`<tr><td>${esc(x.provider_reference||x.id)}</td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.service_name||x.service_id)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
-    setRows("marketplaceTransactionTable",(d.marketplaceServiceTransactions||[]).map(x=>`<tr><td>${esc(x.order_id)}<small>${esc(x.payment_reference)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.business_name)}</td><td>${esc(x.service_name)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
+    setRows("marketplaceServiceTable",(d.marketplaceServiceTransactions||[]).map(x=>`<tr><td>${esc(x.payment_reference||x.id)}</td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.business_name)}</td><td>${esc(x.service_name||x.product_id)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
     setRows("ordersTable",(d.orders||[]).map(x=>`<tr><td>${esc(x.id)}</td><td>${esc(x.customer_name)}</td><td>${esc(x.business_name)}</td><td>${esc(x.service_name)}</td><td>${esc(x.quantity)}</td><td>${money(x.total_amount_kobo)}</td><td>${statusBadge(x.status)}</td></tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
 }
@@ -409,17 +464,102 @@ async function loadCommissions(){
       <td>${money(x.sale_amount_kobo)}</td>
       <td>${money(x.commission_amount_kobo)}</td>
       <td>${x.commission_rate==null?"—":esc(x.commission_rate)+"%"}</td>
-      <td>${esc(x.record_type||"—")}</td>
+      <td>${esc(x.record_type||"legacy")}</td>
       <td>${statusBadge(x.status)}</td>
       <td>${date(x.created_at)}</td>
     </tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
 }
 
+function fillProductRateOptions(products){
+  const select=$("productRateKey");
+  const previous=select.value;
+  select.innerHTML='<option value="">Choose a service</option>';
+  (products||[]).forEach(p=>{
+    const option=document.createElement("option");
+    option.value=p.id;
+    option.textContent=`${p.name} — ${p.business_name||"Vendor"} (${p.id})`;
+    select.appendChild(option);
+  });
+  if(previous)select.value=previous;
+}
+
+function fillVendorRateOptions(vendors){
+  const select=$("vendorRateKey");
+  const previous=select.value;
+  select.innerHTML='<option value="">Choose a vendor</option>';
+  (vendors||[]).forEach(v=>{
+    const option=document.createElement("option");
+    option.value=v.id;
+    option.textContent=`${v.business_name||v.full_name} (${v.id})`;
+    select.appendChild(option);
+  });
+  if(previous)select.value=previous;
+}
+
+async function loadCommissionRates(){
+  try{
+    const [rateData,productData,vendorData]=await Promise.all([
+      api("/api/admin/commission-rates"),
+      api("/api/admin/products"),
+      api("/api/admin/vendors")
+    ]);
+
+    fillProductRateOptions(productData.products||[]);
+    fillVendorRateOptions(vendorData.vendors||[]);
+
+    const rates=rateData.rates||[];
+    const defaultRate=rates.find(r=>r.scope==="default"&&r.scope_key==="all"&&r.status==="active");
+    $("defaultRateValue").value=defaultRate?defaultRate.rate_percent:2;
+
+    const categories=rates.filter(r=>r.scope==="category");
+    const products=rates.filter(r=>r.scope==="product");
+    const vendors=rates.filter(r=>r.scope==="vendor");
+
+    setRows("defaultRateTable",defaultRate?`<tr><td>${esc(defaultRate.rate_percent)}%</td><td>${statusBadge(defaultRate.status)}</td><td>${date(defaultRate.updated_at)}</td></tr>`:"");
+
+    setRows("categoryRateTable",categories.map(r=>`<tr><td>${esc(r.scope_key)}</td><td>${esc(r.rate_percent)}%</td><td>${statusBadge(r.status)}</td><td>${date(r.updated_at)}</td></tr>`).join(""));
+
+    const productNames=new Map((productData.products||[]).map(p=>[p.id,p.name]));
+    setRows("productRateTable",products.map(r=>`<tr><td>${esc(productNames.get(r.scope_key)||"Service record")}</td><td>${esc(r.scope_key)}</td><td>${esc(r.rate_percent)}%</td><td>${statusBadge(r.status)}</td><td>${date(r.updated_at)}</td></tr>`).join(""));
+
+    const vendorNames=new Map((vendorData.vendors||[]).map(v=>[v.id,v.business_name||v.full_name]));
+    setRows("vendorRateTable",vendors.map(r=>`<tr><td>${esc(vendorNames.get(r.scope_key)||"Vendor record")}</td><td>${esc(r.scope_key)}</td><td>${esc(r.rate_percent)}%</td><td>${statusBadge(r.status)}</td><td>${date(r.updated_at)}</td></tr>`).join(""));
+  }catch(e){showMessage(e.message,"error")}
+}
+
+async function saveRate(scope,keySource,rateSource){
+  const key=keySource==="all"?"all":$(keySource).value.trim();
+  const rate=Number($(rateSource).value);
+
+  if(scope!=="default"&&!key){
+    showMessage("Please select or enter the required "+scope+" first.","error");
+    return;
+  }
+  if($(rateSource).value.trim()===""||!Number.isFinite(rate)||rate<0||rate>100){
+    showMessage("Enter a commission rate between 0 and 100 percent.","error");
+    return;
+  }
+
+  const scopeKey=scope==="default"?"all":key;
+
+  if(!confirm(`Save ${rate}% commission for ${scope==="default"?"all services":scopeKey}?`))return;
+
+  try{
+    const d=await api("/api/admin/commission-rates",{
+      method:"POST",
+      body:JSON.stringify({scope,scopeKey,ratePercent:rate})
+    });
+    showMessage(d.message||"Commission rate saved.");
+    await loadCommissionRates();
+    await loadAuditLogs();
+  }catch(e){showMessage(e.message,"error")}
+}
+
 async function loadCatalog(){
   try{
     const d=await api("/api/admin/service-catalog");
-    setRows("catalogTable",(d.services||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.category)}</td><td>${esc(x.provider_name)}</td><td>${esc(x.description)}</td><td>${statusBadge(x.status)}</td><td><button class="${x.status==="active"?"danger":"success"}" onclick="changeCatalogStatus('${esc(x.id)}','${x.status==="active"?"inactive":"active"}')">${x.status==="active"?"Deactivate":"Activate"}</button></td></tr>`).join(""));
+    setRows("catalogTable",d.services.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.category)}</td><td>${esc(x.provider_name)}</td><td>${esc(x.description)}</td><td>${statusBadge(x.status)}</td><td><button class="${x.status==="active"?"danger":"success"}" onclick="changeCatalogStatus('${esc(x.id)}','${x.status==="active"?"inactive":"active"}')">${x.status==="active"?"Deactivate":"Activate"}</button></td></tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
 }
 
@@ -435,7 +575,7 @@ async function changeCatalogStatus(id,status){
 async function loadWithdrawals(){
   try{
     const d=await api("/api/admin/withdrawals");
-    setRows("withdrawalTable",(d.withdrawals||[]).map(x=>`<tr>
+    setRows("withdrawalTable",d.withdrawals.map(x=>`<tr>
       <td>${esc(x.user_name)}<small>${esc(x.user_email)}</small></td>
       <td>${money(x.amount_kobo)}</td><td>${esc(x.bank_name)}</td><td>${esc(x.account_name)}</td>
       <td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td>
@@ -457,7 +597,7 @@ async function reviewWithdrawal(id,decision){
 async function loadTickets(){
   try{
     const d=await api("/api/admin/support-tickets");
-    setRows("ticketTable",(d.tickets||[]).map(x=>`<tr>
+    setRows("ticketTable",d.tickets.map(x=>`<tr>
       <td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td>
       <td>${esc(x.subject)}</td><td class="detail">${esc(x.message)}</td><td>${statusBadge(x.priority)}</td>
       <td>${statusBadge(x.status)}</td>
@@ -478,10 +618,13 @@ async function changeTicketStatus(id,status){
 
 function actionLabel(action){
   const labels={
-    vendor_approved:"Vendor approved",vendor_rejected:"Vendor rejected",
-    product_approved:"Service approved",product_rejected:"Service rejected",
+    vendor_approved:"Vendor approved",
+    vendor_rejected:"Vendor rejected",
+    product_approved:"Service approved",
+    product_rejected:"Service rejected",
     service_catalog_status_changed:"Catalogue service status changed",
-    withdrawal_approved:"Withdrawal approved",withdrawal_rejected:"Withdrawal rejected",
+    withdrawal_approved:"Withdrawal approved",
+    withdrawal_rejected:"Withdrawal rejected",
     support_ticket_status_changed:"Support ticket updated",
     commission_rate_created:"Commission rate created",
     commission_rate_updated:"Commission rate updated"
@@ -492,7 +635,7 @@ function actionLabel(action){
 async function loadAuditLogs(){
   try{
     const d=await api("/api/admin/audit-logs");
-    setRows("auditTable",(d.auditLogs||[]).map(x=>{
+    setRows("auditTable",d.auditLogs.map(x=>{
       let details=x.details||"";
       try{
         const o=JSON.parse(details);
@@ -500,87 +643,6 @@ async function loadAuditLogs(){
       }catch{}
       return `<tr><td>${esc(x.admin_name)}<small>${esc(x.admin_email)}</small></td><td>${esc(actionLabel(x.action))}</td><td>${esc(x.target_type)}<small>${esc(x.target_id)}</small></td><td class="detail">${esc(details)}</td><td>${date(x.created_at)}</td></tr>`;
     }).join(""));
-  }catch(e){showMessage(e.message,"error")}
-}
-
-/* COMMISSION MANAGEMENT */
-
-async function loadSettings(){
-  await Promise.all([
-    loadCommissionRates(),
-    loadVendors(),
-    loadProducts()
-  ]);
-}
-
-async function loadCommissionRates(){
-  try{
-    const d=await api("/api/admin/commission-rates");
-    cachedRates=d.rates||[];
-    $("defaultRate").value=Number(d.defaultRate??2);
-    setRows("rateTable",cachedRates.map(r=>`<tr>
-      <td>${esc(r.scope)}</td>
-      <td>${esc(r.scope_key)}</td>
-      <td>${esc(r.rate_percent)}%</td>
-      <td>${statusBadge(r.status)}</td>
-      <td>${date(r.updated_at)}</td>
-    </tr>`).join(""));
-  }catch(e){showMessage(e.message,"error")}
-}
-
-async function saveDefaultRate(){
-  const rate=Number($("defaultRate").value);
-  if(!Number.isFinite(rate)||rate<0||rate>100){
-    showMessage("Enter a default commission between 0 and 100%.","error");
-    return;
-  }
-  try{
-    const d=await api("/api/admin/commission-rates",{
-      method:"POST",
-      body:JSON.stringify({scope:"default",scopeKey:"all",ratePercent:rate})
-    });
-    showMessage(d.message||"Default commission saved.");
-    await Promise.all([loadCommissionRates(),loadAuditLogs()]);
-  }catch(e){showMessage(e.message,"error")}
-}
-
-function updateRateKeyOptions(){
-  const scope=$("rateScope").value;
-  const select=$("rateKey");
-  let options=[];
-  if(scope==="category"){
-    const categories=[...new Set(cachedProducts.map(p=>String(p.category||"").trim()).filter(Boolean))].sort();
-    options=categories.map(c=>({value:c,label:c}));
-  }else if(scope==="product"){
-    options=cachedProducts.map(p=>({value:p.id,label:`${p.name} — ${p.business_name||"Vendor"}`}));
-  }else if(scope==="vendor"){
-    options=cachedVendors.filter(v=>v.business_name).map(v=>({value:v.id,label:`${v.business_name} — ${v.full_name||v.email||""}`}));
-  }
-  select.innerHTML=options.length
-    ?options.map(o=>`<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("")
-    :`<option value="">${scope==="category"?"No service categories found":scope==="product"?"No services found":"No vendors found"}</option>`;
-}
-
-async function saveOverrideRate(){
-  const scope=$("rateScope").value;
-  const scopeKey=$("rateKey").value;
-  const rate=Number($("overrideRate").value);
-  if(!scopeKey){
-    showMessage("Select a valid category, service or vendor first.","error");
-    return;
-  }
-  if(!Number.isFinite(rate)||rate<0||rate>100){
-    showMessage("Enter a commission rate between 0 and 100%.","error");
-    return;
-  }
-  try{
-    const d=await api("/api/admin/commission-rates",{
-      method:"POST",
-      body:JSON.stringify({scope,scopeKey,ratePercent:rate})
-    });
-    $("overrideRate").value="";
-    showMessage(d.message||"Commission override saved.");
-    await Promise.all([loadCommissionRates(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
 }
 
