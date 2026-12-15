@@ -189,6 +189,401 @@ export default {
         return jsonError("Unable to load marketplace services.", 500);
       }
     }
+    // CUSTOMER WALLET BALANCE
+    if (path === "/api/customer/wallet" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") {
+          return jsonError("Customer access required.", 403);
+        }
+
+        await env.DB.prepare(`
+          INSERT OR IGNORE INTO wallets (id, user_id, currency)
+          VALUES (?, ?, 'NGN')
+        `).bind(crypto.randomUUID(), user.id).run();
+
+        const wallet = await env.DB.prepare(`
+          SELECT id FROM wallets
+          WHERE user_id = ? AND currency = 'NGN' AND status = 'active'
+          LIMIT 1
+        `).bind(user.id).first();
+
+        if (!wallet) return jsonError("Your wallet is unavailable.", 404);
+
+        const balance = await env.DB.prepare(`
+          SELECT COALESCE(SUM(
+            CASE
+              WHEN transaction_type IN ('deposit', 'refund')
+                THEN amount_kobo
+              WHEN transaction_type IN ('payment', 'withdrawal')
+                THEN -amount_kobo
+              ELSE 0
+            END
+          ), 0) AS balance_kobo
+          FROM wallet_transactions
+          WHERE user_id = ? AND wallet_id = ? AND status = 'successful'
+        `).bind(user.id, wallet.id).first();
+
+        const transactions = await env.DB.prepare(`
+          SELECT transaction_type, amount_kobo, status, reference,
+                 description, created_at
+          FROM wallet_transactions
+          WHERE user_id = ? AND wallet_id = ?
+            AND transaction_type IN ('deposit', 'payment', 'withdrawal', 'refund')
+          ORDER BY created_at DESC
+          LIMIT 30
+        `).bind(user.id, wallet.id).all();
+
+        return Response.json({
+          success: true,
+          currency: "NGN",
+          balanceKobo: Number(balance?.balance_kobo || 0),
+          balanceNaira: Number(balance?.balance_kobo || 0) / 100,
+          transactions: transactions.results
+        }, { headers: privateHeaders() });
+
+      } catch (error) {
+        console.error("FAME customer wallet error:", error);
+        return jsonError("Unable to load your wallet.", 500);
+      }
+    }
+
+    // CUSTOMER WALLET FUNDING CHECKOUT
+    if (path === "/api/customer/wallet/checkout" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") {
+          return jsonError("Customer access required.", 403);
+        }
+
+        if (!validMutationOrigin(request, url)) {
+          return jsonError("Request origin is not permitted.", 403);
+        }
+
+        if (!env.FLW_SECRET_KEY) {
+          return jsonError("FAME payment service is not configured.", 503);
+        }
+
+        const data = await request.json();
+        const amountNaira = Number(data.amountNaira);
+        const amountKobo = Math.round(amountNaira * 100);
+
+        if (
+          !Number.isFinite(amountNaira) ||
+          !Number.isSafeInteger(amountKobo) ||
+          amountKobo < 10000 ||
+          amountKobo > 100000000
+        ) {
+          return jsonError("Enter an amount between ₦100 and ₦1,000,000.");
+        }
+
+        const customer = await env.DB.prepare(`
+          SELECT full_name, email, phone
+          FROM users
+          WHERE id = ? AND account_type = 'customer'
+            AND status = 'active'
+          LIMIT 1
+        `).bind(user.id).first();
+
+        if (!customer) {
+          return jsonError("Your customer account could not be verified.", 403);
+        }
+
+        await env.DB.prepare(`
+          INSERT OR IGNORE INTO wallets (id, user_id, currency)
+          VALUES (?, ?, 'NGN')
+        `).bind(crypto.randomUUID(), user.id).run();
+
+        const wallet = await env.DB.prepare(`
+          SELECT id FROM wallets
+          WHERE user_id = ? AND currency = 'NGN'
+            AND status = 'active'
+          LIMIT 1
+        `).bind(user.id).first();
+
+        if (!wallet) return jsonError("Your wallet is unavailable.", 404);
+
+        const paymentId = crypto.randomUUID();
+        const paymentReference = `FAME-WALLET-${crypto.randomUUID()}`;
+
+        await env.DB.prepare(`
+          INSERT INTO wallet_funding_payments (
+            id, user_id, wallet_id, provider,
+            payment_reference, amount_kobo, currency, status
+          )
+          VALUES (?, ?, ?, 'flutterwave', ?, ?, 'NGN', 'pending')
+        `).bind(
+          paymentId, user.id, wallet.id,
+          paymentReference, amountKobo
+        ).run();
+
+        let providerResponse;
+
+        try {
+          providerResponse = await fetch(
+            "https://api.flutterwave.com/v3/payments",
+            {
+              method: "POST",
+              headers: {
+                "Authorization": `Bearer ${env.FLW_SECRET_KEY}`,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({
+                tx_ref: paymentReference,
+                amount: amountKobo / 100,
+                currency: "NGN",
+                redirect_url: `${url.origin}/customer.html?wallet=return`,
+                customer: {
+                  email: customer.email,
+                  name: customer.full_name,
+                  phonenumber: customer.phone || undefined
+                },
+                customizations: {
+                  title: "FAME Wallet",
+                  description: "Customer wallet funding"
+                }
+              })
+            }
+          );
+        } catch (providerError) {
+          console.error("FAME wallet checkout connection error:", providerError);
+
+          await env.DB.prepare(`
+            UPDATE wallet_funding_payments
+            SET status = 'failed', updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND status = 'pending'
+          `).bind(paymentId).run();
+
+          return jsonError("Unable to connect to Flutterwave.", 502);
+        }
+
+        const providerData = await providerResponse.json().catch(() => ({}));
+        const checkoutUrl = providerData?.data?.link;
+
+        if (
+          !providerResponse.ok ||
+          providerData.status !== "success" ||
+          typeof checkoutUrl !== "string" ||
+          !checkoutUrl.startsWith("https://")
+        ) {
+          console.error("FAME wallet checkout rejected:", providerData?.message);
+
+          await env.DB.prepare(`
+            UPDATE wallet_funding_payments
+            SET status = 'failed', updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND status = 'pending'
+          `).bind(paymentId).run();
+
+          return jsonError("Flutterwave could not create checkout.", 502);
+        }
+
+        await env.DB.prepare(`
+          UPDATE wallet_funding_payments
+          SET checkout_url = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND status = 'pending'
+        `).bind(checkoutUrl, paymentId).run();
+
+        return Response.json({
+          success: true,
+          checkoutUrl,
+          paymentReference,
+          message: "Secure wallet checkout created."
+        }, { headers: privateHeaders() });
+
+      } catch (error) {
+        console.error("FAME wallet checkout error:", error);
+        return jsonError("Unable to start wallet funding.", 500);
+      }
+    }
+
+    // CUSTOMER WALLET FUNDING VERIFICATION
+    if (path === "/api/customer/wallet/verify" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") {
+          return jsonError("Customer access required.", 403);
+        }
+
+        if (!validMutationOrigin(request, url)) {
+          return jsonError("Request origin is not permitted.", 403);
+        }
+
+        if (!env.FLW_SECRET_KEY) {
+          return jsonError("FAME payment service is not configured.", 503);
+        }
+
+        const data = await request.json();
+        const paymentReference = String(data.tx_ref || "").trim();
+
+        if (
+          !paymentReference ||
+          paymentReference.length > 150 ||
+          !paymentReference.startsWith("FAME-WALLET-")
+        ) {
+          return jsonError("A valid wallet payment reference is required.");
+        }
+
+        const payment = await env.DB.prepare(`
+          SELECT id, user_id, wallet_id, payment_reference,
+                 amount_kobo, currency, status,
+                 flutterwave_transaction_id
+          FROM wallet_funding_payments
+          WHERE payment_reference = ? AND user_id = ?
+          LIMIT 1
+        `).bind(paymentReference, user.id).first();
+
+        if (!payment) {
+          return jsonError("Wallet payment not found.", 404);
+        }
+
+        const walletTransactionReference =
+          `FAME-WALLET-DEPOSIT-${paymentReference}`;
+
+        if (payment.status === "successful") {
+          const existingCredit = await env.DB.prepare(`
+            SELECT id FROM wallet_transactions
+            WHERE reference = ? AND user_id = ?
+              AND transaction_type = 'deposit'
+              AND status = 'successful'
+            LIMIT 1
+          `).bind(walletTransactionReference, user.id).first();
+
+          if (existingCredit) {
+            return Response.json({
+              success: true,
+              paymentStatus: "successful",
+              alreadyCredited: true,
+              message: "Your wallet deposit has already been credited."
+            }, { headers: privateHeaders() });
+          }
+        }
+
+        if (!["pending", "successful"].includes(payment.status)) {
+          return jsonError("This wallet payment is no longer available.", 409);
+        }
+
+        let verificationResponse;
+
+        try {
+          verificationResponse = await fetch(
+            `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(paymentReference)}`,
+            {
+              method: "GET",
+              headers: {
+                "Authorization": `Bearer ${env.FLW_SECRET_KEY}`,
+                "Content-Type": "application/json"
+              }
+            }
+          );
+        } catch (verifyError) {
+          console.error("FAME wallet verification connection error:", verifyError);
+          return jsonError("Unable to reach Flutterwave for verification.", 502);
+        }
+
+        const verification = await verificationResponse.json().catch(() => ({}));
+        const paid = verification?.data;
+
+        if (!verificationResponse.ok ||
+            verification.status !== "success" || !paid) {
+          return jsonError("Wallet payment verification is not available yet.", 502);
+        }
+
+        const receivedAmount = Number(paid.amount);
+        const verified =
+          paid.status === "successful" &&
+          paid.tx_ref === paymentReference &&
+          String(paid.currency || "").toUpperCase() === "NGN" &&
+          payment.currency === "NGN" &&
+          Number.isSafeInteger(Number(payment.amount_kobo)) &&
+          Number(payment.amount_kobo) > 0 &&
+          Number.isFinite(receivedAmount) &&
+          Math.round(receivedAmount * 100) === Number(payment.amount_kobo);
+
+        if (!verified) {
+          return Response.json({
+            success: false,
+            paymentStatus: "pending",
+            message: "Flutterwave has not confirmed the exact wallet deposit."
+          }, { status: 202, headers: privateHeaders() });
+        }
+
+        // TEST PAYMENTS MUST NEVER CREDIT REAL WALLET FUNDS.
+        if (String(env.FLW_SECRET_KEY).startsWith("FLWSECK_TEST-")) {
+          return Response.json({
+            success: false,
+            paymentStatus: "test_only",
+            testPayment: true,
+            message: "Test payment verified. No real wallet funds were credited."
+          }, { headers: privateHeaders() });
+        }
+
+        const transactionId = paid.id == null ? null : String(paid.id);
+
+        await env.DB.batch([
+          env.DB.prepare(`
+            UPDATE wallet_funding_payments
+            SET status = 'successful',
+                flutterwave_transaction_id =
+                  COALESCE(?, flutterwave_transaction_id),
+                verified_at = CURRENT_TIMESTAMP,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND user_id = ?
+              AND status IN ('pending', 'successful')
+          `).bind(transactionId, payment.id, user.id),
+
+          env.DB.prepare(`
+            INSERT OR IGNORE INTO wallet_transactions (
+              id, wallet_id, user_id, transaction_type,
+              amount_kobo, status, reference, description
+            )
+            SELECT ?, w.id, ?, 'deposit', ?, 'successful', ?, ?
+            FROM wallets w
+            WHERE w.id = ? AND w.user_id = ?
+              AND w.currency = 'NGN' AND w.status = 'active'
+              AND EXISTS (
+                SELECT 1 FROM wallet_funding_payments
+                WHERE id = ? AND user_id = ?
+                  AND status = 'successful'
+              )
+          `).bind(
+            crypto.randomUUID(),
+            user.id,
+            Number(payment.amount_kobo),
+            walletTransactionReference,
+            "Verified Flutterwave wallet deposit",
+            payment.wallet_id,
+            user.id,
+            payment.id,
+            user.id
+          )
+        ]);
+
+        const credited = await env.DB.prepare(`
+          SELECT id, amount_kobo
+          FROM wallet_transactions
+          WHERE reference = ? AND user_id = ?
+            AND transaction_type = 'deposit'
+            AND status = 'successful'
+          LIMIT 1
+        `).bind(walletTransactionReference, user.id).first();
+
+        if (!credited) {
+          return jsonError("Payment was verified but wallet credit needs attention. Contact FAME support.", 500);
+        }
+
+        return Response.json({
+          success: true,
+          paymentStatus: "successful",
+          creditedAmountNaira: Number(credited.amount_kobo) / 100,
+          message: "Your wallet deposit has been verified and credited."
+        }, { headers: privateHeaders() });
+
+      } catch (error) {
+        console.error("FAME wallet funding verification error:", error);
+        return jsonError("Unable to verify your wallet deposit.", 500);
+      }
+    }
+
         // CUSTOMER ORDER HISTORY
     if (path === "/api/customer/orders" && method === "GET") {
       try {
