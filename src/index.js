@@ -678,147 +678,217 @@ export default {
         return jsonError("Unable to verify payment. Please try again.", 500);
       }
     }
-        // CUSTOMER ORDER HISTORY
-    if (path === "/api/customer/orders" && method === "GET") {
+    // VENDOR CONFIRMS ORDER FULFILMENT
+    if (path === "/api/vendor/orders/fulfil" && method === "POST") {
       try {
         const user = await getSessionUser(request, env);
-        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
-        const result = await env.DB.prepare(`
-          SELECT o.id, o.product_id, o.vendor_id, o.quantity, o.unit_price_kobo,
-                 o.total_amount_kobo, o.status, o.created_at, v.business_name,
-                 p.name AS service_name,
-                 CASE
-                   WHEN o.status IN ('paid','processing','completed') THEN 'successful'
-                   ELSE COALESCE((
-                     SELECT cp.status FROM customer_order_payments cp
-                     WHERE cp.customer_order_id = o.id
-                     ORDER BY cp.created_at DESC LIMIT 1
-                   ), 'unpaid')
-                 END AS payment_status
-          FROM customer_orders o
-          LEFT JOIN vendors v ON v.id = o.vendor_id
-          LEFT JOIN vendor_products p ON p.id = o.product_id
-          WHERE o.customer_user_id = ?
-          ORDER BY o.created_at DESC LIMIT 100
-        `).bind(user.id).all();
-        const orders = result.results.map(o => ({
-          ...o,
-          unit_price_naira: Number(o.unit_price_kobo) / 100,
-          total_amount_naira: Number(o.total_amount_kobo) / 100
-        }));
-        return Response.json({ success: true, total: orders.length, orders }, { headers: privateHeaders() });
-      } catch (error) {
-        console.error("FAME customer order history error:", error);
-        return jsonError("Unable to load your order history.", 500);
-      }
-    }
-    // VENDOR EARNINGS SUMMARY
-    if (path === "/api/vendor/summary" && method === "GET") {
-      try {
-        const user = await getSessionUser(request, env);
-        if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.", 403);
+        if (!user || user.account_type !== "vendor") {
+          return jsonError("Vendor access required.", 403);
+        }
+        if (!validMutationOrigin(request, url)) {
+          return jsonError("Request origin is not permitted.", 403);
+        }
+
+        const data = await request.json();
+        const orderId = String(data.orderId || "").trim();
+
+        if (!orderId || orderId.length > 100) {
+          return jsonError("A valid order ID is required.");
+        }
+
         const vendor = await env.DB.prepare(`
-          SELECT id, business_name, verification_status
-          FROM vendors WHERE user_id = ? LIMIT 1
+          SELECT v.id, v.verification_status
+          FROM vendors v
+          INNER JOIN users u ON u.id = v.user_id
+          WHERE v.user_id = ? AND u.status = 'active'
+          LIMIT 1
         `).bind(user.id).first();
+
         if (!vendor) return jsonError("Your vendor profile was not found.", 404);
-        const [sales, commissions, wallet, pending] = await Promise.all([
+        if (vendor.verification_status !== "verified") {
+          return jsonError("Your vendor account must be verified to fulfil orders.", 403);
+        }
+
+        const order = await env.DB.prepare(`
+          SELECT o.id, o.status, o.total_amount_kobo, o.product_id,
+                 o.customer_user_id, p.category
+          FROM customer_orders o
+          INNER JOIN vendor_products p ON p.id = o.product_id
+          WHERE o.id = ? AND o.vendor_id = ?
+          LIMIT 1
+        `).bind(orderId, vendor.id).first();
+
+        if (!order) return jsonError("This order does not belong to your vendor account.", 404);
+
+        if (order.status === "completed") {
+          return jsonError("This order has already been marked as fulfilled.", 409);
+        }
+
+        if (order.status !== "paid") {
+          return jsonError("Only orders with confirmed payment can be fulfilled.", 409);
+        }
+
+        const payment = await env.DB.prepare(`
+          SELECT id FROM customer_order_payments
+          WHERE customer_order_id = ?
+            AND user_id = ?
+            AND status = 'successful'
+          LIMIT 1
+        `).bind(orderId, order.customer_user_id).first();
+
+        if (!payment) {
+          return jsonError("A successful customer payment is required before fulfilment.", 409);
+        }
+
+        const serviceTransaction = await env.DB.prepare(`
+          SELECT id, status
+          FROM marketplace_service_transactions
+          WHERE customer_order_id = ? AND vendor_id = ?
+          LIMIT 1
+        `).bind(orderId, vendor.id).first();
+
+        if (!serviceTransaction || serviceTransaction.status !== "processing") {
+          return jsonError("This order has no eligible live marketplace transaction to fulfil.", 409);
+        }
+
+        const results = await env.DB.batch([
           env.DB.prepare(`
-            SELECT COUNT(*) AS transaction_count,
-                   COALESCE(SUM(amount_kobo), 0) AS total_sales_kobo
-            FROM marketplace_service_transactions
-            WHERE vendor_id = ? AND status = 'successful'
-          `).bind(vendor.id).first(),
+            UPDATE customer_orders
+            SET status = 'completed', updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND vendor_id = ? AND status = 'paid'
+              AND EXISTS (
+                SELECT 1 FROM customer_order_payments
+                WHERE customer_order_id = ? AND user_id = ? AND status = 'successful'
+              )
+              AND EXISTS (
+                SELECT 1 FROM marketplace_service_transactions
+                WHERE customer_order_id = ? AND vendor_id = ? AND status = 'processing'
+              )
+              AND EXISTS (
+                SELECT 1 FROM vendors v
+                INNER JOIN users u ON u.id = v.user_id
+                WHERE v.id = ? AND v.verification_status = 'verified'
+                  AND v.user_id = ? AND u.status = 'active'
+              )
+          `).bind(
+            orderId, vendor.id, orderId, order.customer_user_id,
+            orderId, vendor.id, vendor.id, user.id
+          ),
+
           env.DB.prepare(`
-            SELECT COALESCE(SUM(commission_amount_kobo), 0) AS total_commission_kobo
-            FROM marketplace_vendor_commissions
-            WHERE vendor_id = ? AND status IN ('pending','earned','paid')
-          `).bind(vendor.id).first(),
+            UPDATE marketplace_service_transactions
+            SET status = 'successful'
+            WHERE customer_order_id = ? AND vendor_id = ?
+              AND status = 'processing'
+              AND EXISTS (
+                SELECT 1 FROM customer_orders
+                WHERE id = ? AND vendor_id = ? AND status = 'completed'
+              )
+          `).bind(orderId, vendor.id, orderId, vendor.id),
+
           env.DB.prepare(`
-            SELECT COALESCE(SUM(
-              CASE
-                WHEN transaction_type IN ('deposit','vendor_earning','refund') THEN amount_kobo
-                WHEN transaction_type IN ('payment','withdrawal') THEN -amount_kobo
-                ELSE 0
-              END
-            ), 0) AS available_balance_kobo
-            FROM wallet_transactions
-            WHERE user_id = ? AND status = 'successful'
-          `).bind(user.id).first(),
-          env.DB.prepare(`
-            SELECT COALESCE(SUM(amount_kobo), 0) AS pending_earnings_kobo
-            FROM wallet_transactions
-            WHERE user_id = ? AND transaction_type = 'vendor_earning'
+            UPDATE marketplace_vendor_commissions
+            SET status = 'earned'
+            WHERE customer_order_id = ? AND vendor_id = ?
               AND status = 'pending'
-          `).bind(user.id).first()
+              AND EXISTS (
+                SELECT 1 FROM marketplace_service_transactions
+                WHERE customer_order_id = ? AND status = 'successful'
+              )
+          `).bind(orderId, vendor.id, orderId),
+
+          env.DB.prepare(`
+            UPDATE wallet_transactions
+            SET status = 'successful'
+            WHERE reference = ?
+              AND user_id = ?
+              AND transaction_type = 'vendor_earning'
+              AND status = 'pending'
+              AND EXISTS (
+                SELECT 1 FROM marketplace_service_transactions
+                WHERE customer_order_id = ? AND status = 'successful'
+              )
+          `).bind(`FAME-EARNING-${orderId}`, user.id, orderId),
+
+          env.DB.prepare(`
+            INSERT OR IGNORE INTO customer_cashback_transactions (
+              id, customer_user_id, customer_order_id,
+              transaction_type, amount_kobo, status,
+              reference, description
+            )
+            SELECT ?, o.customer_user_id, o.id,
+                   'credit', r.reward_kobo, 'successful',
+                   ?, 'FAME customer cashback for fulfilled order'
+            FROM customer_orders o
+            INNER JOIN vendor_products p ON p.id = o.product_id
+            INNER JOIN customer_cashback_rates r
+              ON LOWER(r.service_category) = LOWER(p.category)
+            WHERE o.id = ? AND o.status = 'completed'
+              AND r.status = 'active' AND r.reward_kobo > 0
+              AND LOWER(p.category) IN ('airtime', 'data')
+              AND EXISTS (
+                SELECT 1 FROM marketplace_service_transactions
+                WHERE customer_order_id = o.id AND status = 'successful'
+              )
+              AND EXISTS (
+                SELECT 1 FROM customer_order_payments
+                WHERE customer_order_id = o.id
+                  AND status = 'successful'
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM customer_cashback_transactions
+                WHERE customer_order_id = o.id
+                  AND transaction_type = 'credit'
+              )
+          `).bind(
+            crypto.randomUUID(),
+            `FAME-CASHBACK-${orderId}`,
+            orderId
+          )
         ]);
+
+        if (Number(results[0]?.meta?.changes || 0) !== 1) {
+          return jsonError("The order could not be confirmed as fulfilled. Refresh and check its status.", 409);
+        }
+
+        const finalState = await env.DB.prepare(`
+          SELECT o.status AS order_status,
+                 mst.status AS transaction_status,
+                 mc.status AS commission_status,
+                 COALESCE((
+                   SELECT SUM(cb.amount_kobo)
+                   FROM customer_cashback_transactions cb
+                   WHERE cb.customer_order_id = o.id
+                     AND cb.transaction_type = 'credit'
+                     AND cb.status = 'successful'
+                 ), 0) AS cashback_kobo
+          FROM customer_orders o
+          INNER JOIN marketplace_service_transactions mst
+            ON mst.customer_order_id = o.id
+          LEFT JOIN marketplace_vendor_commissions mc
+            ON mc.customer_order_id = o.id AND mc.vendor_id = o.vendor_id
+          WHERE o.id = ? AND o.vendor_id = ?
+          LIMIT 1
+        `).bind(orderId, vendor.id).first();
+
+        if (finalState?.order_status !== "completed" ||
+            finalState?.transaction_status !== "successful") {
+          return jsonError("Fulfilment records need attention. Please contact FAME support.", 500);
+        }
+
         return Response.json({
           success: true,
-          vendor: {
-            id: vendor.id,
-            businessName: vendor.business_name,
-            verificationStatus: vendor.verification_status
-          },
-          transactionCount: Number(sales?.transaction_count || 0),
-          totalSalesNaira: Number(sales?.total_sales_kobo || 0) / 100,
-          totalCommissionNaira: Number(commissions?.total_commission_kobo || 0) / 100,
-          availableBalanceNaira: Number(wallet?.available_balance_kobo || 0) / 100,
-          pendingEarningsNaira: Number(pending?.pending_earnings_kobo || 0) / 100,
-          currency: "NGN"
+          orderId,
+          orderStatus: finalState.order_status,
+          transactionStatus: finalState.transaction_status,
+          commissionStatus: finalState.commission_status,
+          cashbackNaira: Number(finalState.cashback_kobo || 0) / 100,
+          message: "Order marked as fulfilled. Eligible vendor earnings and FAME commission have been released, and eligible customer cashback has been credited."
         }, { headers: privateHeaders() });
+
       } catch (error) {
-        console.error("FAME vendor earnings summary error:", error);
-        return jsonError("Unable to load your earnings summary.", 500);
-      }
-    }
-    // VENDOR ORDERS
-    if (path === "/api/vendor/orders" && method === "GET") {
-      try {
-        const user = await getSessionUser(request, env);
-        if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.", 403);
-        const vendor = await env.DB.prepare("SELECT id FROM vendors WHERE user_id = ? LIMIT 1").bind(user.id).first();
-        if (!vendor) return jsonError("Your vendor profile was not found.", 404);
-        const result = await env.DB.prepare(`
-          SELECT o.id, o.product_id, o.vendor_id, o.quantity, o.unit_price_kobo,
-                 o.total_amount_kobo, o.status, o.created_at, v.business_name,
-                 c.full_name AS customer_name, p.name AS service_name,
-                 CASE
-                   WHEN o.status IN ('paid','processing','completed') THEN 'successful'
-                   ELSE COALESCE((
-                     SELECT cp.status FROM customer_order_payments cp
-                     WHERE cp.customer_order_id = o.id
-                     ORDER BY cp.created_at DESC LIMIT 1
-                   ), 'unpaid')
-                 END AS payment_status,
-                 mc.commission_rate,
-                 mc.commission_amount_kobo,
-                 CASE WHEN mc.id IS NULL THEN NULL
-                      ELSE o.total_amount_kobo - mc.commission_amount_kobo
-                 END AS vendor_earning_kobo,
-                 mc.status AS commission_status,
-                 wt.status AS earning_status
-          FROM customer_orders o
-          INNER JOIN vendors v ON v.id = o.vendor_id
-          LEFT JOIN users c ON c.id = o.customer_user_id
-          LEFT JOIN vendor_products p ON p.id = o.product_id
-          LEFT JOIN marketplace_vendor_commissions mc
-            ON mc.customer_order_id = o.id AND mc.vendor_id = v.id
-          LEFT JOIN wallet_transactions wt
-            ON wt.reference = 'FAME-EARNING-' || o.id
-          WHERE v.user_id = ?
-          ORDER BY o.created_at DESC LIMIT 100
-        `).bind(user.id).all();
-        const orders = result.results.map(o => ({
-          ...o,
-          unit_price_naira: Number(o.unit_price_kobo) / 100,
-          total_amount_naira: Number(o.total_amount_kobo) / 100,
-          commission_amount_naira: o.commission_amount_kobo == null ? null : Number(o.commission_amount_kobo) / 100,
-          vendor_earning_naira: o.vendor_earning_kobo == null ? null : Number(o.vendor_earning_kobo) / 100
-        }));
-        return Response.json({ success: true, total: orders.length, orders }, { headers: privateHeaders() });
-      } catch (error) {
-        console.error("FAME vendor order history error:", error);
-        return jsonError("Unable to load your orders. Please try again.", 500);
+        console.error("FAME vendor order fulfilment error:", error);
+        return jsonError("Unable to confirm order fulfilment. Please try again.", 500);
       }
     }
     // ADMIN STATISTICS
