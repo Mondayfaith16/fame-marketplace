@@ -891,6 +891,94 @@ export default {
         return jsonError("Unable to confirm order fulfilment. Please try again.", 500);
       }
     }
+    
+    // CUSTOMER CASHBACK BALANCE AND HISTORY
+    if (path === "/api/customer/cashback" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") {
+          return jsonError("Customer access required.", 403);
+        }
+
+        const balance = await env.DB.prepare(`
+          SELECT
+            COALESCE(SUM(
+              CASE
+                WHEN transaction_type = 'credit' THEN amount_kobo
+                WHEN transaction_type IN ('debit', 'reversal') THEN -amount_kobo
+                ELSE 0
+              END
+            ), 0) AS balance_kobo,
+            COALESCE(SUM(
+              CASE WHEN transaction_type = 'credit'
+                THEN amount_kobo ELSE 0 END
+            ), 0) AS total_earned_kobo
+          FROM customer_cashback_transactions
+          WHERE customer_user_id = ?
+            AND status = 'successful'
+        `).bind(user.id).first();
+
+        const history = await env.DB.prepare(`
+          SELECT
+            cb.id,
+            cb.customer_order_id,
+            cb.transaction_type,
+            cb.amount_kobo,
+            cb.status,
+            cb.reference,
+            cb.description,
+            cb.created_at,
+            p.category AS service_category,
+            p.name AS service_name
+          FROM customer_cashback_transactions cb
+          LEFT JOIN customer_orders o
+            ON o.id = cb.customer_order_id
+          LEFT JOIN vendor_products p
+            ON p.id = o.product_id
+          WHERE cb.customer_user_id = ?
+          ORDER BY cb.created_at DESC
+          LIMIT 100
+        `).bind(user.id).all();
+
+        const rates = await env.DB.prepare(`
+          SELECT service_category, reward_kobo
+          FROM customer_cashback_rates
+          WHERE status = 'active'
+            AND LOWER(service_category) IN ('airtime', 'data')
+          ORDER BY service_category ASC
+        `).all();
+
+        return Response.json({
+          success: true,
+          currency: "NGN",
+          cashbackBalanceNaira:
+            Number(balance?.balance_kobo || 0) / 100,
+          totalEarnedNaira:
+            Number(balance?.total_earned_kobo || 0) / 100,
+          cashbackRates: rates.results.map(rate => ({
+            serviceCategory: rate.service_category,
+            rewardNaira: Number(rate.reward_kobo) / 100
+          })),
+          totalTransactions: history.results.length,
+          transactions: history.results.map(item => ({
+            id: item.id,
+            orderId: item.customer_order_id,
+            type: item.transaction_type,
+            amountNaira: Number(item.amount_kobo) / 100,
+            status: item.status,
+            reference: item.reference,
+            description: item.description,
+            serviceCategory: item.service_category,
+            serviceName: item.service_name,
+            createdAt: item.created_at
+          }))
+        }, { headers: privateHeaders() });
+
+      } catch (error) {
+        console.error("FAME customer cashback error:", error);
+        return jsonError("Unable to load your cashback details.", 500);
+      }
+    }
     // ADMIN STATISTICS
     if (path === "/api/admin/stats" && method === "GET") {
       try {
