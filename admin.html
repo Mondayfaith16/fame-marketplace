@@ -12,7 +12,7 @@ body{margin:0;background:var(--black);color:var(--white);font-family:Arial,sans-
 header{background:#110d16;border-bottom:1px solid var(--border);padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .brand{font-size:25px;font-weight:800;color:var(--gold)}
 .brand small{display:block;font-size:10px;letter-spacing:2px;color:white;margin-top:4px}
-button,input,select{font:inherit}
+button,input,select,textarea{font:inherit}
 button{cursor:pointer;border:0;border-radius:7px;padding:10px 14px;background:var(--purple);color:white;font-weight:700}
 button:hover{filter:brightness(1.2)}
 button:disabled{opacity:.5;cursor:not-allowed}
@@ -24,6 +24,7 @@ main{max-width:1500px;margin:auto;padding:20px}
 .welcome{margin-bottom:20px}
 h1{font-size:23px;margin:0 0 7px}
 h2{font-size:17px;margin:0 0 16px}
+h3{font-size:15px;margin:0 0 12px}
 .muted{color:var(--muted);font-size:13px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:18px 0 25px}
 .stat,.panel{background:var(--panel);border:1px solid var(--border);border-radius:11px;padding:17px}
@@ -56,6 +57,10 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
 .section{display:none}
 .section.active{display:block}
 .detail{white-space:pre-wrap;overflow-wrap:anywhere;max-width:320px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:13px;margin:15px 0}
+.field label{display:block;color:var(--muted);font-size:12px;margin-bottom:7px}
+.field input,.field select{margin-bottom:0}
+.form-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
 @media(max-width:600px){main{padding:12px}header{padding:13px}.stat{padding:13px}.stat strong{font-size:21px}h1{font-size:20px}}
 </style>
 </head>
@@ -64,15 +69,12 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
   <div class="brand">♛ FAME<small>ADMINISTRATION</small></div>
   <button class="danger" onclick="signOut()">Sign Out</button>
 </header>
-
 <main>
   <div class="welcome">
     <h1>Platform Administration</h1>
     <div class="muted">Manage customers, vendors, services and platform activity.</div>
   </div>
-
   <div id="message" class="message"></div>
-
   <div class="stats">
     <div class="stat"><span>Total Customers</span><strong id="statCustomers">—</strong></div>
     <div class="stat"><span>Total Vendors</span><strong id="statVendors">—</strong></div>
@@ -108,7 +110,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
   <section id="customers" class="section">
     <div class="panel">
       <h2>Customer Management</h2>
-      <div class="toolbar"><input id="customerSearch" placeholder="Search customers..." oninput="filterTable('customerTable',this.value)"><button onclick="loadCustomers()">Refresh</button></div>
+      <div class="toolbar"><input placeholder="Search customers..." oninput="filterTable('customerTable',this.value)"><button onclick="loadCustomers()">Refresh</button></div>
       <div class="table-wrap"><table id="customerTable"><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Country</th><th>Status</th><th>Joined</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
@@ -116,7 +118,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
   <section id="vendors" class="section">
     <div class="panel">
       <h2>Vendor Management</h2>
-      <div class="toolbar"><input id="vendorSearch" placeholder="Search vendors..." oninput="filterTable('vendorTable',this.value)"><button onclick="loadVendors()">Refresh</button></div>
+      <div class="toolbar"><input placeholder="Search vendors..." oninput="filterTable('vendorTable',this.value)"><button onclick="loadVendors()">Refresh</button></div>
       <div class="table-wrap"><table id="vendorTable"><thead><tr><th>Vendor</th><th>Business</th><th>Contact</th><th>Address</th><th>Verification</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
@@ -124,7 +126,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
   <section id="products" class="section">
     <div class="panel">
       <h2>Vendor Service Review</h2>
-      <div class="toolbar"><input id="productSearch" placeholder="Search services..." oninput="filterTable('productTable',this.value)"><button onclick="loadProducts()">Refresh</button></div>
+      <div class="toolbar"><input placeholder="Search services..." oninput="filterTable('productTable',this.value)"><button onclick="loadProducts()">Refresh</button></div>
       <div class="table-wrap"><table id="productTable"><thead><tr><th>Service</th><th>Vendor</th><th>Category</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
@@ -136,8 +138,16 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
       <div class="table-wrap"><table id="paymentTable"><thead><tr><th>Reference</th><th>Customer</th><th>Provider</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="panel">
+      <h2>Marketplace Payments</h2>
+      <div class="table-wrap"><table id="marketplacePaymentTable"><thead><tr><th>Reference</th><th>Customer</th><th>Amount</th><th>Provider</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="panel">
       <h2>Service Fulfilment Transactions</h2>
       <div class="table-wrap"><table id="serviceTransactionTable"><thead><tr><th>Reference</th><th>Customer</th><th>Service</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="panel">
+      <h2>Marketplace Service Transactions</h2>
+      <div class="table-wrap"><table id="marketplaceTransactionTable"><thead><tr><th>Order</th><th>Customer</th><th>Vendor</th><th>Service</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="panel">
       <h2>Customer Orders</h2>
@@ -148,10 +158,10 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
 
   <section id="commissions" class="section">
     <div class="panel">
-      <h2>Commission Management</h2>
-      <div class="notice">Commission records are currently view-only. A commission must not be marked paid until an actual vendor payout has been completed and verified.</div>
+      <h2>Commission Records</h2>
+      <div class="notice">Commission records show amounts recorded from verified marketplace payments. A commission must not be marked paid until an actual vendor payout has been completed and verified.</div>
       <div class="toolbar"><input placeholder="Search commissions..." oninput="filterTable('commissionTable',this.value)"><button onclick="loadCommissions()">Refresh</button></div>
-      <div class="table-wrap"><table id="commissionTable"><thead><tr><th>Vendor</th><th>Order ID</th><th>Sale Amount</th><th>Commission</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
+      <div class="table-wrap"><table id="commissionTable"><thead><tr><th>Vendor</th><th>Order ID</th><th>Sale Amount</th><th>Commission</th><th>Rate</th><th>Record Type</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
 
@@ -191,9 +201,61 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
 
   <section id="settings" class="section">
     <div class="panel">
-      <h2>Platform Settings</h2>
-      <div class="notice">Persistent platform settings have not yet been configured in the FAME database. No settings will be changed from this page.</div>
-      <p class="muted">A settings system requires an approved database design before it can safely control platform-wide behaviour.</p>
+      <h2>FAME Commission Settings</h2>
+      <div class="notice">The default platform commission is 2%. A more specific active rate overrides the default in this order: vendor, service, category, then default. Changes apply to future verified payments; existing commission records are not recalculated.</div>
+
+      <h3>Default Commission Rate</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label for="defaultRate">Default rate (%)</label>
+          <input id="defaultRate" type="number" min="0" max="100" step="0.01" value="2">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="gold" onclick="saveDefaultRate()">Save Default Rate</button>
+        <button class="secondary" onclick="loadCommissionRates()">Refresh Rates</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Add or Update a Commission Override</h2>
+      <p class="muted">Set a different commission for a category, individual service or vendor. Use the exact service or vendor selected from the lists.</p>
+      <div class="form-grid">
+        <div class="field">
+          <label for="rateScope">Commission applies to</label>
+          <select id="rateScope" onchange="updateRateKeyOptions()">
+            <option value="category">Category</option>
+            <option value="product">Individual Service</option>
+            <option value="vendor">Vendor</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rateKey">Select target</label>
+          <select id="rateKey"></select>
+        </div>
+        <div class="field">
+          <label for="overrideRate">Commission rate (%)</label>
+          <input id="overrideRate" type="number" min="0" max="100" step="0.01" placeholder="Enter percentage">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="gold" onclick="saveOverrideRate()">Save Commission Override</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Saved Commission Rates</h2>
+      <div class="table-wrap">
+        <table id="rateTable">
+          <thead><tr><th>Scope</th><th>Target</th><th>Rate</th><th>Status</th><th>Last Updated</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Database Connection</h2>
+      <p class="muted">Check the FAME database connection and table availability.</p>
       <button onclick="databaseTest()">Check Database Connection</button>
       <p id="databaseResult" class="muted"></p>
     </div>
@@ -205,8 +267,12 @@ const $ = id => document.getElementById(id);
 const money = value => "₦" + (Number(value || 0)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
 const naira = value => "₦" + Number(value || 0).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const date = value => value ? new Date(value.replace(" ","T")+"Z").toLocaleString() : "—";
+const date = value => value ? new Date(String(value).replace(" ","T")+"Z").toLocaleString() : "—";
 const statusBadge = value => `<span class="badge ${esc(String(value||"").toLowerCase())}">${esc(value||"unknown")}</span>`;
+
+let cachedVendors = [];
+let cachedProducts = [];
+let cachedRates = [];
 
 function showMessage(message,type="ok"){
   const box=$("message");
@@ -231,19 +297,27 @@ function setRows(tableId,html){
   const body=$(tableId).querySelector("tbody");
   body.innerHTML=html||`<tr><td colspan="12" class="empty">No records found.</td></tr>`;
 }
+
 function filterTable(tableId,query){
   const q=query.toLowerCase().trim();
   $(tableId).querySelectorAll("tbody tr").forEach(row=>{
     row.style.display=row.innerText.toLowerCase().includes(q)?"":"none";
   });
 }
+
 function nav(section){
   document.querySelectorAll(".section").forEach(x=>x.classList.remove("active"));
   document.querySelectorAll(".nav button").forEach(x=>x.classList.toggle("active",x.dataset.section===section));
   $(section).classList.add("active");
-  const loaders={customers:loadCustomers,vendors:loadVendors,products:loadProducts,transactions:loadTransactions,commissions:loadCommissions,catalog:loadCatalog,withdrawals:loadWithdrawals,tickets:loadTickets,audit:loadAuditLogs};
+  const loaders={
+    customers:loadCustomers,vendors:loadVendors,products:loadProducts,
+    transactions:loadTransactions,commissions:loadCommissions,
+    catalog:loadCatalog,withdrawals:loadWithdrawals,
+    tickets:loadTickets,audit:loadAuditLogs,settings:loadSettings
+  };
   if(loaders[section]) loaders[section]();
 }
+
 $("navigation").addEventListener("click",e=>{
   const button=e.target.closest("button[data-section]");
   if(button) nav(button.dataset.section);
@@ -259,16 +333,19 @@ async function loadAdminStats(){
   $("statPayments").textContent=Number(d.paymentRecords||0).toLocaleString();
   $("statUnpaid").textContent=Number(d.unpaidOrders||0).toLocaleString();
 }
+
 async function loadCustomers(){
   try{
     const d=await api("/api/admin/customers");
-    setRows("customerTable",d.customers.map(x=>`<tr><td>${esc(x.full_name)}</td><td>${esc(x.email)}</td><td>${esc(x.phone)}</td><td>${esc(x.country)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
+    setRows("customerTable",(d.customers||[]).map(x=>`<tr><td>${esc(x.full_name)}</td><td>${esc(x.email)}</td><td>${esc(x.phone)}</td><td>${esc(x.country)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
 }
+
 async function loadVendors(){
   try{
     const d=await api("/api/admin/vendors");
-    setRows("vendorTable",d.vendors.map(x=>`<tr>
+    cachedVendors=d.vendors||[];
+    setRows("vendorTable",cachedVendors.map(x=>`<tr>
       <td>${esc(x.full_name)}<small>${esc(x.email)}</small></td>
       <td>${esc(x.business_name)}</td>
       <td>${esc(x.business_phone||x.phone)}</td>
@@ -276,8 +353,10 @@ async function loadVendors(){
       <td>${statusBadge(x.verification_status)}</td>
       <td>${x.verification_status==="pending"?`<div class="actions"><button class="success" onclick="reviewVendor('${esc(x.id)}','approve')">Approve</button><button class="danger" onclick="reviewVendor('${esc(x.id)}','reject')">Reject</button></div>`:"—"}</td>
     </tr>`).join(""));
+    updateRateKeyOptions();
   }catch(e){showMessage(e.message,"error")}
 }
+
 async function reviewVendor(id,decision){
   if(!confirm(`Are you sure you want to ${decision} this vendor?`))return;
   try{
@@ -286,17 +365,21 @@ async function reviewVendor(id,decision){
     await Promise.all([loadVendors(),loadAdminStats(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
 }
+
 async function loadProducts(){
   try{
     const d=await api("/api/admin/products");
-    setRows("productTable",d.products.map(x=>`<tr>
+    cachedProducts=d.products||[];
+    setRows("productTable",cachedProducts.map(x=>`<tr>
       <td>${esc(x.name)}<small>${esc(x.description)}</small></td>
       <td>${esc(x.business_name)}<small>${esc(x.vendor_full_name)} · ${esc(x.vendor_email)}</small></td>
       <td>${esc(x.category)}</td><td>${money(x.price_kobo)}</td><td>${statusBadge(x.status)}</td>
       <td>${x.status==="pending"?`<div class="actions"><button class="success" onclick="reviewProduct('${esc(x.id)}','approve')">Approve</button><button class="danger" onclick="reviewProduct('${esc(x.id)}','reject')">Reject</button></div>`:"—"}</td>
     </tr>`).join(""));
+    updateRateKeyOptions();
   }catch(e){showMessage(e.message,"error")}
 }
+
 async function reviewProduct(id,decision){
   if(!confirm(`Are you sure you want to ${decision} this service?`))return;
   try{
@@ -305,26 +388,41 @@ async function reviewProduct(id,decision){
     await Promise.all([loadProducts(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
 }
+
 async function loadTransactions(){
   try{
     const d=await api("/api/admin/transactions");
-    setRows("paymentTable",d.payments.map(x=>`<tr><td>${esc(x.provider_reference)}<small>${esc(x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.provider)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
-    setRows("serviceTransactionTable",d.serviceTransactions.map(x=>`<tr><td>${esc(x.provider_reference||x.id)}</td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.service_name||x.service_id)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
-    setRows("ordersTable",d.orders.map(x=>`<tr><td>${esc(x.id)}</td><td>${esc(x.customer_name)}</td><td>${esc(x.business_name)}</td><td>${esc(x.service_name)}</td><td>${esc(x.quantity)}</td><td>${money(x.total_amount_kobo)}</td><td>${statusBadge(x.status)}</td></tr>`).join(""));
+    setRows("paymentTable",(d.payments||[]).map(x=>`<tr><td>${esc(x.provider_reference)}<small>${esc(x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.provider)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
+    setRows("marketplacePaymentTable",(d.marketplacePayments||[]).map(x=>`<tr><td>${esc(x.provider_reference)}<small>${esc(x.order_id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${money(x.amount_kobo)}</td><td>${esc(x.provider)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
+    setRows("serviceTransactionTable",(d.serviceTransactions||[]).map(x=>`<tr><td>${esc(x.provider_reference||x.id)}</td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.service_name||x.service_id)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
+    setRows("marketplaceTransactionTable",(d.marketplaceServiceTransactions||[]).map(x=>`<tr><td>${esc(x.order_id)}<small>${esc(x.payment_reference)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.business_name)}</td><td>${esc(x.service_name)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
+    setRows("ordersTable",(d.orders||[]).map(x=>`<tr><td>${esc(x.id)}</td><td>${esc(x.customer_name)}</td><td>${esc(x.business_name)}</td><td>${esc(x.service_name)}</td><td>${esc(x.quantity)}</td><td>${money(x.total_amount_kobo)}</td><td>${statusBadge(x.status)}</td></tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
 }
+
 async function loadCommissions(){
   try{
     const d=await api("/api/admin/commissions");
-    setRows("commissionTable",d.commissions.map(x=>`<tr><td>${esc(x.business_name||x.vendor_name)}<small>${esc(x.vendor_email)}</small></td><td>${esc(x.order_id)}</td><td>${money(x.sale_amount_kobo)}</td><td>${money(x.commission_amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
+    setRows("commissionTable",(d.commissions||[]).map(x=>`<tr>
+      <td>${esc(x.business_name||x.vendor_name)}<small>${esc(x.vendor_email)}</small></td>
+      <td>${esc(x.order_id)}</td>
+      <td>${money(x.sale_amount_kobo)}</td>
+      <td>${money(x.commission_amount_kobo)}</td>
+      <td>${x.commission_rate==null?"—":esc(x.commission_rate)+"%"}</td>
+      <td>${esc(x.record_type||"—")}</td>
+      <td>${statusBadge(x.status)}</td>
+      <td>${date(x.created_at)}</td>
+    </tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
 }
+
 async function loadCatalog(){
   try{
     const d=await api("/api/admin/service-catalog");
-    setRows("catalogTable",d.services.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.category)}</td><td>${esc(x.provider_name)}</td><td>${esc(x.description)}</td><td>${statusBadge(x.status)}</td><td><button class="${x.status==="active"?"danger":"success"}" onclick="changeCatalogStatus('${esc(x.id)}','${x.status==="active"?"inactive":"active"}')">${x.status==="active"?"Deactivate":"Activate"}</button></td></tr>`).join(""));
+    setRows("catalogTable",(d.services||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.category)}</td><td>${esc(x.provider_name)}</td><td>${esc(x.description)}</td><td>${statusBadge(x.status)}</td><td><button class="${x.status==="active"?"danger":"success"}" onclick="changeCatalogStatus('${esc(x.id)}','${x.status==="active"?"inactive":"active"}')">${x.status==="active"?"Deactivate":"Activate"}</button></td></tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
 }
+
 async function changeCatalogStatus(id,status){
   if(!confirm(`Change this catalogue service to ${status}?`))return;
   try{
@@ -333,10 +431,11 @@ async function changeCatalogStatus(id,status){
     await Promise.all([loadCatalog(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
 }
+
 async function loadWithdrawals(){
   try{
     const d=await api("/api/admin/withdrawals");
-    setRows("withdrawalTable",d.withdrawals.map(x=>`<tr>
+    setRows("withdrawalTable",(d.withdrawals||[]).map(x=>`<tr>
       <td>${esc(x.user_name)}<small>${esc(x.user_email)}</small></td>
       <td>${money(x.amount_kobo)}</td><td>${esc(x.bank_name)}</td><td>${esc(x.account_name)}</td>
       <td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td>
@@ -344,6 +443,7 @@ async function loadWithdrawals(){
     </tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
 }
+
 async function reviewWithdrawal(id,decision){
   const warning=decision==="approve"?"Approve this request for processing? This does NOT transfer money.":"Reject this withdrawal request?";
   if(!confirm(warning))return;
@@ -353,10 +453,11 @@ async function reviewWithdrawal(id,decision){
     await Promise.all([loadWithdrawals(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
 }
+
 async function loadTickets(){
   try{
     const d=await api("/api/admin/support-tickets");
-    setRows("ticketTable",d.tickets.map(x=>`<tr>
+    setRows("ticketTable",(d.tickets||[]).map(x=>`<tr>
       <td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td>
       <td>${esc(x.subject)}</td><td class="detail">${esc(x.message)}</td><td>${statusBadge(x.priority)}</td>
       <td>${statusBadge(x.status)}</td>
@@ -366,6 +467,7 @@ async function loadTickets(){
     </tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
 }
+
 async function changeTicketStatus(id,status){
   try{
     await api("/api/admin/support-tickets/status",{method:"PATCH",body:JSON.stringify({ticketId:id,status})});
@@ -373,20 +475,24 @@ async function changeTicketStatus(id,status){
     await Promise.all([loadTickets(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
 }
+
 function actionLabel(action){
   const labels={
     vendor_approved:"Vendor approved",vendor_rejected:"Vendor rejected",
     product_approved:"Service approved",product_rejected:"Service rejected",
     service_catalog_status_changed:"Catalogue service status changed",
     withdrawal_approved:"Withdrawal approved",withdrawal_rejected:"Withdrawal rejected",
-    support_ticket_status_changed:"Support ticket updated"
+    support_ticket_status_changed:"Support ticket updated",
+    commission_rate_created:"Commission rate created",
+    commission_rate_updated:"Commission rate updated"
   };
   return labels[action]||String(action||"").replaceAll("_"," ");
 }
+
 async function loadAuditLogs(){
   try{
     const d=await api("/api/admin/audit-logs");
-    setRows("auditTable",d.auditLogs.map(x=>{
+    setRows("auditTable",(d.auditLogs||[]).map(x=>{
       let details=x.details||"";
       try{
         const o=JSON.parse(details);
@@ -396,22 +502,107 @@ async function loadAuditLogs(){
     }).join(""));
   }catch(e){showMessage(e.message,"error")}
 }
+
+/* COMMISSION MANAGEMENT */
+
+async function loadSettings(){
+  await Promise.all([
+    loadCommissionRates(),
+    loadVendors(),
+    loadProducts()
+  ]);
+}
+
+async function loadCommissionRates(){
+  try{
+    const d=await api("/api/admin/commission-rates");
+    cachedRates=d.rates||[];
+    $("defaultRate").value=Number(d.defaultRate??2);
+    setRows("rateTable",cachedRates.map(r=>`<tr>
+      <td>${esc(r.scope)}</td>
+      <td>${esc(r.scope_key)}</td>
+      <td>${esc(r.rate_percent)}%</td>
+      <td>${statusBadge(r.status)}</td>
+      <td>${date(r.updated_at)}</td>
+    </tr>`).join(""));
+  }catch(e){showMessage(e.message,"error")}
+}
+
+async function saveDefaultRate(){
+  const rate=Number($("defaultRate").value);
+  if(!Number.isFinite(rate)||rate<0||rate>100){
+    showMessage("Enter a default commission between 0 and 100%.","error");
+    return;
+  }
+  try{
+    const d=await api("/api/admin/commission-rates",{
+      method:"POST",
+      body:JSON.stringify({scope:"default",scopeKey:"all",ratePercent:rate})
+    });
+    showMessage(d.message||"Default commission saved.");
+    await Promise.all([loadCommissionRates(),loadAuditLogs()]);
+  }catch(e){showMessage(e.message,"error")}
+}
+
+function updateRateKeyOptions(){
+  const scope=$("rateScope").value;
+  const select=$("rateKey");
+  let options=[];
+  if(scope==="category"){
+    const categories=[...new Set(cachedProducts.map(p=>String(p.category||"").trim()).filter(Boolean))].sort();
+    options=categories.map(c=>({value:c,label:c}));
+  }else if(scope==="product"){
+    options=cachedProducts.map(p=>({value:p.id,label:`${p.name} — ${p.business_name||"Vendor"}`}));
+  }else if(scope==="vendor"){
+    options=cachedVendors.filter(v=>v.business_name).map(v=>({value:v.id,label:`${v.business_name} — ${v.full_name||v.email||""}`}));
+  }
+  select.innerHTML=options.length
+    ?options.map(o=>`<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("")
+    :`<option value="">${scope==="category"?"No service categories found":scope==="product"?"No services found":"No vendors found"}</option>`;
+}
+
+async function saveOverrideRate(){
+  const scope=$("rateScope").value;
+  const scopeKey=$("rateKey").value;
+  const rate=Number($("overrideRate").value);
+  if(!scopeKey){
+    showMessage("Select a valid category, service or vendor first.","error");
+    return;
+  }
+  if(!Number.isFinite(rate)||rate<0||rate>100){
+    showMessage("Enter a commission rate between 0 and 100%.","error");
+    return;
+  }
+  try{
+    const d=await api("/api/admin/commission-rates",{
+      method:"POST",
+      body:JSON.stringify({scope,scopeKey,ratePercent:rate})
+    });
+    $("overrideRate").value="";
+    showMessage(d.message||"Commission override saved.");
+    await Promise.all([loadCommissionRates(),loadAuditLogs()]);
+  }catch(e){showMessage(e.message,"error")}
+}
+
 async function databaseTest(){
   try{
     const d=await api("/api/database-test");
     $("databaseResult").textContent=`${d.message}. ${d.tableCount} database tables detected.`;
   }catch(e){$("databaseResult").textContent=e.message}
 }
+
 async function refreshAll(){
   try{
     await Promise.all([loadAdminStats(),loadCustomers(),loadVendors(),loadProducts()]);
     showMessage("Dashboard refreshed.");
   }catch(e){showMessage(e.message,"error")}
 }
+
 async function signOut(){
   try{await api("/api/logout",{method:"POST",body:"{}"});}catch(e){}
   location.href="/login.html";
 }
+
 loadAdminStats().catch(e=>showMessage(e.message,"error"));
 </script>
 </body>
