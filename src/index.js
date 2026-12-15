@@ -348,19 +348,21 @@ export default {
         return jsonError("Unable to start payment. Please try again.", 500);
       }
     }
-        // FLUTTERWAVE PAYMENT VERIFICATION AND MARKETPLACE ACCOUNTING
+    // FLUTTERWAVE PAYMENT VERIFICATION AND MARKETPLACE ACCOUNTING
     if (path === "/api/customer/payments/verify" && method === "POST") {
       try {
         const user = await getSessionUser(request, env);
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         if (!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured yet.", 503);
+
         const data = await request.json();
         const paymentReference = String(data.tx_ref || "").trim();
 
         if (!paymentReference || paymentReference.length > 150 || !paymentReference.startsWith("FAME-")) {
           return jsonError("A valid payment reference is required.");
         }
+
         const payment = await env.DB.prepare(`
           SELECT cp.id, cp.customer_order_id, cp.user_id, cp.payment_reference,
                  cp.amount_kobo, cp.currency, cp.status,
@@ -370,6 +372,7 @@ export default {
           WHERE cp.payment_reference = ? AND cp.user_id = ?
           LIMIT 1
         `).bind(paymentReference, user.id).first();
+
         if (!payment) return jsonError("Payment record not found in your account.", 404);
 
         if (payment.status === "successful" &&
@@ -378,9 +381,10 @@ export default {
             success: true,
             paymentStatus: "successful",
             orderStatus: payment.order_status,
-            message: "Your payment has already been confirmed."
+            message: "Your payment has already been confirmed. The order is awaiting fulfilment or has been completed."
           }, { headers: privateHeaders() });
         }
+
         let verificationResponse;
         try {
           verificationResponse = await fetch(
@@ -397,6 +401,7 @@ export default {
           console.error("FAME Flutterwave verification connection error:", verifyError);
           return jsonError("We could not reach the payment provider to verify this payment. Please try again.", 502);
         }
+
         const verification = await verificationResponse.json().catch(() => ({}));
         const paid = verification?.data;
 
@@ -404,6 +409,7 @@ export default {
           console.error("FAME Flutterwave verification response:", verification?.message || verificationResponse.status);
           return jsonError("Payment verification is not yet available. Please try again.", 502);
         }
+
         const expectedAmountKobo = Number(payment.amount_kobo);
         const receivedAmount = Number(paid.amount);
         const verified =
@@ -415,6 +421,7 @@ export default {
           expectedAmountKobo > 0 &&
           Number.isFinite(receivedAmount) &&
           Math.round(receivedAmount * 100) === expectedAmountKobo;
+
         if (!verified) {
           return Response.json({
             success: false,
@@ -422,6 +429,7 @@ export default {
             message: "Flutterwave has not confirmed the exact payment for this order yet. Please check again shortly."
           }, { status: 202, headers: privateHeaders() });
         }
+
         const order = await env.DB.prepare(`
           SELECT o.id, o.customer_user_id, o.vendor_id, o.product_id,
                  o.total_amount_kobo, o.status, p.category,
@@ -432,14 +440,21 @@ export default {
           WHERE o.id = ? AND o.customer_user_id = ?
           LIMIT 1
         `).bind(payment.customer_order_id, user.id).first();
+
         if (!order) return jsonError("The order linked to this payment could not be verified.", 404);
 
         if (Number(order.total_amount_kobo) !== expectedAmountKobo) {
           return jsonError("The order amount does not match the payment record. Please contact FAME support.", 409);
         }
 
-        const isTestPayment = String(env.FLW_SECRET_KEY).startsWith("FLWSECK_TEST-");
+        if (!["pending_payment", "paid", "processing", "completed"].includes(order.status)) {
+          return jsonError("This order is not in a valid state for payment confirmation.", 409);
+        }
+
         const transactionId = paid.id == null ? null : String(paid.id);
+        const isTestPayment = String(env.FLW_SECRET_KEY).startsWith("FLWSECK_TEST-");
+
+        // TEST PAYMENTS: PAYMENT CONFIRMATION ONLY
         if (isTestPayment) {
           await env.DB.batch([
             env.DB.prepare(`
@@ -450,6 +465,7 @@ export default {
                   updated_at = CURRENT_TIMESTAMP
               WHERE id = ? AND user_id = ? AND status IN ('pending', 'successful')
             `).bind(transactionId, payment.id, user.id),
+
             env.DB.prepare(`
               UPDATE customer_orders
               SET status = 'paid', updated_at = CURRENT_TIMESTAMP
@@ -460,6 +476,7 @@ export default {
                 )
             `).bind(payment.customer_order_id, user.id, payment.id)
           ]);
+
           const testOrder = await env.DB.prepare(`
             SELECT o.status, cp.status AS payment_status
             FROM customer_orders o
@@ -467,19 +484,23 @@ export default {
             WHERE o.id = ? AND cp.id = ?
             LIMIT 1
           `).bind(payment.customer_order_id, payment.id).first();
+
           if (testOrder?.payment_status !== "successful" ||
               !["paid", "processing", "completed"].includes(testOrder?.status)) {
             return jsonError("The test payment was verified but the order update could not be confirmed.", 500);
           }
+
           return Response.json({
             success: true,
             paymentStatus: "successful",
             orderStatus: testOrder.status,
             testPayment: true,
-            message: "Test payment confirmed. No real vendor earnings or commission records were created."
+            message: "Test payment confirmed. No vendor earnings, FAME commission or customer cashback were created."
           }, { headers: privateHeaders() });
         }
-                const rate = await env.DB.prepare(`
+
+        // LIVE PAYMENT: RECORD THE SALE AS PROCESSING
+        const rate = await env.DB.prepare(`
           SELECT rate_percent
           FROM commission_rates
           WHERE status = 'active'
@@ -499,18 +520,19 @@ export default {
             END
           LIMIT 1
         `).bind(order.vendor_id, order.product_id, order.category || "").first();
+
         const commissionRate = Number(rate?.rate_percent ?? 2);
         const saleAmount = expectedAmountKobo;
         const commissionAmount = Math.round(saleAmount * commissionRate / 100);
         const vendorEarning = saleAmount - commissionAmount;
+
         if (!Number.isFinite(commissionRate) || commissionRate < 0 ||
-            commissionRate > 100 || !Number.isSafeInteger(vendorEarning) ||
-            vendorEarning < 0) {
+            commissionRate > 100 || !Number.isSafeInteger(commissionAmount) ||
+            !Number.isSafeInteger(vendorEarning) || vendorEarning < 0) {
           return jsonError("The commission settings need administrator review. Please contact FAME support.", 500);
         }
 
-        const walletId = crypto.randomUUID();
-        await env.DB.batch([
+        const statements = [
           env.DB.prepare(`
             UPDATE customer_order_payments
             SET status = 'successful',
@@ -519,6 +541,7 @@ export default {
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = ? AND user_id = ? AND status IN ('pending', 'successful')
           `).bind(transactionId, payment.id, user.id),
+
           env.DB.prepare(`
             UPDATE customer_orders
             SET status = 'paid', updated_at = CURRENT_TIMESTAMP
@@ -528,19 +551,21 @@ export default {
                 WHERE id = ? AND status = 'successful'
               )
           `).bind(payment.customer_order_id, user.id, payment.id),
+
           env.DB.prepare(`
             INSERT INTO wallets (id, user_id, currency)
             SELECT ?, ?, 'NGN'
             WHERE NOT EXISTS (
               SELECT 1 FROM wallets WHERE user_id = ? AND currency = 'NGN'
             )
-          `).bind(walletId, order.vendor_user_id, order.vendor_user_id),
+          `).bind(crypto.randomUUID(), order.vendor_user_id, order.vendor_user_id),
+
           env.DB.prepare(`
             INSERT OR IGNORE INTO marketplace_service_transactions (
               id, customer_order_id, customer_user_id, vendor_id,
               product_id, payment_reference, amount_kobo, status
             )
-            SELECT ?, ?, ?, ?, ?, ?, ?, 'successful'
+            SELECT ?, ?, ?, ?, ?, ?, ?, 'processing'
             WHERE EXISTS (
               SELECT 1 FROM customer_order_payments
               WHERE id = ? AND status = 'successful'
@@ -560,6 +585,7 @@ export default {
             payment.id,
             payment.customer_order_id
           ),
+
           env.DB.prepare(`
             INSERT OR IGNORE INTO marketplace_vendor_commissions (
               id, vendor_id, customer_order_id, product_id,
@@ -585,8 +611,12 @@ export default {
             commissionRate,
             payment.id,
             payment.customer_order_id
-          ),
-          env.DB.prepare(`
+          )
+        ];
+
+        // DO NOT INSERT A ZERO-VALUE VENDOR EARNING
+        if (vendorEarning > 0) {
+          statements.push(env.DB.prepare(`
             INSERT OR IGNORE INTO wallet_transactions (
               id, wallet_id, user_id, transaction_type,
               amount_kobo, status, reference, description
@@ -611,27 +641,37 @@ export default {
             order.vendor_user_id,
             payment.id,
             payment.customer_order_id
-          )
-        ]);
+          ));
+        }
+
+        await env.DB.batch(statements);
+
         const finalState = await env.DB.prepare(`
-          SELECT o.status AS order_status, cp.status AS payment_status
+          SELECT o.status AS order_status,
+                 cp.status AS payment_status,
+                 mst.status AS transaction_status
           FROM customer_orders o
           INNER JOIN customer_order_payments cp ON cp.customer_order_id = o.id
+          LEFT JOIN marketplace_service_transactions mst ON mst.customer_order_id = o.id
           WHERE o.id = ? AND cp.id = ?
           LIMIT 1
         `).bind(payment.customer_order_id, payment.id).first();
+
         if (finalState?.payment_status !== "successful" ||
-            !["paid", "processing", "completed"].includes(finalState?.order_status)) {
-          return jsonError("Payment was verified but the order update needs attention. Please contact FAME support before trying to pay again.", 500);
+            !["paid", "processing", "completed"].includes(finalState?.order_status) ||
+            !["processing", "successful"].includes(finalState?.transaction_status)) {
+          return jsonError("Payment was verified but the marketplace records need attention. Please contact FAME support before trying to pay again.", 500);
         }
+
         return Response.json({
           success: true,
           paymentStatus: "successful",
           orderStatus: finalState.order_status,
+          serviceTransactionStatus: finalState.transaction_status,
           commissionRate,
           commissionAmountNaira: commissionAmount / 100,
           vendorEarningNaira: vendorEarning / 100,
-          message: "Payment confirmed. FAME commission has been recorded and vendor earnings are pending service fulfilment."
+          message: "Payment confirmed. The order is awaiting vendor fulfilment. Vendor earnings and FAME commission remain pending, and customer cashback has not yet been awarded."
         }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME Flutterwave payment verification error:", error);
