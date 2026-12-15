@@ -5,686 +5,579 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FAME Vendor Dashboard</title>
 <style>
-:root {
-  --purple:#54208B;
-  --gold:#D4AF37;
-  --black:#080808;
-  --white:#FFFFFF;
-  --panel:#15121B;
-  --muted:#B9B3C2;
-  --border:#342944;
-}
-* {box-sizing:border-box}
-body {margin:0;background:var(--black);color:var(--white);font-family:Arial,sans-serif}
-header {
-  background:#110C18;border-bottom:1px solid var(--border);padding:18px;
-  display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap
-}
-.brand {color:var(--gold);font-size:25px;font-weight:bold;letter-spacing:2px}
-.tagline {color:var(--muted);font-size:11px;margin-top:4px}
-button {
-  border:0;border-radius:7px;padding:12px 16px;font-weight:bold;cursor:pointer
-}
-.gold-btn {background:var(--gold);color:#080808}
-.purple-btn {background:var(--purple);color:white}
-.dark-btn {background:#292331;color:white;border:1px solid var(--border)}
-button:disabled {opacity:.45;cursor:not-allowed}
-main {width:100%;max-width:1150px;margin:auto;padding:22px 15px 50px}
-h1 {font-size:25px;margin:5px 0 7px}
-h2 {font-size:19px;margin:0 0 15px;color:var(--gold)}
-h3 {font-size:16px;margin:0 0 8px}
-p {color:var(--muted);line-height:1.5}
-.section {margin-top:27px}
-.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
-.panel {background:var(--panel);border:1px solid var(--border);border-radius:11px;padding:18px}
-.stat-number {font-size:25px;color:var(--gold);font-weight:bold;margin-top:10px}
-.action-card {min-height:115px}
-.action-card p {font-size:13px;margin-bottom:0}
-.status {
-  display:inline-block;padding:6px 10px;border-radius:20px;background:#493A16;
-  color:#F3D77A;font-size:12px;font-weight:bold
-}
-.status.active {background:#173B28;color:#8FE0AA}
-.status.inactive {background:#38333F;color:#D0C8D9}
-input,select,textarea {
-  display:block;width:100%;padding:13px;margin:7px 0 15px;border-radius:7px;
-  border:1px solid #493A58;background:#0D0A11;color:white;font-size:15px
-}
-textarea {min-height:85px;resize:vertical}
-label {font-size:13px;color:#E3DDEB}
-.message {margin-top:12px;font-size:13px;line-height:1.5;color:var(--gold)}
-.product-card,.order-card {
-  border:1px solid var(--border);background:#100D15;border-radius:9px;
-  padding:15px;margin-top:12px
-}
-.product-card p,.order-card p {font-size:13px;margin:7px 0}
-.product-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.product-actions button {padding:9px 12px;font-size:12px}
-hr {border:0;border-top:1px solid var(--border);margin:18px 0}
-.small {font-size:12px}
-.notice {
-  background:#211A2B;border-left:3px solid var(--gold);padding:13px;
-  border-radius:5px;color:#E8E0EF;font-size:13px;line-height:1.5
-}
-footer {text-align:center;color:#9A91A4;font-size:11px;padding:25px 10px}
-a.action-link {color:inherit;text-decoration:none;display:block}
-a.action-link:focus {outline:2px solid var(--gold);outline-offset:4px}
-.order-meta {color:var(--muted);font-size:12px;overflow-wrap:anywhere}
-.order-total {color:var(--gold);font-weight:bold;font-size:17px}
-.payment-success {color:#8FE0AA!important;font-weight:bold}
-.payment-pending {color:#F3D77A!important;font-weight:bold}
-.payment-failed {color:#FF9999!important;font-weight:bold}
+:root{--purple:#54208B;--gold:#D4AF37;--black:#080808;--white:#fff;--panel:#15121B;--muted:#B9B3C2;--border:#342944}
+*{box-sizing:border-box}
+body{margin:0;background:var(--black);color:var(--white);font-family:Arial,sans-serif}
+header{background:#110C18;border-bottom:1px solid var(--border);padding:18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{color:var(--gold);font-size:25px;font-weight:bold;letter-spacing:2px}
+.tagline{color:var(--muted);font-size:11px;margin-top:4px}
+button{border:0;border-radius:7px;padding:11px 15px;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+.gold-btn{background:var(--gold);color:#080808}
+.purple-btn{background:var(--purple);color:white}
+.dark-btn{background:#292331;color:white;border:1px solid var(--border)}
+.danger-btn{background:#8d2929;color:white}
+main{width:100%;max-width:1150px;margin:auto;padding:22px 15px 50px}
+h1{font-size:25px;margin:5px 0 7px}
+h2{font-size:19px;margin:0 0 15px;color:var(--gold)}
+h3{font-size:16px;margin:0 0 8px}
+p{color:var(--muted);line-height:1.5}
+.section{margin-top:27px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:11px;padding:18px}
+.stat-number{font-size:25px;color:var(--gold);font-weight:bold;margin-top:10px;overflow-wrap:anywhere}
+.small{font-size:12px}
+.status{display:inline-block;padding:6px 10px;border-radius:20px;background:#493A16;color:#F3D77A;font-size:12px;font-weight:bold}
+.status.active{background:#173B28;color:#8FE0AA}
+.status.inactive{background:#38333F;color:#D0C8D9}
+input,select,textarea{display:block;width:100%;padding:13px;margin:7px 0 15px;border-radius:7px;border:1px solid #493A58;background:#0D0A11;color:white;font-size:15px}
+textarea{min-height:85px;resize:vertical}
+label{font-size:13px;color:#E3DDEB}
+.message{margin-top:12px;font-size:13px;line-height:1.5;color:var(--gold)}
+.product-card,.order-card{border:1px solid var(--border);background:#100D15;border-radius:9px;padding:15px;margin-top:12px}
+.product-card p,.order-card p{font-size:13px;margin:7px 0}
+.product-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.product-actions button{padding:9px 12px;font-size:12px}
+hr{border:0;border-top:1px solid var(--border);margin:18px 0}
+.notice{background:#211A2B;border-left:3px solid var(--gold);padding:13px;border-radius:5px;color:#E8E0EF;font-size:13px;line-height:1.5}
+footer{text-align:center;color:#9A91A4;font-size:11px;padding:25px 10px}
+.action-link{color:inherit;text-decoration:none;display:block}
+.action-card{min-height:105px}
+.action-card p{font-size:13px;margin-bottom:0}
+.order-meta{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.order-total{color:var(--gold);font-weight:bold;font-size:17px}
+.payment-success{color:#8FE0AA!important;font-weight:bold}
+.payment-pending{color:#F3D77A!important;font-weight:bold}
+.payment-failed{color:#FF9999!important;font-weight:bold}
+@media(max-width:600px){main{padding:15px 12px 40px}.panel{padding:15px}.stat-number{font-size:22px}}
 </style>
 </head>
 <body>
 
 <header>
-  <div>
-    <div class="brand">♛ FAME</div>
-    <div class="tagline">EXCELLENCE WITHOUT LIMITS.</div>
-  </div>
-  <button class="dark-btn" id="logoutBtn" onclick="signOut()">Sign Out</button>
+<div>
+<div class="brand">♛ FAME</div>
+<div class="tagline">EXCELLENCE WITHOUT LIMITS.</div>
+</div>
+<button class="dark-btn" id="logoutBtn" onclick="signOut()">Sign Out</button>
 </header>
 
 <main>
-  <section>
-    <h1>Vendor Dashboard</h1>
-    <p>Manage your business, services and sales on FAME.</p>
-    <div id="accountStatus" class="status">Checking account status...</div>
-  </section>
+<section>
+<h1>Vendor Dashboard</h1>
+<p>Manage your business, services and sales on FAME.</p>
+<div id="accountStatus" class="status">Checking account status...</div>
+</section>
 
-  <section class="section">
-    <h2>Business Overview</h2>
-    <div class="grid">
-      <div class="panel">
-        <div class="small">Total Sales</div>
-        <div class="stat-number">₦0.00</div>
-      </div>
-      <div class="panel">
-        <div class="small">Total Transactions</div>
-        <div class="stat-number">0</div>
-      </div>
-      <div class="panel">
-        <div class="small">My Services</div>
-        <div class="stat-number" id="serviceCount">0</div>
-      </div>
-      <div class="panel">
-        <div class="small">Available Balance</div>
-        <div class="stat-number">₦0.00</div>
-      </div>
-    </div>
-    <p class="small">Sales and balance figures will be connected to live transaction records in a later development step.</p>
-  </section>
+<section class="section">
+<h2>Business Overview</h2>
+<div class="grid">
+<div class="panel"><div class="small">Total Sales</div><div class="stat-number" id="totalSales">₦0.00</div></div>
+<div class="panel"><div class="small">Total Transactions</div><div class="stat-number" id="transactionCount">0</div></div>
+<div class="panel"><div class="small">My Services</div><div class="stat-number" id="serviceCount">0</div></div>
+<div class="panel"><div class="small">Available Balance</div><div class="stat-number" id="availableBalance">₦0.00</div></div>
+<div class="panel"><div class="small">Pending Vendor Earnings</div><div class="stat-number" id="pendingEarnings">₦0.00</div></div>
+<div class="panel"><div class="small">FAME Commission</div><div class="stat-number" id="totalCommission">₦0.00</div></div>
+</div>
+<p class="small">Available balance includes successful wallet credits. Pending earnings are not withdrawable until released after service fulfilment.</p>
+<button class="dark-btn" id="refreshSummaryBtn" type="button" onclick="loadSummary()">Refresh Earnings</button>
+<div id="summaryMessage" class="message"></div>
+</section>
 
-  <section class="section">
-    <h2>Business Management</h2>
-    <div class="grid">
-      <a class="action-link" href="#servicesSection">
-        <div class="panel action-card">
-          <h3>Sell Services</h3>
-          <p>Add and manage the services your business offers.</p>
-        </div>
-      </a>
-      <a class="action-link" href="#ordersSection">
-        <div class="panel action-card">
-          <h3>My Orders</h3>
-          <p>View customer orders placed for your services.</p>
-        </div>
-      </a>
-      <div class="panel action-card">
-        <h3>My Transactions</h3>
-        <p>View your business transaction history.</p>
-      </div>
-      <div class="panel action-card">
-        <h3>My Commissions</h3>
-        <p>Monitor commissions earned through FAME.</p>
-      </div>
-      <div class="panel action-card">
-        <h3>Withdrawals</h3>
-        <p>Manage withdrawal requests and payment records.</p>
-      </div>
-      <a class="action-link" href="#profileSection">
-        <div class="panel action-card">
-          <h3>Business Profile</h3>
-          <p>Keep your business information up to date.</p>
-        </div>
-      </a>
-      <div class="panel action-card">
-        <h3>Support</h3>
-        <p>Get assistance with your vendor account.</p>
-      </div>
-    </div>
-  </section>
+<section class="section">
+<h2>Business Management</h2>
+<div class="grid">
+<a class="action-link" href="#servicesSection"><div class="panel action-card"><h3>Sell Services</h3><p>Add and manage your business services.</p></div></a>
+<a class="action-link" href="#ordersSection"><div class="panel action-card"><h3>My Orders</h3><p>View customer orders, payment statuses and earnings.</p></div></a>
+<a class="action-link" href="#transactionsSection"><div class="panel action-card"><h3>My Transactions</h3><p>View your business transaction records.</p></div></a>
+<a class="action-link" href="#commissionSection"><div class="panel action-card"><h3>My Commissions</h3><p>Monitor commissions earned through FAME.</p></div></a>
+<a class="action-link" href="#profileSection"><div class="panel action-card"><h3>Business Profile</h3><p>Keep your business information up to date.</p></div></a>
+</div>
+</section>
 
-  <section class="section panel" id="ordersSection">
-    <h2>My Orders</h2>
-    <p>Orders placed by customers for services belonging to your business.</p>
-    <div class="notice">
-      Payment statuses below reflect the payment information available to FAME. Only orders marked Successful have been verified. Test-mode payments are simulations and do not represent real funds.
-    </div>
-    <div id="ordersMessage" class="message">Loading your orders...</div>
-    <div id="ordersList"></div>
-    <button class="dark-btn" type="button" id="refreshOrdersBtn" style="margin-top:14px" onclick="loadOrders()">Refresh Orders</button>
-  </section>
+<section class="section panel" id="transactionsSection">
+<h2>My Transactions</h2>
+<p>Verified marketplace payments are reflected in your Business Overview. Test-mode payments do not create real vendor earnings.</p>
+<div class="notice">Your transaction count and sales total are based on records returned by FAME's vendor summary.</div>
+</section>
 
-  <section class="section panel" id="servicesSection">
-    <h2>Sell Services</h2>
-    <div id="approvalNotice" class="notice">Checking your vendor verification status...</div>
+<section class="section panel" id="commissionSection">
+<h2>My Commissions</h2>
+<p>FAME commission is calculated using the rate configured by the platform administrator.</p>
+<div class="grid">
+<div class="panel"><div class="small">Total Commission Recorded</div><div class="stat-number" id="commissionPanelTotal">₦0.00</div></div>
+<div class="panel"><div class="small">Pending Vendor Earnings</div><div class="stat-number" id="pendingPanelTotal">₦0.00</div></div>
+</div>
+<p class="small">Your earnings remain pending until service fulfilment.</p>
+</section>
 
-    <div id="serviceFormArea" style="display:none;margin-top:18px;">
-      <h3 id="serviceFormTitle">Add a New Service</h3>
-      <form id="serviceForm">
-        <label for="serviceName">Service Name</label>
-        <input id="serviceName" maxlength="120" required placeholder="Example: Website Design">
+<section class="section panel" id="ordersSection">
+<h2>My Orders</h2>
+<p>Orders placed by customers for services belonging to your business.</p>
+<div class="notice">Only payments verified by FAME are marked successful. Test-mode payments are simulations and do not represent real funds or vendor earnings.</div>
+<div id="ordersMessage" class="message">Loading your orders...</div>
+<div id="ordersList"></div>
+<button class="dark-btn" type="button" id="refreshOrdersBtn" style="margin-top:14px" onclick="loadOrders()">Refresh Orders</button>
+</section>
 
-        <label for="serviceCategory">Service Category</label>
-        <select id="serviceCategory" required>
-          <option value="">Select a category</option>
-          <option value="Airtime">Airtime</option>
-          <option value="Data">Data</option>
-          <option value="Electricity">Electricity</option>
-          <option value="Cable TV">Cable TV</option>
-          <option value="Gift Cards">Gift Cards</option>
-          <option value="Exam Pins">Exam Pins</option>
-          <option value="Digital Services">Digital Services</option>
-          <option value="Other">Other</option>
-        </select>
+<section class="section panel" id="servicesSection">
+<h2>Sell Services</h2>
+<div id="approvalNotice" class="notice">Checking your vendor verification status...</div>
 
-        <label for="serviceDescription">Description</label>
-        <textarea id="serviceDescription" maxlength="1000" placeholder="Describe what your service offers"></textarea>
+<div id="serviceFormArea" style="display:none;margin-top:18px">
+<h3 id="serviceFormTitle">Add a New Service</h3>
+<form id="serviceForm">
+<label for="serviceName">Service Name</label>
+<input id="serviceName" maxlength="120" required placeholder="Example: Website Design">
 
-        <label for="servicePrice">Price in Naira (₦)</label>
-        <input id="servicePrice" type="number" min="0.01" step="0.01" required placeholder="Example: 2500">
+<label for="serviceCategory">Service Category</label>
+<select id="serviceCategory" required>
+<option value="">Select a category</option>
+<option value="Airtime">Airtime</option>
+<option value="Data">Data</option>
+<option value="Electricity">Electricity</option>
+<option value="Cable TV">Cable TV</option>
+<option value="Gift Cards">Gift Cards</option>
+<option value="Exam Pins">Exam Pins</option>
+<option value="Digital Services">Digital Services</option>
+<option value="Other">Other</option>
+</select>
 
-        <button class="gold-btn" id="saveServiceBtn" type="submit">Submit Service</button>
-        <button class="dark-btn" type="button" id="cancelEditBtn" onclick="cancelEdit()" style="display:none">Cancel Edit</button>
-      </form>
-      <div id="serviceMessage" class="message"></div>
-    </div>
+<label for="serviceDescription">Description</label>
+<textarea id="serviceDescription" maxlength="1000" placeholder="Describe what your service offers"></textarea>
 
-    <hr>
-    <h3>My Submitted Services</h3>
-    <div id="productsList"><p>Loading your services...</p></div>
-  </section>
+<label for="servicePrice">Price in Naira (₦)</label>
+<input id="servicePrice" type="number" min="0.01" step="0.01" required placeholder="Example: 2500">
 
-  <section class="section panel" id="profileSection">
-    <h2>Business Profile</h2>
-    <p>Manage the information associated with your vendor account.</p>
-    <form id="profileForm">
-      <label for="businessName">Business Name</label>
-      <input id="businessName" maxlength="120" required>
-      <label for="businessPhone">Business Phone</label>
-      <input id="businessPhone" maxlength="30" required>
-      <label for="businessAddress">Business Address</label>
-      <textarea id="businessAddress" maxlength="300" required></textarea>
-      <button class="gold-btn" id="saveProfileBtn" type="submit">Save Business Profile</button>
-    </form>
-    <div id="profileMessage" class="message"></div>
-  </section>
+<button class="gold-btn" id="saveServiceBtn" type="submit">Submit Service</button>
+<button class="dark-btn" type="button" id="cancelEditBtn" onclick="cancelEdit()" style="display:none">Cancel Edit</button>
+</form>
+<div id="serviceMessage" class="message"></div>
+</div>
 
-  <section class="section panel">
-    <h2>Vendor Support</h2>
-    <p>For account or business assistance, contact FAME support when the support centre becomes available.</p>
-    <div class="notice">Keep your business information accurate and your account details secure.</div>
-  </section>
+<hr>
+<h3>My Submitted Services</h3>
+<div id="productsList"><p>Loading your services...</p></div>
+</section>
+
+<section class="section panel" id="profileSection">
+<h2>Business Profile</h2>
+<p>Manage the information associated with your vendor account.</p>
+<form id="profileForm">
+<label for="businessName">Business Name</label>
+<input id="businessName" maxlength="120" required>
+<label for="businessPhone">Business Phone</label>
+<input id="businessPhone" maxlength="30" required>
+<label for="businessAddress">Business Address</label>
+<textarea id="businessAddress" maxlength="300" required></textarea>
+<button class="gold-btn" id="saveProfileBtn" type="submit">Save Business Profile</button>
+</form>
+<div id="profileMessage" class="message"></div>
+</section>
+
+<section class="section panel">
+<h2>Vendor Support</h2>
+<p>For account or business assistance, contact FAME support when the support centre becomes available.</p>
+<div class="notice">Keep your business information accurate and your account details secure.</div>
+</section>
 </main>
 
 <footer>♛ FAME — EXCELLENCE WITHOUT LIMITS.</footer>
 
 <script>
-let vendorApproved = false;
-let products = [];
-let editingProductId = null;
+let vendorApproved=false;
+let products=[];
+let editingProductId=null;
 
-async function apiRequest(url, options = {}) {
-  const response = await fetch(url, {
-    credentials: "same-origin",
-    cache: "no-store",
-    ...options,
-    headers: { ...(options.headers || {}) }
-  });
+const $=id=>document.getElementById(id);
 
-  let data;
-  try {
-    data = await response.json();
-  } catch {
-    throw new Error("The server returned an unexpected response.");
-  }
-
-  if (!response.ok || data.success === false) {
-    throw new Error(data.message || data.error || "The request could not be completed.");
-  }
-  return data;
+async function apiRequest(url,options={}){
+const response=await fetch(url,{
+credentials:"same-origin",
+cache:"no-store",
+...options,
+headers:{"Content-Type":"application/json",...(options.headers||{})}
+});
+let data;
+try{data=await response.json()}
+catch{throw new Error("The server returned an unexpected response.")}
+if(response.status===401){
+location.href="/login.html";
+throw new Error("Your session has expired. Please sign in again.");
+}
+if(!response.ok||data.success===false){
+throw new Error(data.message||data.error||"The request could not be completed.");
+}
+return data;
 }
 
-function showMessage(elementId, message, isError = false) {
-  const element = document.getElementById(elementId);
-  element.textContent = message;
-  element.style.color = isError ? "#FF9999" : "#D4AF37";
+function showMessage(id,message,isError=false){
+$(id).textContent=message;
+$(id).style.color=isError?"#FF9999":"#D4AF37";
 }
 
-function isRejectedByFame(product) {
-  return product.rejected_by_admin === true || Number(product.rejected_by_admin) === 1;
+function formatNaira(amount){
+return "₦"+Number(amount||0).toLocaleString("en-NG",{
+minimumFractionDigits:2,
+maximumFractionDigits:2
+});
 }
 
-function formatNaira(amount) {
-  return "₦" + Number(amount || 0).toLocaleString("en-NG", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
+function formatKobo(amount){
+return formatNaira(Number(amount||0)/100);
 }
 
-function formatOrderDate(value) {
-  if (!value) return "Date unavailable";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleString("en-NG", {
-    dateStyle: "medium",
-    timeStyle: "short"
-  });
+function formatDate(value){
+if(!value)return"Date unavailable";
+const d=new Date(value);
+return Number.isNaN(d.getTime())?String(value):d.toLocaleString("en-NG",{
+dateStyle:"medium",
+timeStyle:"short"
+});
 }
 
-function readableStatus(value) {
-  return String(value || "pending").replaceAll("_", " ");
+function readableStatus(value){
+return String(value||"pending").replaceAll("_"," ");
 }
 
-function getOrderPaymentStatus(order) {
-  const orderState = String(order.status || "").trim().toLowerCase();
-
-  // FAME marks an order as paid only after payment verification.
-  if (["paid", "successful", "completed"].includes(orderState)) {
-    return {
-      text: "Successful",
-      className: "payment-success"
-    };
-  }
-
-  const rawPaymentStatus =
-    order.payment_status ??
-    order.paymentStatus ??
-    order.payment_state ??
-    order.paymentState ??
-    order.payment_status_text ??
-    order.payment?.status ??
-    "";
-
-  const paymentState = String(rawPaymentStatus)
-    .trim()
-    .toLowerCase()
-    .replace(/[\s-]+/g, "_");
-
-  if (["successful", "success", "paid", "completed", "complete", "verified"].includes(paymentState)) {
-    return {
-      text: "Successful",
-      className: "payment-success"
-    };
-  }
-
-  if (["failed", "failure", "cancelled", "canceled", "reversed"].includes(paymentState)) {
-    return {
-      text: "Failed",
-      className: "payment-failed"
-    };
-  }
-
-  if (["refunded", "refund"].includes(paymentState)) {
-    return {
-      text: "Refunded",
-      className: "payment-failed"
-    };
-  }
-
-  return {
-    text: "Pending — awaiting payment",
-    className: "payment-pending"
-  };
+function isRejectedByFame(product){
+return product.rejected_by_admin===true||Number(product.rejected_by_admin)===1;
 }
 
-async function loadOrders() {
-  const container = document.getElementById("ordersList");
-  const message = document.getElementById("ordersMessage");
-  const button = document.getElementById("refreshOrdersBtn");
+async function loadSummary(){
+const button=$("refreshSummaryBtn");
+button.disabled=true;
+try{
+const d=await apiRequest("/api/vendor/summary");
 
-  button.disabled = true;
-  message.textContent = "Loading your orders...";
-  container.replaceChildren();
+$("totalSales").textContent=formatNaira(d.totalSalesNaira);
+$("transactionCount").textContent=Number(d.transactionCount||0).toLocaleString();
+$("availableBalance").textContent=formatNaira(d.availableBalanceNaira);
+$("pendingEarnings").textContent=formatNaira(d.pendingEarningsNaira);
+$("totalCommission").textContent=formatNaira(d.totalCommissionNaira);
 
-  try {
-    const data = await apiRequest("/api/vendor/orders");
-    const orders = Array.isArray(data.orders) ? data.orders : [];
+$("commissionPanelTotal").textContent=formatNaira(d.totalCommissionNaira);
+$("pendingPanelTotal").textContent=formatNaira(d.pendingEarningsNaira);
 
-    if (orders.length === 0) {
-      message.textContent = "You do not have any customer orders yet.";
-      return;
-    }
-
-    message.textContent = "You have " + orders.length + " order(s) listed.";
-
-    orders.forEach(order => {
-      const card = document.createElement("div");
-      card.className = "order-card";
-
-      const title = document.createElement("h3");
-      title.textContent = order.service_name || "Service";
-
-      const customer = document.createElement("p");
-      customer.textContent = "Customer: " + (order.customer_name || "Customer account");
-
-      const quantity = document.createElement("p");
-      quantity.textContent = "Quantity: " + Number(order.quantity || 0);
-
-      const unitPrice = document.createElement("p");
-      unitPrice.textContent = "Unit price: " + formatNaira(order.unit_price_naira);
-
-      const total = document.createElement("p");
-      total.className = "order-total";
-      total.textContent = "Order total: " + formatNaira(order.total_amount_naira);
-
-      const orderStatus = document.createElement("p");
-      orderStatus.textContent = "Order status: " + readableStatus(order.status);
-
-      const paymentStatus = document.createElement("p");
-      const paymentResult = getOrderPaymentStatus(order);
-      paymentStatus.textContent = "Payment status: " + paymentResult.text;
-      paymentStatus.className = paymentResult.className;
-
-      const date = document.createElement("p");
-      date.className = "order-meta";
-      date.textContent = "Date: " + formatOrderDate(order.created_at);
-
-      const orderId = document.createElement("p");
-      orderId.className = "order-meta";
-      orderId.textContent = "Order ID: " + (order.id || "Unavailable");
-
-      card.append(
-        title,
-        customer,
-        quantity,
-        unitPrice,
-        total,
-        orderStatus,
-        paymentStatus,
-        date,
-        orderId
-      );
-
-      container.appendChild(card);
-    });
-  } catch (error) {
-    message.textContent = error.message;
-  } finally {
-    button.disabled = false;
-  }
+showMessage("summaryMessage","Earnings summary updated.");
+}catch(error){
+showMessage("summaryMessage",error.message,true);
+}finally{
+button.disabled=false;
+}
 }
 
-async function loadProfile() {
-  try {
-    const data = await apiRequest("/api/vendor/profile");
-    const profile = data.profile || {};
+function paymentInfo(order){
+const state=String(order.payment_status||"unpaid").toLowerCase();
+const orderState=String(order.status||"").toLowerCase();
 
-    document.getElementById("businessName").value = profile.business_name || "";
-    document.getElementById("businessPhone").value = profile.business_phone || "";
-    document.getElementById("businessAddress").value = profile.business_address || "";
-
-    vendorApproved = String(profile.verification_status || "").toLowerCase() === "verified";
-
-    const status = document.getElementById("accountStatus");
-    status.textContent = "Vendor Status: " + (profile.verification_status || "pending");
-    status.className = "status" + (vendorApproved ? " active" : "");
-
-    const notice = document.getElementById("approvalNotice");
-    const formArea = document.getElementById("serviceFormArea");
-
-    if (vendorApproved) {
-      notice.textContent = "Your vendor account is verified. You can now submit services for FAME review. Submitted services must be approved before they become available to customers.";
-      formArea.style.display = "block";
-    } else {
-      notice.textContent = "Your vendor account is awaiting verification. You can view this section, but submitting new services is unavailable until your account is verified.";
-      formArea.style.display = "none";
-    }
-  } catch (error) {
-    vendorApproved = false;
-    showMessage("profileMessage", error.message, true);
-    document.getElementById("accountStatus").textContent = "Unable to verify account";
-    document.getElementById("approvalNotice").textContent = "Your verification status could not be checked. Please refresh the dashboard and try again.";
-    document.getElementById("serviceFormArea").style.display = "none";
-  }
+if(["successful","paid"].includes(state)||["paid","processing","completed"].includes(orderState)){
+return["Successful","payment-success"];
+}
+if(["failed","cancelled","canceled","reversed"].includes(state)){
+return["Failed","payment-failed"];
+}
+return["Pending — awaiting payment","payment-pending"];
 }
 
-async function loadProducts() {
-  const container = document.getElementById("productsList");
-  try {
-    const data = await apiRequest("/api/vendor/products");
-    products = Array.isArray(data.products) ? data.products : [];
-    document.getElementById("serviceCount").textContent = products.length;
+async function loadOrders(){
+const button=$("refreshOrdersBtn");
+const container=$("ordersList");
+button.disabled=true;
+$("ordersMessage").textContent="Loading your orders...";
+container.replaceChildren();
 
-    if (products.length === 0) {
-      container.textContent = "You have not submitted any services yet.";
-      return;
-    }
+try{
+const data=await apiRequest("/api/vendor/orders");
+const orders=Array.isArray(data.orders)?data.orders:[];
 
-    container.replaceChildren();
-
-    products.forEach(product => {
-      const rejected = isRejectedByFame(product);
-      const card = document.createElement("div");
-      card.className = "product-card";
-
-      const name = document.createElement("h3");
-      name.textContent = product.name || "Unnamed service";
-      const category = document.createElement("p");
-      category.textContent = "Category: " + (product.category || "Not specified");
-      const description = document.createElement("p");
-      description.textContent = product.description || "No description provided.";
-      const price = document.createElement("p");
-      price.textContent = "Price: " + formatNaira(Number(product.price_kobo || 0) / 100);
-      const status = document.createElement("span");
-
-      if (rejected) {
-        status.className = "status inactive";
-        status.textContent = "Rejected by FAME";
-      } else {
-        status.className = "status " + (product.status === "active" ? "active" : product.status === "inactive" ? "inactive" : "");
-        status.textContent = "Status: " + (product.status || "pending");
-      }
-
-      card.append(name, category, description, price, status);
-
-      if (rejected) {
-        const note = document.createElement("p");
-        note.className = "small";
-        note.textContent = "This service was rejected by FAME administration. It cannot be edited or reactivated.";
-        card.appendChild(note);
-      } else if (product.status === "pending") {
-        const note = document.createElement("p");
-        note.className = "small";
-        note.textContent = "This service is awaiting FAME review. Editing and status changes are unavailable until it has been reviewed.";
-        card.appendChild(note);
-      } else if (product.status === "active" || product.status === "inactive") {
-        const actions = document.createElement("div");
-        actions.className = "product-actions";
-
-        const editButton = document.createElement("button");
-        editButton.className = "dark-btn";
-        editButton.textContent = "Edit";
-        editButton.onclick = () => editProduct(product.id);
-
-        const toggleButton = document.createElement("button");
-        toggleButton.className = "purple-btn";
-        toggleButton.textContent = product.status === "active" ? "Deactivate" : "Activate";
-        toggleButton.onclick = () => changeProductStatus(product.id, product.status === "active" ? "inactive" : "active");
-
-        actions.append(editButton, toggleButton);
-        card.appendChild(actions);
-      }
-      container.appendChild(card);
-    });
-  } catch (error) {
-    container.textContent = error.message;
-  }
+if(!orders.length){
+$("ordersMessage").textContent="You do not have any customer orders yet.";
+return;
 }
 
-document.getElementById("serviceForm").addEventListener("submit", async function(event) {
-  event.preventDefault();
-  if (!vendorApproved) {
-    showMessage("serviceMessage", "Your vendor account must be verified first.", true);
-    return;
-  }
+$("ordersMessage").textContent="You have "+orders.length+" order(s) listed.";
 
-  if (editingProductId) {
-    const product = products.find(item => item.id === editingProductId);
-    if (!product || isRejectedByFame(product) || product.status === "pending") {
-      showMessage("serviceMessage", "This service cannot be edited.", true);
-      cancelEdit();
-      return;
-    }
-  }
+orders.forEach(order=>{
+const card=document.createElement("div");
+card.className="order-card";
 
-  const button = document.getElementById("saveServiceBtn");
-  button.disabled = true;
-  const payload = {
-    name: document.getElementById("serviceName").value.trim(),
-    category: document.getElementById("serviceCategory").value,
-    description: document.getElementById("serviceDescription").value.trim(),
-    priceNaira: Number(document.getElementById("servicePrice").value)
-  };
+function add(tag,text,className){
+const element=document.createElement(tag);
+element.textContent=text;
+if(className)element.className=className;
+card.appendChild(element);
+}
 
-  try {
-    if (!payload.name || !payload.category || !Number.isFinite(payload.priceNaira) || payload.priceNaira <= 0) {
-      throw new Error("Enter a service name, category and valid price.");
-    }
+add("h3",order.service_name||"Service");
+add("p","Customer: "+(order.customer_name||"Customer account"));
+add("p","Quantity: "+Number(order.quantity||0));
+add("p","Unit price: "+formatKobo(order.unit_price_kobo));
+add("p","Order total: "+formatKobo(order.total_amount_kobo),"order-total");
+add("p","Order status: "+readableStatus(order.status));
 
-    if (editingProductId) {
-      payload.id = editingProductId;
-      await apiRequest("/api/vendor/products", {
-        method: "PUT",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify(payload)
-      });
-      showMessage("serviceMessage", "Your service details have been updated.");
-    } else {
-      await apiRequest("/api/vendor/products", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify(payload)
-      });
-      showMessage("serviceMessage", "Your service has been submitted and is awaiting FAME review.");
-    }
+const payment=paymentInfo(order);
+add("p","Payment status: "+payment[0],payment[1]);
 
-    cancelEdit();
-    await loadProducts();
-  } catch (error) {
-    showMessage("serviceMessage", error.message, true);
-  } finally {
-    button.disabled = false;
-  }
+if(order.commission_amount_kobo!==null&&order.commission_amount_kobo!==undefined){
+add("p","FAME commission: "+formatKobo(order.commission_amount_kobo));
+add("p","Your earnings: "+formatKobo(order.vendor_earning_kobo),"order-total");
+add("p","Commission status: "+readableStatus(order.commission_status||"pending"));
+add("p","Earning status: "+readableStatus(order.earning_status||"pending"));
+}else if(payment[0]!=="Successful"){
+add("p","Vendor earnings: Not recorded until payment is verified.");
+}
+
+add("p","Date: "+formatDate(order.created_at),"order-meta");
+add("p","Order ID: "+(order.id||"Unavailable"),"order-meta");
+
+container.appendChild(card);
+});
+}catch(error){
+$("ordersMessage").textContent=error.message;
+}finally{
+button.disabled=false;
+}
+}
+
+async function loadProfile(){
+try{
+const data=await apiRequest("/api/vendor/profile");
+const profile=data.profile||{};
+
+$("businessName").value=profile.business_name||"";
+$("businessPhone").value=profile.business_phone||"";
+$("businessAddress").value=profile.business_address||"";
+
+vendorApproved=String(profile.verification_status||"").toLowerCase()==="verified";
+
+$("accountStatus").textContent="Vendor Status: "+(profile.verification_status||"pending");
+$("accountStatus").className="status"+(vendorApproved?" active":"");
+
+$("approvalNotice").textContent=vendorApproved
+?"Your vendor account is verified. You can submit services for FAME review. Submitted services must be approved before customers can purchase them."
+:"Your vendor account is awaiting verification. You cannot submit services until your account is verified.";
+
+$("serviceFormArea").style.display=vendorApproved?"block":"none";
+
+}catch(error){
+vendorApproved=false;
+showMessage("profileMessage",error.message,true);
+$("accountStatus").textContent="Unable to verify account";
+$("approvalNotice").textContent="Your verification status could not be checked. Refresh and try again.";
+$("serviceFormArea").style.display="none";
+}
+}
+
+async function loadProducts(){
+const container=$("productsList");
+try{
+const data=await apiRequest("/api/vendor/products");
+products=Array.isArray(data.products)?data.products:[];
+$("serviceCount").textContent=products.length;
+
+if(!products.length){
+container.textContent="You have not submitted any services yet.";
+return;
+}
+
+container.replaceChildren();
+
+products.forEach(product=>{
+const rejected=isRejectedByFame(product);
+const card=document.createElement("div");
+card.className="product-card";
+
+function add(tag,text){
+const element=document.createElement(tag);
+element.textContent=text;
+card.appendChild(element);
+}
+
+add("h3",product.name||"Unnamed service");
+add("p","Category: "+(product.category||"Not specified"));
+add("p",product.description||"No description provided.");
+add("p","Price: "+formatKobo(product.price_kobo));
+
+const status=document.createElement("span");
+status.className="status "+(rejected||product.status==="inactive"?"inactive":product.status==="active"?"active":"");
+status.textContent=rejected?"Rejected by FAME":"Status: "+(product.status||"pending");
+card.appendChild(status);
+
+if(rejected){
+add("p","This service was rejected by FAME administration and cannot be edited or reactivated.");
+}else if(product.status==="pending"){
+add("p","This service is awaiting FAME review. Editing and status changes are unavailable until review.");
+}else if(["active","inactive"].includes(product.status)){
+const actions=document.createElement("div");
+actions.className="product-actions";
+
+const editButton=document.createElement("button");
+editButton.className="dark-btn";
+editButton.textContent="Edit";
+editButton.onclick=()=>editProduct(product.id);
+
+const toggleButton=document.createElement("button");
+toggleButton.className="purple-btn";
+toggleButton.textContent=product.status==="active"?"Deactivate":"Activate";
+toggleButton.onclick=()=>changeProductStatus(product.id,product.status==="active"?"inactive":"active");
+
+actions.append(editButton,toggleButton);
+card.appendChild(actions);
+}
+container.appendChild(card);
 });
 
-function editProduct(id) {
-  const product = products.find(item => item.id === id);
-  if (!product) return;
-  if (!vendorApproved) {
-    showMessage("serviceMessage", "Your vendor account is awaiting verification.", true);
-    return;
-  }
-  if (isRejectedByFame(product)) {
-    showMessage("serviceMessage", "This service was rejected by FAME and cannot be edited.", true);
-    return;
-  }
-  if (product.status === "pending") {
-    showMessage("serviceMessage", "This service is awaiting FAME review and cannot be edited yet.", true);
-    return;
-  }
-
-  editingProductId = id;
-  document.getElementById("serviceName").value = product.name || "";
-  document.getElementById("serviceCategory").value = product.category || "";
-  document.getElementById("serviceDescription").value = product.description || "";
-  document.getElementById("servicePrice").value = (Number(product.price_kobo || 0) / 100).toFixed(2);
-  document.getElementById("serviceFormTitle").textContent = "Edit Service";
-  document.getElementById("saveServiceBtn").textContent = "Save Changes";
-  document.getElementById("cancelEditBtn").style.display = "inline-block";
-  document.getElementById("servicesSection").scrollIntoView({behavior:"smooth"});
+}catch(error){
+container.textContent=error.message;
+}
 }
 
-function cancelEdit() {
-  editingProductId = null;
-  document.getElementById("serviceForm").reset();
-  document.getElementById("serviceFormTitle").textContent = "Add a New Service";
-  document.getElementById("saveServiceBtn").textContent = "Submit Service";
-  document.getElementById("cancelEditBtn").style.display = "none";
+$("serviceForm").addEventListener("submit",async function(event){
+event.preventDefault();
+
+if(!vendorApproved){
+showMessage("serviceMessage","Your vendor account must be verified first.",true);
+return;
 }
 
-async function changeProductStatus(id, status) {
-  const product = products.find(item => item.id === id);
-  if (!product) {
-    showMessage("serviceMessage", "Service not found. Refresh and try again.", true);
-    return;
-  }
-  if (isRejectedByFame(product)) {
-    showMessage("serviceMessage", "This service was rejected by FAME and cannot be reactivated.", true);
-    return;
-  }
-  if (product.status === "pending") {
-    showMessage("serviceMessage", "Pending services cannot be activated or deactivated.", true);
-    return;
-  }
-
-  const action = status === "active" ? "activate" : "deactivate";
-  if (!confirm("Are you sure you want to " + action + " this service?")) return;
-
-  try {
-    await apiRequest("/api/vendor/products/status", {
-      method: "PATCH",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({id, status})
-    });
-    showMessage("serviceMessage", "Service status updated.");
-    await loadProducts();
-  } catch (error) {
-    showMessage("serviceMessage", error.message, true);
-  }
+if(editingProductId){
+const product=products.find(item=>item.id===editingProductId);
+if(!product||isRejectedByFame(product)||product.status==="pending"){
+showMessage("serviceMessage","This service cannot be edited.",true);
+cancelEdit();
+return;
+}
 }
 
-document.getElementById("profileForm").addEventListener("submit", async function(event) {
-  event.preventDefault();
-  const button = document.getElementById("saveProfileBtn");
-  button.disabled = true;
-  const payload = {
-    businessName: document.getElementById("businessName").value.trim(),
-    businessPhone: document.getElementById("businessPhone").value.trim(),
-    businessAddress: document.getElementById("businessAddress").value.trim()
-  };
+const button=$("saveServiceBtn");
+button.disabled=true;
 
-  try {
-    await apiRequest("/api/vendor/profile", {
-      method: "PUT",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify(payload)
-    });
-    showMessage("profileMessage", "Business profile saved successfully.");
-  } catch (error) {
-    showMessage("profileMessage", error.message, true);
-  } finally {
-    button.disabled = false;
-  }
+const payload={
+name:$("serviceName").value.trim(),
+category:$("serviceCategory").value,
+description:$("serviceDescription").value.trim(),
+priceNaira:Number($("servicePrice").value)
+};
+
+try{
+if(!payload.name||!payload.category||!Number.isFinite(payload.priceNaira)||payload.priceNaira<=0){
+throw new Error("Enter a service name, category and valid price.");
+}
+
+if(editingProductId){
+payload.id=editingProductId;
+await apiRequest("/api/vendor/products",{method:"PUT",body:JSON.stringify(payload)});
+showMessage("serviceMessage","Your service details have been updated.");
+}else{
+await apiRequest("/api/vendor/products",{method:"POST",body:JSON.stringify(payload)});
+showMessage("serviceMessage","Your service has been submitted and is awaiting FAME review.");
+}
+
+cancelEdit();
+await loadProducts();
+
+}catch(error){
+showMessage("serviceMessage",error.message,true);
+}finally{
+button.disabled=false;
+}
 });
 
-async function signOut() {
-  const button = document.getElementById("logoutBtn");
-  button.disabled = true;
-  try {
-    await apiRequest("/api/logout", {method: "POST"});
-    window.location.href = "/login.html";
-  } catch (error) {
-    button.disabled = false;
-    alert(error.message || "Unable to sign out. Please try again.");
-  }
+function editProduct(id){
+const product=products.find(item=>item.id===id);
+if(!product)return;
+
+if(!vendorApproved||isRejectedByFame(product)||product.status==="pending"){
+showMessage("serviceMessage","This service cannot be edited at this time.",true);
+return;
 }
 
-async function initializeDashboard() {
-  await loadProfile();
-  await Promise.all([loadProducts(), loadOrders()]);
+editingProductId=id;
+$("serviceName").value=product.name||"";
+$("serviceCategory").value=product.category||"";
+$("serviceDescription").value=product.description||"";
+$("servicePrice").value=(Number(product.price_kobo||0)/100).toFixed(2);
+
+$("serviceFormTitle").textContent="Edit Service";
+$("saveServiceBtn").textContent="Save Changes";
+$("cancelEditBtn").style.display="inline-block";
+$("servicesSection").scrollIntoView({behavior:"smooth"});
+}
+
+function cancelEdit(){
+editingProductId=null;
+$("serviceForm").reset();
+$("serviceFormTitle").textContent="Add a New Service";
+$("saveServiceBtn").textContent="Submit Service";
+$("cancelEditBtn").style.display="none";
+}
+
+async function changeProductStatus(id,status){
+const product=products.find(item=>item.id===id);
+
+if(!product||isRejectedByFame(product)||product.status==="pending"){
+showMessage("serviceMessage","This service cannot be changed.",true);
+return;
+}
+
+const action=status==="active"?"activate":"deactivate";
+if(!confirm("Are you sure you want to "+action+" this service?"))return;
+
+try{
+await apiRequest("/api/vendor/products/status",{
+method:"PATCH",
+body:JSON.stringify({id,status})
+});
+showMessage("serviceMessage","Service status updated.");
+await loadProducts();
+}catch(error){
+showMessage("serviceMessage",error.message,true);
+}
+}
+
+$("profileForm").addEventListener("submit",async function(event){
+event.preventDefault();
+
+const button=$("saveProfileBtn");
+button.disabled=true;
+
+const payload={
+businessName:$("businessName").value.trim(),
+businessPhone:$("businessPhone").value.trim(),
+businessAddress:$("businessAddress").value.trim()
+};
+
+try{
+await apiRequest("/api/vendor/profile",{method:"PUT",body:JSON.stringify(payload)});
+showMessage("profileMessage","Business profile saved successfully.");
+}catch(error){
+showMessage("profileMessage",error.message,true);
+}finally{
+button.disabled=false;
+}
+});
+
+async function signOut(){
+const button=$("logoutBtn");
+button.disabled=true;
+
+try{
+await apiRequest("/api/logout",{method:"POST",body:"{}"});
+location.href="/login.html";
+}catch(error){
+button.disabled=false;
+alert(error.message||"Unable to sign out. Please try again.");
+}
+}
+
+async function initializeDashboard(){
+await loadProfile();
+await Promise.all([
+loadSummary(),
+loadProducts(),
+loadOrders()
+]);
 }
 
 initializeDashboard();
