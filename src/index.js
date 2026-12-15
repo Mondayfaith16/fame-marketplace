@@ -1,3 +1,4 @@
+
 async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -5,7 +6,6 @@ async function hashPassword(password) {
   const hex = bytes => Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
   return `pbkdf2$100000$${hex(salt)}$${hex(new Uint8Array(hash))}`;
 }
-
 async function verifyPassword(password, storedHash) {
   if (typeof storedHash !== "string") return false;
   const parts = storedHash.split("$");
@@ -17,12 +17,10 @@ async function verifyPassword(password, storedHash) {
   const actual = Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
   return actual === parts[3];
 }
-
 async function hashToken(token) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
 }
-
 function constantTimeEqual(a, b) {
   if (typeof a !== "string" || typeof b !== "string") return false;
   const x = new TextEncoder().encode(a);
@@ -32,14 +30,12 @@ function constantTimeEqual(a, b) {
   for (let i = 0; i < x.length; i++) difference |= x[i] ^ y[i];
   return difference === 0;
 }
-
 function getSessionToken(request) {
   const cookie = (request.headers.get("Cookie") || "").split(";").map(x => x.trim()).find(x => x.startsWith("fame_session="));
   if (!cookie) return null;
   const token = cookie.substring("fame_session=".length);
   return /^[a-f0-9]{64}$/i.test(token) ? token : null;
 }
-
 async function getSessionUser(request, env) {
   const token = getSessionToken(request);
   if (!token) return null;
@@ -54,7 +50,6 @@ async function getSessionUser(request, env) {
   `).bind(tokenHash, now).first();
   return user && user.status === "active" ? user : null;
 }
-
 function privateHeaders() {
   return {
     "Cache-Control": "no-store, no-cache, must-revalidate, private",
@@ -71,7 +66,6 @@ function validMutationOrigin(request, url) {
   const origin = request.headers.get("Origin");
   return !origin || origin === url.origin;
 }
-
 async function requireAdmin(request, env) {
   const user = await getSessionUser(request, env);
   return user && user.account_type === "admin" ? user : null;
@@ -83,7 +77,6 @@ function auditInsert(env, adminId, action, targetType, targetId, details) {
     VALUES (?, ?, ?, ?, ?, ?)
   `).bind(crypto.randomUUID(), adminId, action, targetType, targetId, JSON.stringify(details));
 }
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -103,7 +96,6 @@ export default {
     };
 
     const requiredRole = protectedPages[path];
-
     if (requiredRole && ["GET", "HEAD"].includes(method)) {
       try {
         const user = await getSessionUser(request, env);
@@ -113,7 +105,6 @@ export default {
           loginUrl.searchParams.set("next", url.pathname + url.search);
           return Response.redirect(loginUrl.toString(), 302);
         }
-
         if (user.account_type !== requiredRole) {
           const destination = dashboards[user.account_type];
           if (!destination) return new Response("Access denied.", { status: 403 });
@@ -124,7 +115,6 @@ export default {
         return new Response("Unable to verify your session. Please try again.", { status: 503 });
       }
     }
-
     if (path === "/api/health" && method === "GET") {
       return Response.json({ success: true, message: "FAME backend is running" });
     }
@@ -135,7 +125,6 @@ export default {
         if (!env.FAME_ADMIN_SETUP_SECRET) return jsonError("Administrator setup is not configured.", 503);
 
         const data = await request.json();
-
         if (!constantTimeEqual(String(data.setupSecret || ""), env.FAME_ADMIN_SETUP_SECRET)) {
           return jsonError("Administrator setup authorization failed.", 403);
         }
@@ -145,17 +134,14 @@ export default {
         const phone = String(data.phone || "").trim();
         const country = String(data.country || "").trim();
         const password = String(data.password || "");
-
         if (!fullName || !email || !phone || !country || !password) return jsonError("Please complete all required fields.");
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonError("Please enter a valid email address.");
         if (password.length < 10) return jsonError("Password must contain at least 10 characters.");
-
         const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE account_type = 'admin'").first();
         if (Number(count.total) > 0) return jsonError("Platform Owner setup has already been completed.", 409);
 
         const existing = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first();
         if (existing) return jsonError("An account with this email already exists.", 409);
-
         const id = crypto.randomUUID();
         const passwordHash = await hashPassword(password);
 
@@ -165,7 +151,6 @@ export default {
             SELECT ?, ?, ?, ?, ?, 'admin', ?
             WHERE NOT EXISTS (SELECT 1 FROM users WHERE account_type = 'admin')
           `).bind(id, fullName, email, phone, country, passwordHash),
-
           env.DB.prepare(`
             INSERT INTO wallets (id, user_id, currency)
             SELECT ?, ?, 'NGN'
@@ -175,18 +160,16 @@ export default {
         ]);
 
         if (Number(results[0]?.meta?.changes || 0) !== 1) return jsonError("Platform Owner setup has already been completed.", 409);
-
         return Response.json({
           success: true,
           message: "Your FAME Platform Owner account has been created. You can now sign in."
         }, { status: 201, headers: privateHeaders() });
-
       } catch (error) {
         console.error("FAME administrator setup error:", error);
         if (error.message?.toLowerCase().includes("unique")) return jsonError("An account with this email already exists.", 409);
         return jsonError("Administrator setup failed. Please try again.", 500);
       }
-          }
+    }
         // CUSTOMER MARKETPLACE
     if (path === "/api/customer/services" && method === "GET") {
       try {
@@ -206,7 +189,6 @@ export default {
         return jsonError("Unable to load marketplace services.", 500);
       }
     }
-
     // CUSTOMER ORDER CREATION
     if (path === "/api/customer/orders" && method === "POST") {
       try {
@@ -264,7 +246,6 @@ export default {
         return jsonError("Unable to create your order. Please try again.", 500);
       }
     }
-
     // FLUTTERWAVE CHECKOUT
     if (path === "/api/customer/payments/checkout" && method === "POST") {
       try {
@@ -275,7 +256,6 @@ export default {
         const data = await request.json();
         const orderId = String(data.orderId || "").trim();
         if (!orderId || orderId.length > 100) return jsonError("A valid order ID is required.");
-
         const order = await env.DB.prepare(`
           SELECT id, customer_user_id, total_amount_kobo, status
           FROM customer_orders
@@ -293,14 +273,12 @@ export default {
         if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) {
           return jsonError("The order amount is invalid.", 409);
         }
-
         const customer = await env.DB.prepare(`
           SELECT full_name, email, phone FROM users
           WHERE id = ? AND account_type = 'customer' AND status = 'active'
           LIMIT 1
         `).bind(user.id).first();
         if (!customer) return jsonError("Your customer account could not be verified.", 403);
-
         const paymentReference = `FAME-${crypto.randomUUID()}`;
         const paymentId = crypto.randomUUID();
         await env.DB.prepare(`
@@ -377,14 +355,12 @@ export default {
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         if (!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured yet.", 503);
-
         const data = await request.json();
         const paymentReference = String(data.tx_ref || "").trim();
 
         if (!paymentReference || paymentReference.length > 150 || !paymentReference.startsWith("FAME-")) {
           return jsonError("A valid payment reference is required.");
         }
-
         const payment = await env.DB.prepare(`
           SELECT cp.id, cp.customer_order_id, cp.user_id, cp.payment_reference,
                  cp.amount_kobo, cp.currency, cp.status,
@@ -394,7 +370,6 @@ export default {
           WHERE cp.payment_reference = ? AND cp.user_id = ?
           LIMIT 1
         `).bind(paymentReference, user.id).first();
-
         if (!payment) return jsonError("Payment record not found in your account.", 404);
 
         if (payment.status === "successful" &&
@@ -406,7 +381,6 @@ export default {
             message: "Your payment has already been confirmed."
           }, { headers: privateHeaders() });
         }
-
         let verificationResponse;
         try {
           verificationResponse = await fetch(
@@ -423,7 +397,6 @@ export default {
           console.error("FAME Flutterwave verification connection error:", verifyError);
           return jsonError("We could not reach the payment provider to verify this payment. Please try again.", 502);
         }
-
         const verification = await verificationResponse.json().catch(() => ({}));
         const paid = verification?.data;
 
@@ -431,7 +404,6 @@ export default {
           console.error("FAME Flutterwave verification response:", verification?.message || verificationResponse.status);
           return jsonError("Payment verification is not yet available. Please try again.", 502);
         }
-
         const expectedAmountKobo = Number(payment.amount_kobo);
         const receivedAmount = Number(paid.amount);
         const verified =
@@ -443,7 +415,6 @@ export default {
           expectedAmountKobo > 0 &&
           Number.isFinite(receivedAmount) &&
           Math.round(receivedAmount * 100) === expectedAmountKobo;
-
         if (!verified) {
           return Response.json({
             success: false,
@@ -451,7 +422,6 @@ export default {
             message: "Flutterwave has not confirmed the exact payment for this order yet. Please check again shortly."
           }, { status: 202, headers: privateHeaders() });
         }
-
         const order = await env.DB.prepare(`
           SELECT o.id, o.customer_user_id, o.vendor_id, o.product_id,
                  o.total_amount_kobo, o.status, p.category,
@@ -462,7 +432,6 @@ export default {
           WHERE o.id = ? AND o.customer_user_id = ?
           LIMIT 1
         `).bind(payment.customer_order_id, user.id).first();
-
         if (!order) return jsonError("The order linked to this payment could not be verified.", 404);
 
         if (Number(order.total_amount_kobo) !== expectedAmountKobo) {
@@ -471,7 +440,6 @@ export default {
 
         const isTestPayment = String(env.FLW_SECRET_KEY).startsWith("FLWSECK_TEST-");
         const transactionId = paid.id == null ? null : String(paid.id);
-
         if (isTestPayment) {
           await env.DB.batch([
             env.DB.prepare(`
@@ -482,7 +450,6 @@ export default {
                   updated_at = CURRENT_TIMESTAMP
               WHERE id = ? AND user_id = ? AND status IN ('pending', 'successful')
             `).bind(transactionId, payment.id, user.id),
-
             env.DB.prepare(`
               UPDATE customer_orders
               SET status = 'paid', updated_at = CURRENT_TIMESTAMP
@@ -493,7 +460,6 @@ export default {
                 )
             `).bind(payment.customer_order_id, user.id, payment.id)
           ]);
-
           const testOrder = await env.DB.prepare(`
             SELECT o.status, cp.status AS payment_status
             FROM customer_orders o
@@ -501,12 +467,10 @@ export default {
             WHERE o.id = ? AND cp.id = ?
             LIMIT 1
           `).bind(payment.customer_order_id, payment.id).first();
-
           if (testOrder?.payment_status !== "successful" ||
               !["paid", "processing", "completed"].includes(testOrder?.status)) {
             return jsonError("The test payment was verified but the order update could not be confirmed.", 500);
           }
-
           return Response.json({
             success: true,
             paymentStatus: "successful",
@@ -535,12 +499,10 @@ export default {
             END
           LIMIT 1
         `).bind(order.vendor_id, order.product_id, order.category || "").first();
-
         const commissionRate = Number(rate?.rate_percent ?? 2);
         const saleAmount = expectedAmountKobo;
         const commissionAmount = Math.round(saleAmount * commissionRate / 100);
         const vendorEarning = saleAmount - commissionAmount;
-
         if (!Number.isFinite(commissionRate) || commissionRate < 0 ||
             commissionRate > 100 || !Number.isSafeInteger(vendorEarning) ||
             vendorEarning < 0) {
@@ -548,7 +510,6 @@ export default {
         }
 
         const walletId = crypto.randomUUID();
-
         await env.DB.batch([
           env.DB.prepare(`
             UPDATE customer_order_payments
@@ -558,7 +519,6 @@ export default {
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = ? AND user_id = ? AND status IN ('pending', 'successful')
           `).bind(transactionId, payment.id, user.id),
-
           env.DB.prepare(`
             UPDATE customer_orders
             SET status = 'paid', updated_at = CURRENT_TIMESTAMP
@@ -568,7 +528,6 @@ export default {
                 WHERE id = ? AND status = 'successful'
               )
           `).bind(payment.customer_order_id, user.id, payment.id),
-
           env.DB.prepare(`
             INSERT INTO wallets (id, user_id, currency)
             SELECT ?, ?, 'NGN'
@@ -576,7 +535,6 @@ export default {
               SELECT 1 FROM wallets WHERE user_id = ? AND currency = 'NGN'
             )
           `).bind(walletId, order.vendor_user_id, order.vendor_user_id),
-
           env.DB.prepare(`
             INSERT OR IGNORE INTO marketplace_service_transactions (
               id, customer_order_id, customer_user_id, vendor_id,
@@ -602,7 +560,6 @@ export default {
             payment.id,
             payment.customer_order_id
           ),
-
           env.DB.prepare(`
             INSERT OR IGNORE INTO marketplace_vendor_commissions (
               id, vendor_id, customer_order_id, product_id,
@@ -629,7 +586,6 @@ export default {
             payment.id,
             payment.customer_order_id
           ),
-
           env.DB.prepare(`
             INSERT OR IGNORE INTO wallet_transactions (
               id, wallet_id, user_id, transaction_type,
@@ -657,7 +613,6 @@ export default {
             payment.customer_order_id
           )
         ]);
-
         const finalState = await env.DB.prepare(`
           SELECT o.status AS order_status, cp.status AS payment_status
           FROM customer_orders o
@@ -665,12 +620,10 @@ export default {
           WHERE o.id = ? AND cp.id = ?
           LIMIT 1
         `).bind(payment.customer_order_id, payment.id).first();
-
         if (finalState?.payment_status !== "successful" ||
             !["paid", "processing", "completed"].includes(finalState?.order_status)) {
           return jsonError("Payment was verified but the order update needs attention. Please contact FAME support before trying to pay again.", 500);
         }
-
         return Response.json({
           success: true,
           paymentStatus: "successful",
@@ -680,7 +633,6 @@ export default {
           vendorEarningNaira: vendorEarning / 100,
           message: "Payment confirmed. FAME commission has been recorded and vendor earnings are pending service fulfilment."
         }, { headers: privateHeaders() });
-
       } catch (error) {
         console.error("FAME Flutterwave payment verification error:", error);
         return jsonError("Unable to verify payment. Please try again.", 500);
@@ -725,13 +677,11 @@ export default {
       try {
         const user = await getSessionUser(request, env);
         if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.", 403);
-
         const vendor = await env.DB.prepare(`
           SELECT id, business_name, verification_status
           FROM vendors WHERE user_id = ? LIMIT 1
         `).bind(user.id).first();
         if (!vendor) return jsonError("Your vendor profile was not found.", 404);
-
         const [sales, commissions, wallet, pending] = await Promise.all([
           env.DB.prepare(`
             SELECT COUNT(*) AS transaction_count,
@@ -762,7 +712,6 @@ export default {
               AND status = 'pending'
           `).bind(user.id).first()
         ]);
-
         return Response.json({
           success: true,
           vendor: {
@@ -1189,7 +1138,6 @@ export default {
         const existing = await env.DB.prepare(`
           SELECT id FROM commission_rates WHERE scope = ? AND scope_key = ? LIMIT 1
         `).bind(scope, scopeKey).first();
-
         const id = existing?.id || crypto.randomUUID();
         const action = existing ? "commission_rate_updated" : "commission_rate_created";
         await env.DB.batch([
@@ -1356,8 +1304,7 @@ export default {
         return jsonError("Unable to update support ticket status.", 500);
       }
     }
-          }
-        // VENDOR BUSINESS PROFILE: GET
+    // VENDOR BUSINESS PROFILE: GET
     if (path === "/api/vendor/profile" && method === "GET") {
       try {
         const user = await getSessionUser(request, env);
