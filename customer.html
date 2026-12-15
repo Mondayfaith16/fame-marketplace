@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -16,134 +17,77 @@
 }
 *{box-sizing:border-box;scroll-behavior:smooth}
 body{margin:0;background:var(--black);color:var(--white);font-family:Arial,sans-serif}
-header{
-  background:#120c19;border-bottom:1px solid var(--border);
-  padding:18px 5%;display:flex;align-items:center;
-  justify-content:space-between;gap:12px;flex-wrap:wrap;
-}
+header{background:#120c19;border-bottom:1px solid var(--border);padding:18px 5%;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .brand{color:var(--gold);font-size:25px;font-weight:900;letter-spacing:2px}
 .tagline{color:#ddd;font-size:10px;letter-spacing:2px;margin-top:4px}
 .header-actions{display:flex;align-items:center;gap:9px}
 button,input{font:inherit}
 button{cursor:pointer}
 button:disabled{opacity:.5;cursor:not-allowed}
-.signout{
-  background:transparent;border:1px solid var(--gold);
-  color:var(--gold);padding:10px 15px;border-radius:7px;
-}
-.menu-toggle{
-  display:none;background:var(--purple);border:1px solid var(--gold);
-  color:white;padding:10px 15px;border-radius:7px;font-weight:bold;
-}
-.dashboard-nav{
-  background:#171020;border-bottom:1px solid var(--border);
-  padding:9px 14px;display:flex;justify-content:center;
-  flex-wrap:wrap;gap:7px;position:sticky;top:0;z-index:20;
-}
-.dashboard-nav a{
-  color:#E8E0EF;text-decoration:none;font-size:13px;
-  font-weight:bold;padding:11px 13px;border-radius:6px;
-}
+.signout{background:transparent;border:1px solid var(--gold);color:var(--gold);padding:10px 15px;border-radius:7px}
+.menu-toggle{display:none;background:var(--purple);border:1px solid var(--gold);color:white;padding:10px 15px;border-radius:7px;font-weight:bold}
+.dashboard-nav{background:#171020;border-bottom:1px solid var(--border);padding:9px 14px;display:flex;justify-content:center;flex-wrap:wrap;gap:7px;position:sticky;top:0;z-index:20}
+.dashboard-nav a{color:#E8E0EF;text-decoration:none;font-size:13px;font-weight:bold;padding:11px 13px;border-radius:6px}
 .dashboard-nav a:hover,.dashboard-nav a:focus{background:var(--purple);color:white}
 main{width:92%;max-width:1100px;margin:25px auto 50px}
 h1,h2,h3{margin-top:0}
 h1{color:var(--gold);font-size:25px}
 h2{color:var(--gold);font-size:19px}
 p{color:#d2cbd9;line-height:1.5}
-.panel{
-  background:var(--panel);border:1px solid var(--border);
-  border-radius:12px;padding:20px;margin:20px 0;scroll-margin-top:75px;
-}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px;margin:20px 0;scroll-margin-top:75px}
 .wallet{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:15px}
 .balance-label{color:var(--muted);font-size:13px}
 .balance{color:var(--gold);font-size:27px;font-weight:bold;margin-top:7px}
-.gold-button{
-  background:var(--gold);color:var(--black);border:0;
-  border-radius:7px;padding:12px 17px;font-weight:bold;
-}
+.gold-button{background:var(--gold);color:var(--black);border:0;border-radius:7px;padding:12px 17px;font-weight:bold}
 .categories{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.category{
-  background:#21152d;border:1px solid var(--border);
-  border-radius:9px;padding:16px 8px;text-align:center;color:white;font-size:13px;
-}
+.category{background:#21152d;border:1px solid var(--border);border-radius:9px;padding:16px 8px;text-align:center;color:white;font-size:13px}
 .category strong{display:block;color:var(--gold);margin-bottom:6px}
 .marketplace{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:15px}
-.product-card,.order-card,.cashback-card{
-  background:#21152d;border:1px solid var(--border);
-  border-radius:10px;padding:16px;margin:13px 0;
-}
+.product-card,.order-card,.cashback-card{background:#21152d;border:1px solid var(--border);border-radius:10px;padding:16px;margin:13px 0}
 .product-card h3{color:var(--gold);margin-bottom:8px}
 .product-card p{font-size:13px;margin:7px 0}
 .price{color:var(--gold);font-size:19px;font-weight:bold;margin:12px 0}
 .order-controls{border-top:1px solid var(--border);margin-top:14px;padding-top:14px}
 .order-controls label{display:block;color:var(--muted);font-size:12px;margin:10px 0 6px}
-.order-controls input{
-  width:100%;background:#100b16;color:white;
-  border:1px solid var(--border);border-radius:6px;padding:11px;
-}
+.order-controls input{width:100%;background:#100b16;color:white;border:1px solid var(--border);border-radius:6px;padding:11px}
 .order-total{color:var(--gold);font-weight:bold;margin:12px 0}
 .order-button{width:100%}
-.order-details{
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
-  gap:8px;margin-top:12px;
-}
-.order-detail{
-  background:#100b16;border:1px solid var(--border);
-  border-radius:7px;padding:10px;min-width:0;
-}
+.order-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:12px}
+.order-detail{background:#100b16;border:1px solid var(--border);border-radius:7px;padding:10px;min-width:0}
 .detail-label{color:var(--muted);font-size:11px;margin-bottom:6px}
 .detail-value{color:white;font-size:13px;overflow-wrap:anywhere}
-.status{
-  display:inline-block;border:1px solid var(--border);
-  border-radius:20px;padding:5px 9px;font-size:11px;
-  color:var(--gold);margin:5px 5px 5px 0;
-}
+.status{display:inline-block;border:1px solid var(--border);border-radius:20px;padding:5px 9px;font-size:11px;color:var(--gold);margin:5px 5px 5px 0}
 .notice{color:var(--muted);font-size:12px}
 .error{color:#ff8e8e}
 .success{color:#8ee0a5}
-.payment-notice{
-  display:none;padding:14px;border:1px solid var(--border);
-  border-radius:8px;margin:15px 0;background:#21152d;line-height:1.5;font-size:13px;
-}
+.payment-notice{display:none;padding:14px;border:1px solid var(--border);border-radius:8px;margin:15px 0;background:#21152d;line-height:1.5;font-size:13px}
 .pay-button{margin-top:12px;width:100%}
-.cashback-summary{
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:16px 0;
-}
-.cashback-stat{
-  background:#100b16;border:1px solid var(--border);border-radius:9px;padding:16px;
-}
+.cashback-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:16px 0}
+.cashback-stat{background:#100b16;border:1px solid var(--border);border-radius:9px;padding:16px}
 .cashback-stat .balance{font-size:24px}
-.cashback-rates{
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0;
-}
-.cashback-rate{
-  background:#21152d;border:1px solid var(--border);border-radius:8px;padding:14px;
-}
+.cashback-rates{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
+.cashback-rate{background:#21152d;border:1px solid var(--border);border-radius:8px;padding:14px}
 .cashback-rate strong{display:block;color:var(--gold);margin-bottom:7px}
-.cashback-row{
-  background:#100b16;border:1px solid var(--border);border-radius:8px;
-  padding:13px;margin:10px 0;display:flex;justify-content:space-between;
-  align-items:center;gap:12px;flex-wrap:wrap;
-}
+.cashback-row{background:#100b16;border:1px solid var(--border);border-radius:8px;padding:13px;margin:10px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .cashback-row strong{color:var(--gold)}
 .cashback-row .cashback-meta{font-size:12px;color:var(--muted);margin-top:5px}
 .cashback-amount{font-weight:bold;white-space:nowrap}
 .cashback-retry{margin-top:10px}
+.wallet-history{margin-top:15px}
+.wallet-form{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.wallet-form input{flex:1;min-width:160px;background:#100b16;color:white;border:1px solid var(--border);border-radius:6px;padding:12px}
 footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;padding:25px}
 @media(max-width:700px){
-  header{padding:15px 4%}
-  .menu-toggle{display:inline-block}
-  .dashboard-nav{
-    display:none;position:static;flex-direction:column;
-    align-items:stretch;padding:10px 14px;
-  }
-  .dashboard-nav.open{display:flex}
-  .dashboard-nav a{padding:13px;border-bottom:1px solid var(--border)}
+ header{padding:15px 4%}
+ .menu-toggle{display:inline-block}
+ .dashboard-nav{display:none;position:static;flex-direction:column;align-items:stretch;padding:10px 14px}
+ .dashboard-nav.open{display:flex}
+ .dashboard-nav a{padding:13px;border-bottom:1px solid var(--border)}
 }
 @media(max-width:500px){
-  .categories{grid-template-columns:repeat(2,1fr)}
-  main{width:94%}
-  .panel{padding:15px}
+ .categories{grid-template-columns:repeat(2,1fr)}
+ main{width:94%}
+ .panel{padding:15px}
 }
 </style>
 </head>
@@ -154,9 +98,7 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
     <div class="tagline">EXCELLENCE WITHOUT LIMITS.</div>
   </div>
   <div class="header-actions">
-    <button class="menu-toggle" id="menuToggle" type="button"
-      aria-expanded="false" aria-controls="customerNav"
-      onclick="toggleCustomerMenu()">Menu</button>
+    <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="customerNav" onclick="toggleCustomerMenu()">Menu</button>
     <button class="signout" id="signOutButton">Sign Out</button>
   </div>
 </header>
@@ -180,19 +122,27 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
 
   <div id="paymentNotice" class="payment-notice" role="status"></div>
 
-  <section class="panel wallet" id="walletSection">
-    <div>
-      <div class="balance-label">WALLET BALANCE</div>
-      <div class="balance">₦0.00</div>
-      <p class="notice">Wallet funding is separate from payments for marketplace orders.</p>
+  <section class="panel" id="walletSection">
+    <div class="wallet">
+      <div>
+        <div class="balance-label">WALLET BALANCE</div>
+        <div class="balance" id="walletBalance">Loading...</div>
+        <p class="notice">Your wallet funds are separate from cashback rewards.</p>
+      </div>
+      <button class="gold-button" id="fundWalletButton" type="button">Fund Wallet</button>
     </div>
-    <button class="gold-button" disabled>Fund Wallet</button>
+    <div id="walletMessage" class="notice" role="status"></div>
+    <div class="wallet-form">
+      <input id="walletAmount" type="number" min="100" max="1000000" step="1" placeholder="Enter amount in naira">
+      <button class="gold-button" id="walletCheckoutButton" type="button">Continue to Payment</button>
+    </div>
+    <h3 class="wallet-history">Wallet Transaction History</h3>
+    <div id="walletTransactions" class="notice">Loading wallet transactions...</div>
   </section>
 
   <section class="panel" id="cashbackSection">
     <h2>My Cashback</h2>
     <p>Earn cashback on eligible Airtime and Data orders after successful fulfilment.</p>
-
     <div class="cashback-summary">
       <div class="cashback-stat">
         <div class="balance-label">CASHBACK BALANCE</div>
@@ -203,16 +153,13 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
         <div class="balance" id="cashbackTotalEarned">₦0.00</div>
       </div>
     </div>
-
     <h3>Current Reward Rates</h3>
     <div id="cashbackRates" class="cashback-rates">
       <div class="notice">Loading reward rates...</div>
     </div>
-
     <h3>Cashback History</h3>
     <div id="cashbackMessage" class="notice">Loading your cashback...</div>
     <div id="cashbackHistory"></div>
-
     <p class="notice">
       Cashback is tracked separately from your wallet balance. It is not currently available
       for wallet spending or withdrawal. Rewards are credited after an eligible order has
@@ -248,7 +195,7 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
 
   <section class="panel" id="transactionsSection">
     <h2>Recent Transactions</h2>
-    <p class="notice">Your order payment status will appear in the My Orders section.</p>
+    <p class="notice">Your wallet transactions appear in My Wallet. Your order payment status appears in My Orders.</p>
   </section>
 
   <section class="panel" id="supportSection">
@@ -333,11 +280,7 @@ function formatStatus(status) {
 function formatPaymentStatus(order) {
   const paymentStatus = order.payment_status || order.paymentStatus;
   if (paymentStatus) return formatStatus(paymentStatus);
-
-  if (["paid","processing","completed"].includes(order.status)) {
-    return "Paid";
-  }
-
+  if (["paid","processing","completed"].includes(order.status)) return "Paid";
   if (order.status === "pending_payment") return "Unpaid";
   return "Not confirmed";
 }
@@ -348,7 +291,6 @@ function formatOrderDate(order) {
     order.date_created || order.created || order.timestamp;
 
   if (!rawDate) return "Date unavailable";
-
   const date = new Date(rawDate);
   if (Number.isNaN(date.getTime())) return "Date unavailable";
 
@@ -390,7 +332,6 @@ async function apiRequest(url, options = {}) {
       "The request could not be completed."
     );
   }
-
   return result;
 }
 
@@ -410,12 +351,10 @@ function updateOrderSummary(card) {
     quantity = 1;
     quantityInput.value = 1;
   }
-
   if (quantity > 10) {
     quantity = 10;
     quantityInput.value = 10;
   }
-
   totalElement.textContent = "Total: " + formatNaira(priceKobo * quantity);
 }
 
@@ -454,14 +393,11 @@ function renderServices(services) {
       </div>
     `;
 
-    const quantityInput = card.querySelector(".quantity-input");
-    const orderButton = card.querySelector(".order-button");
-
-    quantityInput.addEventListener("input", function() {
+    card.querySelector(".quantity-input").addEventListener("input", function() {
       updateOrderSummary(card);
     });
 
-    orderButton.addEventListener("click", function() {
+    card.querySelector(".order-button").addEventListener("click", function() {
       placeOrder(card, service.id);
     });
 
@@ -488,7 +424,6 @@ async function startCheckout(orderId, button, message) {
     button.disabled = true;
     button.textContent = "Connecting to checkout...";
   }
-
   if (message) {
     message.className = "notice";
     message.textContent = "Preparing secure payment...";
@@ -503,14 +438,12 @@ async function startCheckout(orderId, button, message) {
     if (!result.checkoutUrl) {
       throw new Error("The payment provider did not return a checkout link.");
     }
-
     window.location.assign(result.checkoutUrl);
   } catch (error) {
     if (button) {
       button.disabled = false;
       button.textContent = "Pay Now";
     }
-
     if (message) {
       message.className = "error";
       message.textContent = error.message;
@@ -523,8 +456,7 @@ async function startCheckout(orderId, button, message) {
 async function placeOrder(card, productId) {
   const button = card.querySelector(".order-button");
   const message = card.querySelector(".order-message");
-  const quantityInput = card.querySelector(".quantity-input");
-  const quantity = Number(quantityInput.value);
+  const quantity = Number(card.querySelector(".quantity-input").value);
 
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
     message.textContent = "Please enter a quantity between 1 and 10.";
@@ -543,14 +475,12 @@ async function placeOrder(card, productId) {
     });
 
     const order = result.order || {};
-
     if (!order.id) {
       throw new Error("The order was created but no order ID was returned. Please check My Orders.");
     }
 
     message.className = "order-message success";
     message.textContent = "Order created. Connecting you to secure checkout...";
-
     await loadOrders();
     await startCheckout(order.id, button, message);
   } catch (error) {
@@ -708,7 +638,7 @@ function renderCashbackHistory(transactions) {
     const label = typeLabels[type] || "Cashback transaction";
     const service = transaction.serviceName || transaction.serviceCategory || "FAME service";
     const date = formatCashbackDate(transaction.createdAt);
-    const sign = type === "debit" ? "−" : type === "reversal" ? "−" : "+";
+    const sign = type === "debit" || type === "reversal" ? "−" : "+";
 
     row.innerHTML = `
       <div>
@@ -730,13 +660,8 @@ async function loadCashback() {
 
   try {
     const result = await apiRequest("/api/customer/cashback");
-
-    cashbackBalance.textContent =
-      formatNairaAmount(result.cashbackBalanceNaira);
-
-    cashbackTotalEarned.textContent =
-      formatNairaAmount(result.totalEarnedNaira);
-
+    cashbackBalance.textContent = formatNairaAmount(result.cashbackBalanceNaira);
+    cashbackTotalEarned.textContent = formatNairaAmount(result.totalEarnedNaira);
     renderCashbackRates(result.cashbackRates || []);
     renderCashbackHistory(result.transactions || []);
   } catch (error) {
@@ -753,6 +678,152 @@ async function loadCashback() {
     cashbackHistory.appendChild(retryButton);
   }
 }
+
+/* CUSTOMER WALLET */
+
+async function loadWallet() {
+  const balanceElement = document.getElementById("walletBalance");
+  const transactionsElement = document.getElementById("walletTransactions");
+
+  try {
+    const result = await apiRequest("/api/customer/wallet");
+    balanceElement.textContent = formatNaira(result.balanceKobo);
+
+    const transactions = result.transactions || [];
+    transactionsElement.innerHTML = "";
+
+    if (!transactions.length) {
+      transactionsElement.textContent = "No wallet transactions yet.";
+      return;
+    }
+
+    transactions.forEach(function(transaction) {
+      const row = document.createElement("div");
+      row.className = "cashback-row";
+
+      const isDebit = ["payment","withdrawal"].includes(
+        transaction.transaction_type
+      );
+
+      row.innerHTML = `
+        <div>
+          <strong>${escapeHTML(
+            transaction.description || transaction.transaction_type
+          )}</strong>
+          <div class="cashback-meta">
+            ${escapeHTML(formatStatus(transaction.status))}
+            · ${escapeHTML(formatCashbackDate(transaction.created_at))}
+          </div>
+        </div>
+        <div class="cashback-amount">
+          ${isDebit ? "−" : "+"}${formatNaira(transaction.amount_kobo)}
+        </div>
+      `;
+
+      transactionsElement.appendChild(row);
+    });
+  } catch (error) {
+    balanceElement.textContent = "Unavailable";
+    transactionsElement.innerHTML =
+      '<span class="error">' + escapeHTML(error.message) + '</span>';
+  }
+}
+
+async function fundWallet() {
+  const button = document.getElementById("walletCheckoutButton");
+  const message = document.getElementById("walletMessage");
+  const amountInput = document.getElementById("walletAmount");
+  const amountNaira = Number(amountInput.value);
+
+  if (
+    !Number.isFinite(amountNaira) ||
+    !Number.isInteger(amountNaira) ||
+    amountNaira < 100 ||
+    amountNaira > 1000000
+  ) {
+    message.className = "error";
+    message.textContent =
+      "Enter a whole-naira amount between ₦100 and ₦1,000,000.";
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "Preparing Checkout...";
+  message.className = "notice";
+  message.textContent = "Connecting to Flutterwave securely...";
+
+  try {
+    const result = await apiRequest("/api/customer/wallet/checkout", {
+      method:"POST",
+      body:JSON.stringify({amountNaira:amountNaira})
+    });
+
+    if (!result.checkoutUrl) {
+      throw new Error("Flutterwave did not provide a checkout link.");
+    }
+
+    window.location.assign(result.checkoutUrl);
+  } catch (error) {
+    message.className = "error";
+    message.textContent = error.message;
+    button.disabled = false;
+    button.textContent = "Continue to Payment";
+  }
+}
+
+async function verifyReturnedWalletFunding() {
+  const params = new URLSearchParams(window.location.search);
+
+  if (params.get("wallet") !== "return") return;
+
+  const txRef = params.get("tx_ref");
+  const message = document.getElementById("walletMessage");
+
+  if (!txRef) {
+    message.className = "error";
+    message.textContent =
+      "No wallet payment reference was returned. Check your wallet before trying again.";
+    window.history.replaceState({}, document.title, window.location.pathname);
+    return;
+  }
+
+  message.className = "notice";
+  message.textContent = "Verifying your wallet payment securely...";
+
+  try {
+    const result = await apiRequest("/api/customer/wallet/verify", {
+      method:"POST",
+      body:JSON.stringify({tx_ref:txRef})
+    });
+
+    if (result.success && result.paymentStatus === "successful") {
+      message.className = "success";
+      message.textContent =
+        result.message || "Your wallet deposit has been credited.";
+      await loadWallet();
+    } else if (result.testPayment) {
+      message.className = "notice";
+      message.textContent =
+        "Test payment verified. No real wallet funds were added.";
+    } else {
+      message.className = "error";
+      message.textContent =
+        result.message || "Your wallet payment is not yet confirmed.";
+    }
+  } catch (error) {
+    message.className = "error";
+    message.textContent =
+      error.message + " Please check your wallet before attempting another payment.";
+  } finally {
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
+}
+
+document.getElementById("fundWalletButton").addEventListener("click", function() {
+  document.getElementById("walletAmount").focus();
+});
+
+document.getElementById("walletCheckoutButton").addEventListener("click", fundWallet);
 
 async function verifyReturnedPayment() {
   const params = new URLSearchParams(window.location.search);
@@ -818,6 +889,8 @@ document.getElementById("signOutButton").addEventListener("click", async functio
 
 async function initializeDashboard() {
   await verifyReturnedPayment();
+  await verifyReturnedWalletFunding();
+  await loadWallet();
   await loadMarketplace();
   await loadOrders();
   await loadCashback();
