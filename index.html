@@ -5,173 +5,415 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#080808">
+<meta name="description" content="FAME — Excellence Without Limits. Airtime, data, bill payments, gift cards, POS services and business opportunities.">
 <title>FAME | Excellence Without Limits</title>
 <style>
-:root {
-  --purple: #54208B;
-  --gold: #D4AF37;
-  --black: #080808;
-  --white: #FFFFFF;
+:root{
+  --purple:#54208B;
+  --gold:#D4AF37;
+  --black:#080808;
+  --white:#FFFFFF;
+  --panel:#17121D;
+  --muted:#c7c0ce;
 }
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  background: var(--black);
-  color: var(--white);
-  font-family: Arial, sans-serif;
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:85px}
+body{
+  margin:0;
+  background:var(--black);
+  color:var(--white);
+  font-family:Arial,sans-serif;
 }
-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 18px 6%;
-  border-bottom: 1px solid var(--gold);
+header{
+  position:sticky;
+  top:0;
+  z-index:1000;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:15px;
+  padding:15px 5%;
+  background:#100c15;
+  border-bottom:1px solid var(--gold);
 }
-.logo {
-  color: var(--gold);
-  font-size: 28px;
-  font-weight: 900;
-  letter-spacing: 3px;
+.logo{
+  color:var(--gold);
+  font-size:27px;
+  font-weight:900;
+  letter-spacing:2px;
+  white-space:nowrap;
+  text-decoration:none;
 }
-.crown { font-size: 23px; }
-nav a {
-  color: var(--white);
-  text-decoration: none;
-  margin-left: 16px;
-  font-size: 13px;
+.crown{font-size:24px}
+.menu-toggle{
+  display:none;
+  background:var(--purple);
+  color:white;
+  border:1px solid var(--gold);
+  border-radius:6px;
+  padding:9px 13px;
+  font-size:20px;
+  cursor:pointer;
 }
-.hero {
-  text-align: center;
-  padding: 85px 20px;
-  background: linear-gradient(145deg, #54208B, #080808 75%);
+nav{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:wrap;
+  gap:5px;
 }
-.hero .crown {
-  color: var(--gold);
-  font-size: 48px;
+nav a{
+  color:white;
+  text-decoration:none;
+  padding:10px 9px;
+  font-size:12px;
+  border-radius:5px;
+  white-space:nowrap;
 }
-.hero h1 {
-  font-size: clamp(38px, 8vw, 66px);
-  margin: 15px 0;
+nav a:hover,nav a:focus{
+  background:var(--purple);
+  color:var(--gold);
 }
-.hero h1 span { color: var(--gold); }
-.hero p {
-  max-width: 550px;
-  margin: 0 auto 28px;
-  line-height: 1.7;
-  color: #FFFFFF;
+nav a.account-link{
+  border:1px solid var(--gold);
 }
-.button {
-  display: inline-block;
-  padding: 14px 25px;
-  background: var(--gold);
-  color: var(--black);
-  text-decoration: none;
-  font-weight: bold;
-  border-radius: 5px;
+.hero{
+  text-align:center;
+  padding:90px 20px;
+  background:linear-gradient(145deg,#54208B,#080808 75%);
 }
-.section {
-  padding: 55px 6%;
-  text-align: center;
+.hero .crown{
+  color:var(--gold);
+  font-size:50px;
 }
-.section h2 { color: var(--gold); }
-.services {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-  gap: 15px;
-  margin-top: 30px;
+.hero h1{
+  font-size:clamp(38px,8vw,66px);
+  margin:15px 0;
 }
-.service {
-  background: #17121D;
-  border: 1px solid var(--gold);
-  border-radius: 9px;
-  padding: 23px 12px;
+.hero h1 span{color:var(--gold)}
+.hero p{
+  max-width:620px;
+  margin:0 auto 28px;
+  line-height:1.8;
+  color:white;
 }
-.service h3 { color: var(--gold); font-size: 16px; }
-.service p { font-size: 13px; line-height: 1.5; }
-footer {
-  padding: 25px;
-  text-align: center;
-  border-top: 1px solid var(--gold);
-  color: var(--gold);
-  font-size: 13px;
+.button{
+  display:inline-block;
+  padding:14px 23px;
+  background:var(--gold);
+  color:var(--black);
+  text-decoration:none;
+  font-weight:bold;
+  border-radius:5px;
+  margin:5px;
 }
-@media(max-width: 500px) {
-  header { padding: 15px; }
-  nav a { margin-left: 8px; font-size: 11px; }
+.button.outline{
+  background:transparent;
+  border:1px solid var(--gold);
+  color:var(--gold);
+}
+.section{
+  padding:60px 6%;
+  text-align:center;
+}
+.section h2{
+  color:var(--gold);
+  font-size:27px;
+}
+.section-intro{
+  max-width:700px;
+  margin:0 auto;
+  color:var(--muted);
+  line-height:1.8;
+}
+.services{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+  gap:16px;
+  margin-top:32px;
+}
+.service{
+  background:var(--panel);
+  border:1px solid #4b3b55;
+  border-radius:10px;
+  padding:25px 16px;
+  text-align:center;
+  transition:transform .2s,border-color .2s;
+}
+.service:hover{
+  transform:translateY(-4px);
+  border-color:var(--gold);
+}
+.service h3{
+  color:var(--gold);
+  font-size:17px;
+  margin:0 0 12px;
+}
+.service p{
+  font-size:13px;
+  line-height:1.7;
+  color:#e1dce5;
+  margin:0;
+}
+.service .availability{
+  display:inline-block;
+  margin-top:14px;
+  padding:5px 9px;
+  border-radius:20px;
+  background:#30263b;
+  color:#e7d18a;
+  font-size:11px;
+}
+.pos-section{
+  background:linear-gradient(145deg,#21132f,#100c15);
+  border-top:1px solid #4b3b55;
+  border-bottom:1px solid #4b3b55;
+}
+.pos-content{
+  max-width:850px;
+  margin:25px auto 0;
+  line-height:1.8;
+  color:#e5dfea;
+}
+.pos-list{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+  gap:12px;
+  margin:25px 0;
+}
+.pos-item{
+  padding:15px;
+  background:#17121d;
+  border:1px solid #4b3b55;
+  border-radius:8px;
+  color:white;
+  font-size:14px;
+}
+.vendor-section{
+  background:#110d16;
+}
+footer{
+  padding:35px 20px;
+  text-align:center;
+  border-top:1px solid var(--gold);
+  color:var(--gold);
+  font-size:13px;
+}
+footer p{line-height:1.7}
+.footer-links{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:18px;
+  margin:18px 0;
+}
+.footer-links a{
+  color:white;
+  text-decoration:none;
+}
+.footer-links a:hover{color:var(--gold)}
+@media(max-width:900px){
+  header{padding:13px 4%}
+  .menu-toggle{display:block}
+  nav{
+    display:none;
+    position:absolute;
+    top:100%;
+    left:0;
+    right:0;
+    background:#100c15;
+    border-bottom:1px solid var(--gold);
+    padding:12px 18px 18px;
+    flex-direction:column;
+    align-items:stretch;
+    gap:3px;
+  }
+  nav.open{display:flex}
+  nav a{
+    display:block;
+    padding:13px;
+    font-size:14px;
+  }
+}
+@media(max-width:500px){
+  .hero{padding:65px 18px}
+  .section{padding:45px 18px}
+  .section h2{font-size:23px}
+  .services{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .service{padding:19px 10px}
+  .service h3{font-size:15px}
+  .service p{font-size:12px}
 }
 </style>
 </head>
 <body>
 
 <header>
-  <div class="logo"><span class="crown">♛</span> FAME</div>
-  <nav>
-  <nav>
+  <a class="logo" href="#home"><span class="crown">♛</span> FAME</a>
+
+  <button class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mainNav">☰</button>
+
+  <nav id="mainNav">
+    <a href="#home">Home</a>
     <a href="#services">Services</a>
-    <a href="#about">About</a>
-    <a href="login.html">Login</a>
-    <a href="register.html">Register</a>
-  </nav>
-  
+    <a href="#airtime-data">Airtime & Data</a>
+    <a href="#bills">Bills Payment</a>
+    <a href="#digital-services">Gift Cards & PINs</a>
+    <a href="#pos">POS Services</a>
+    <a href="#vendor">Become a Vendor</a>
+    <a href="#about">About FAME</a>
+    <a href="#contact">Contact</a>
+    <a class="account-link" href="login.html">Login</a>
+    <a class="account-link" href="register.html">Register</a>
   </nav>
 </header>
 
-<section class="hero">
+<section class="hero" id="home">
   <div class="crown">♛</div>
   <h1>WELCOME TO <span>FAME</span></h1>
-  <p><strong>EXCELLENCE WITHOUT LIMITS.</strong><br>
-  Your destination for convenient digital services, payments and business opportunities.</p>
+  <p>
+    <strong>EXCELLENCE WITHOUT LIMITS.</strong><br>
+    Your destination for convenient digital services, payments and business opportunities.
+  </p>
   <a class="button" href="#services">EXPLORE OUR SERVICES</a>
+  <a class="button outline" href="register.html">CREATE AN ACCOUNT</a>
 </section>
 
 <section class="section" id="about">
   <h2>One Marketplace. Endless Possibilities.</h2>
-  <p>FAME brings customers and vendors together through a growing marketplace of digital services.</p>
+  <p class="section-intro">
+    FAME brings customers and vendors together through a growing marketplace of digital services. Our goal is to make everyday transactions and business opportunities easier to access.
+  </p>
 </section>
 
 <section class="section" id="services">
   <h2>OUR SERVICES</h2>
+  <p class="section-intro">Explore the services planned for the FAME marketplace.</p>
+
   <div class="services">
-    <div class="service">
+    <div class="service" id="airtime-data">
       <h3>Airtime</h3>
-      <p>Convenient airtime purchases.</p>
+      <p>Convenient airtime purchases across supported mobile networks.</p>
+      <span class="availability">Service category</span>
     </div>
+
     <div class="service">
-      <h3>Data</h3>
-      <p>Mobile data subscriptions.</p>
+      <h3>Mobile Data</h3>
+      <p>Mobile data subscriptions and available data bundles.</p>
+      <span class="availability">Service category</span>
     </div>
-    <div class="service">
+
+    <div class="service" id="bills">
       <h3>Electricity</h3>
-      <p>Electricity bill payments.</p>
+      <p>Electricity bill payments for supported distribution providers.</p>
+      <span class="availability">Service category</span>
     </div>
+
     <div class="service">
       <h3>Cable TV</h3>
-      <p>TV subscription payments.</p>
+      <p>Television subscription payments for supported providers.</p>
+      <span class="availability">Service category</span>
     </div>
-    <div class="service">
+
+    <div class="service" id="digital-services">
       <h3>Gift Cards</h3>
-      <p>Digital gift cards and vouchers.</p>
+      <p>Digital gift cards and vouchers through approved suppliers.</p>
+      <span class="availability">Service category</span>
     </div>
+
     <div class="service">
-      <h3>Exam Pins</h3>
-      <p>Educational pins and e-vouchers.</p>
+      <h3>Exam PINs</h3>
+      <p>Educational examination PINs and electronic vouchers.</p>
+      <span class="availability">Service category</span>
     </div>
+
     <div class="service">
-      <h3>POS Services</h3>
-      <p>Agent and payment services through authorised partners.</p>
+      <h3>Airtime to Cash</h3>
+      <p>Supported airtime conversion services through authorised providers.</p>
+      <span class="availability">Planned service</span>
     </div>
+
     <div class="service">
-      <h3>More Services</h3>
-      <p>More digital solutions coming to FAME.</p>
+      <h3>Recharge PIN Printing</h3>
+      <p>Recharge PIN distribution and printing opportunities for vendors.</p>
+      <span class="availability">Planned service</span>
     </div>
   </div>
 </section>
 
+<section class="section pos-section" id="pos">
+  <h2>FAME POS SERVICES</h2>
+  <p class="section-intro">
+    Access convenient POS and agent banking opportunities through authorised service partners.
+  </p>
+
+  <div class="pos-content">
+    <div class="pos-list">
+      <div class="pos-item">POS Agent Registration</div>
+      <div class="pos-item">Cash Withdrawals</div>
+      <div class="pos-item">Cash Deposits</div>
+      <div class="pos-item">Bank Transfers</div>
+      <div class="pos-item">POS Terminal Requests</div>
+      <div class="pos-item">Transaction Records</div>
+    </div>
+    <p>
+      POS transactions and terminal services will be made available subject to partner authorisation, service availability and applicable requirements.
+    </p>
+    <a class="button" href="register.html">JOIN FAME</a>
+  </div>
+</section>
+
+<section class="section vendor-section" id="vendor">
+  <h2>GROW YOUR BUSINESS WITH FAME</h2>
+  <p class="section-intro">
+    Join the FAME marketplace as a vendor, submit your services for review and manage your business through your vendor dashboard.
+  </p>
+  <a class="button" href="register.html">BECOME A VENDOR</a>
+</section>
+
+<section class="section" id="contact">
+  <h2>CONTACT & SUPPORT</h2>
+  <p class="section-intro">
+    FAME is building a marketplace designed to serve customers and business owners. Registered users will be able to access support through the platform as support services become available.
+  </p>
+  <a class="button outline" href="login.html">ACCESS YOUR ACCOUNT</a>
+</section>
+
 <footer>
-  <p>♛ FAME</p>
-  <p>EXCELLENCE WITHOUT LIMITS</p>
+  <p><strong>♛ FAME</strong></p>
+  <p>EXCELLENCE WITHOUT LIMITS.</p>
+  <div class="footer-links">
+    <a href="#home">Home</a>
+    <a href="#services">Services</a>
+    <a href="#pos">POS Services</a>
+    <a href="#vendor">Become a Vendor</a>
+    <a href="#about">About</a>
+    <a href="#contact">Contact</a>
+    <a href="login.html">Login</a>
+  </div>
   <p>© 2026 FAME. All Rights Reserved.</p>
 </footer>
+
+<script>
+const menuToggle=document.getElementById("menuToggle");
+const mainNav=document.getElementById("mainNav");
+
+menuToggle.addEventListener("click",function(){
+  const isOpen=mainNav.classList.toggle("open");
+  menuToggle.setAttribute("aria-expanded",String(isOpen));
+  menuToggle.setAttribute("aria-label",isOpen?"Close navigation menu":"Open navigation menu");
+  menuToggle.textContent=isOpen?"✕":"☰";
+});
+
+mainNav.querySelectorAll("a").forEach(link=>{
+  link.addEventListener("click",()=>{
+    mainNav.classList.remove("open");
+    menuToggle.setAttribute("aria-expanded","false");
+    menuToggle.setAttribute("aria-label","Open navigation menu");
+    menuToggle.textContent="☰";
+  });
+});
+</script>
 
 </body>
 </html>
