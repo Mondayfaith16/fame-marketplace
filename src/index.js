@@ -95,6 +95,7 @@ export default {
       "/vendor.html": "vendor",
       "/admin.html": "admin"
     };
+
     const dashboards = {
       customer: "/customer.html",
       vendor: "/vendor.html",
@@ -102,14 +103,17 @@ export default {
     };
 
     const requiredRole = protectedPages[path];
+
     if (requiredRole && ["GET", "HEAD"].includes(method)) {
       try {
         const user = await getSessionUser(request, env);
+
         if (!user) {
           const loginUrl = new URL("/login.html", url.origin);
           loginUrl.searchParams.set("next", url.pathname + url.search);
           return Response.redirect(loginUrl.toString(), 302);
         }
+
         if (user.account_type !== requiredRole) {
           const destination = dashboards[user.account_type];
           if (!destination) return new Response("Access denied.", { status: 403 });
@@ -129,30 +133,39 @@ export default {
     if (path === "/api/admin/setup" && method === "POST") {
       try {
         if (!env.FAME_ADMIN_SETUP_SECRET) return jsonError("Administrator setup is not configured.", 503);
+
         const data = await request.json();
+
         if (!constantTimeEqual(String(data.setupSecret || ""), env.FAME_ADMIN_SETUP_SECRET)) {
           return jsonError("Administrator setup authorization failed.", 403);
         }
+
         const fullName = String(data.fullName || "").trim();
         const email = String(data.email || "").trim().toLowerCase();
         const phone = String(data.phone || "").trim();
         const country = String(data.country || "").trim();
         const password = String(data.password || "");
+
         if (!fullName || !email || !phone || !country || !password) return jsonError("Please complete all required fields.");
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonError("Please enter a valid email address.");
         if (password.length < 10) return jsonError("Password must contain at least 10 characters.");
+
         const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE account_type = 'admin'").first();
         if (Number(count.total) > 0) return jsonError("Platform Owner setup has already been completed.", 409);
+
         const existing = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first();
         if (existing) return jsonError("An account with this email already exists.", 409);
+
         const id = crypto.randomUUID();
         const passwordHash = await hashPassword(password);
+
         const results = await env.DB.batch([
           env.DB.prepare(`
             INSERT INTO users (id, full_name, email, phone, country, account_type, password_hash)
             SELECT ?, ?, ?, ?, ?, 'admin', ?
             WHERE NOT EXISTS (SELECT 1 FROM users WHERE account_type = 'admin')
           `).bind(id, fullName, email, phone, country, passwordHash),
+
           env.DB.prepare(`
             INSERT INTO wallets (id, user_id, currency)
             SELECT ?, ?, 'NGN'
@@ -160,16 +173,21 @@ export default {
             AND NOT EXISTS (SELECT 1 FROM wallets WHERE user_id = ? AND currency = 'NGN')
           `).bind(id, id, id, id)
         ]);
+
         if (Number(results[0]?.meta?.changes || 0) !== 1) return jsonError("Platform Owner setup has already been completed.", 409);
-        return Response.json({ success: true, message: "Your FAME Platform Owner account has been created. You can now sign in." }, { status: 201, headers: privateHeaders() });
+
+        return Response.json({
+          success: true,
+          message: "Your FAME Platform Owner account has been created. You can now sign in."
+        }, { status: 201, headers: privateHeaders() });
+
       } catch (error) {
         console.error("FAME administrator setup error:", error);
         if (error.message?.toLowerCase().includes("unique")) return jsonError("An account with this email already exists.", 409);
         return jsonError("Administrator setup failed. Please try again.", 500);
       }
-    }
-
-    // CUSTOMER MARKETPLACE
+          }
+        // CUSTOMER MARKETPLACE
     if (path === "/api/customer/services" && method === "GET") {
       try {
         const user = await getSessionUser(request, env);
@@ -246,14 +264,14 @@ export default {
         return jsonError("Unable to create your order. Please try again.", 500);
       }
     }
-        // FLUTTERWAVE CHECKOUT
+
+    // FLUTTERWAVE CHECKOUT
     if (path === "/api/customer/payments/checkout" && method === "POST") {
       try {
         const user = await getSessionUser(request, env);
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         if (!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured yet.", 503);
-
         const data = await request.json();
         const orderId = String(data.orderId || "").trim();
         if (!orderId || orderId.length > 100) return jsonError("A valid order ID is required.");
@@ -264,7 +282,6 @@ export default {
           WHERE id = ? AND customer_user_id = ?
           LIMIT 1
         `).bind(orderId, user.id).first();
-
         if (!order) return jsonError("Order not found in your account.", 404);
         if (order.status !== "pending_payment") {
           if (["paid", "processing", "completed"].includes(order.status)) {
@@ -272,7 +289,6 @@ export default {
           }
           return jsonError("This order is not available for payment.", 409);
         }
-
         const amountKobo = Number(order.total_amount_kobo);
         if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) {
           return jsonError("The order amount is invalid.", 409);
@@ -283,19 +299,16 @@ export default {
           WHERE id = ? AND account_type = 'customer' AND status = 'active'
           LIMIT 1
         `).bind(user.id).first();
-
         if (!customer) return jsonError("Your customer account could not be verified.", 403);
 
         const paymentReference = `FAME-${crypto.randomUUID()}`;
         const paymentId = crypto.randomUUID();
-
         await env.DB.prepare(`
           INSERT INTO customer_order_payments (
             id, customer_order_id, user_id, provider,
             payment_reference, amount_kobo, currency, status
           ) VALUES (?, ?, ?, 'flutterwave', ?, ?, 'NGN', 'pending')
         `).bind(paymentId, order.id, user.id, paymentReference, amountKobo).run();
-
         let providerResponse;
         try {
           providerResponse = await fetch("https://api.flutterwave.com/v3/payments", {
@@ -329,10 +342,8 @@ export default {
           `).bind(paymentId).run();
           return jsonError("Unable to connect to the payment service. Please try again.", 502);
         }
-
         const providerData = await providerResponse.json().catch(() => ({}));
         const checkoutUrl = providerData?.data?.link;
-
         if (!providerResponse.ok || providerData.status !== "success" ||
             typeof checkoutUrl !== "string" || !checkoutUrl.startsWith("https://")) {
           console.error("FAME Flutterwave checkout rejected:", providerData?.message || providerResponse.status);
@@ -343,13 +354,11 @@ export default {
           `).bind(paymentId).run();
           return jsonError("The payment service could not create checkout. Please try again.", 502);
         }
-
         await env.DB.prepare(`
           UPDATE customer_order_payments
           SET checkout_url = ?, updated_at = CURRENT_TIMESTAMP
           WHERE id = ? AND status = 'pending'
         `).bind(checkoutUrl, paymentId).run();
-
         return Response.json({
           success: true,
           checkoutUrl,
@@ -361,8 +370,7 @@ export default {
         return jsonError("Unable to start payment. Please try again.", 500);
       }
     }
-
-    // FLUTTERWAVE PAYMENT VERIFICATION AND MARKETPLACE ACCOUNTING
+        // FLUTTERWAVE PAYMENT VERIFICATION AND MARKETPLACE ACCOUNTING
     if (path === "/api/customer/payments/verify" && method === "POST") {
       try {
         const user = await getSessionUser(request, env);
@@ -426,7 +434,6 @@ export default {
 
         const expectedAmountKobo = Number(payment.amount_kobo);
         const receivedAmount = Number(paid.amount);
-
         const verified =
           paid.status === "successful" &&
           paid.tx_ref === paymentReference &&
@@ -508,8 +515,7 @@ export default {
             message: "Test payment confirmed. No real vendor earnings or commission records were created."
           }, { headers: privateHeaders() });
         }
-
-        const rate = await env.DB.prepare(`
+                const rate = await env.DB.prepare(`
           SELECT rate_percent
           FROM commission_rates
           WHERE status = 'active'
@@ -679,7 +685,7 @@ export default {
         console.error("FAME Flutterwave payment verification error:", error);
         return jsonError("Unable to verify payment. Please try again.", 500);
       }
-            }
+    }
         // CUSTOMER ORDER HISTORY
     if (path === "/api/customer/orders" && method === "GET") {
       try {
@@ -714,7 +720,6 @@ export default {
         return jsonError("Unable to load your order history.", 500);
       }
     }
-
     // VENDOR EARNINGS SUMMARY
     if (path === "/api/vendor/summary" && method === "GET") {
       try {
@@ -725,7 +730,6 @@ export default {
           SELECT id, business_name, verification_status
           FROM vendors WHERE user_id = ? LIMIT 1
         `).bind(user.id).first();
-
         if (!vendor) return jsonError("Your vendor profile was not found.", 404);
 
         const [sales, commissions, wallet, pending] = await Promise.all([
@@ -735,13 +739,11 @@ export default {
             FROM marketplace_service_transactions
             WHERE vendor_id = ? AND status = 'successful'
           `).bind(vendor.id).first(),
-
           env.DB.prepare(`
             SELECT COALESCE(SUM(commission_amount_kobo), 0) AS total_commission_kobo
             FROM marketplace_vendor_commissions
             WHERE vendor_id = ? AND status IN ('pending','earned','paid')
           `).bind(vendor.id).first(),
-
           env.DB.prepare(`
             SELECT COALESCE(SUM(
               CASE
@@ -753,7 +755,6 @@ export default {
             FROM wallet_transactions
             WHERE user_id = ? AND status = 'successful'
           `).bind(user.id).first(),
-
           env.DB.prepare(`
             SELECT COALESCE(SUM(amount_kobo), 0) AS pending_earnings_kobo
             FROM wallet_transactions
@@ -781,7 +782,6 @@ export default {
         return jsonError("Unable to load your earnings summary.", 500);
       }
     }
-
     // VENDOR ORDERS
     if (path === "/api/vendor/orders" && method === "GET") {
       try {
@@ -832,28 +832,23 @@ export default {
         return jsonError("Unable to load your orders. Please try again.", 500);
       }
     }
-
     // ADMIN STATISTICS
     if (path === "/api/admin/stats" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
-
         const [customers, vendors, transactions, successful, commissions, payments, unpaid] = await Promise.all([
           env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE account_type = 'customer'").first(),
           env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE account_type = 'vendor'").first(),
-
           env.DB.prepare(`
             SELECT
               (SELECT COUNT(*) FROM service_transactions) +
               (SELECT COUNT(*) FROM marketplace_service_transactions) AS total
           `).first(),
-
           env.DB.prepare(`
             SELECT
               (SELECT COUNT(*) FROM service_transactions WHERE LOWER(TRIM(status)) = 'successful') +
               (SELECT COUNT(*) FROM marketplace_service_transactions WHERE status = 'successful') AS total
           `).first(),
-
           env.DB.prepare(`
             SELECT
               (SELECT COALESCE(SUM(commission_amount_kobo), 0)
@@ -861,16 +856,13 @@ export default {
               (SELECT COALESCE(SUM(commission_amount_kobo), 0)
                FROM marketplace_vendor_commissions WHERE status IN ('earned','paid')) AS total
           `).first(),
-
           env.DB.prepare(`
             SELECT
               (SELECT COUNT(*) FROM payment_records) +
               (SELECT COUNT(*) FROM customer_order_payments) AS total
           `).first(),
-
           env.DB.prepare("SELECT COUNT(*) AS total FROM customer_orders WHERE status = 'pending_payment'").first()
         ]);
-
         return Response.json({
           success: true,
           customers: Number(customers?.total || 0),
@@ -886,7 +878,6 @@ export default {
         return jsonError("Unable to load platform statistics.", 500);
       }
     }
-
     // ADMIN CUSTOMERS
     if (path === "/api/admin/customers" && method === "GET") {
       try {
@@ -902,7 +893,6 @@ export default {
         return jsonError("Unable to retrieve customer accounts.", 500);
       }
     }
-
     // ADMIN VENDORS
     if (path === "/api/admin/vendors" && method === "GET") {
       try {
@@ -921,7 +911,6 @@ export default {
         return jsonError("Unable to retrieve vendor accounts.", 500);
       }
     }
-
     // ADMIN VENDOR SERVICES
     if (path === "/api/admin/products" && method === "GET") {
       try {
@@ -940,8 +929,8 @@ export default {
         console.error("FAME admin product listing error:", error);
         return jsonError("Unable to retrieve vendor services.", 500);
       }
-          }
-        // ADMIN SERVICE APPROVAL
+    }
+    // ADMIN SERVICE APPROVAL
     if (path === "/api/admin/product-review" && method === "POST") {
       try {
         const user = await requireAdmin(request, env);
@@ -991,8 +980,7 @@ export default {
         return jsonError("Unable to review this service. Please try again.", 500);
       }
     }
-
-    // ADMIN VENDOR VERIFICATION
+        // ADMIN VENDOR VERIFICATION
     if (path === "/api/admin/vendor-verification" && method === "POST") {
       try {
         const user = await requireAdmin(request, env);
@@ -1034,7 +1022,6 @@ export default {
         return jsonError("Unable to update vendor verification. Please try again.", 500);
       }
     }
-
     // ADMIN TRANSACTIONS
     if (path === "/api/admin/transactions" && method === "GET") {
       try {
@@ -1049,7 +1036,6 @@ export default {
             LEFT JOIN users u ON u.id = COALESCE(o.customer_id, p.user_id)
             ORDER BY p.created_at DESC LIMIT 200
           `).all(),
-
           env.DB.prepare(`
             SELECT t.id, t.provider_reference, t.amount_kobo, t.status, t.created_at,
                    t.service_id, u.full_name AS customer_name, u.email AS customer_email,
@@ -1060,7 +1046,6 @@ export default {
             LEFT JOIN vendor_products vp ON vp.id = t.service_id
             ORDER BY t.created_at DESC LIMIT 200
           `).all(),
-
           env.DB.prepare(`
             SELECT o.id, o.quantity, o.total_amount_kobo, o.status, o.created_at,
                    u.full_name AS customer_name, v.business_name, p.name AS service_name
@@ -1070,7 +1055,6 @@ export default {
             LEFT JOIN vendor_products p ON p.id = o.product_id
             ORDER BY o.created_at DESC LIMIT 200
           `).all(),
-
           env.DB.prepare(`
             SELECT cp.id, cp.customer_order_id AS order_id, cp.provider,
                    cp.payment_reference AS provider_reference,
@@ -1081,7 +1065,6 @@ export default {
             LEFT JOIN users u ON u.id = cp.user_id
             ORDER BY cp.created_at DESC LIMIT 200
           `).all(),
-
           env.DB.prepare(`
             SELECT t.id, t.customer_order_id AS order_id, t.payment_reference,
                    t.amount_kobo, t.status, t.created_at, t.vendor_id,
@@ -1095,7 +1078,6 @@ export default {
             ORDER BY t.created_at DESC LIMIT 200
           `).all()
         ]);
-
         return Response.json({
           success: true,
           payments: payments.results,
@@ -1109,12 +1091,10 @@ export default {
         return jsonError("Unable to retrieve transaction records.", 500);
       }
     }
-
     // ADMIN COMMISSIONS
     if (path === "/api/admin/commissions" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
-
         const [legacy, marketplace] = await Promise.all([
           env.DB.prepare(`
             SELECT c.id, c.vendor_id, c.order_id,
@@ -1126,7 +1106,6 @@ export default {
             LEFT JOIN users u ON u.id = v.user_id
             ORDER BY c.created_at DESC LIMIT 200
           `).all(),
-
           env.DB.prepare(`
             SELECT c.id, c.vendor_id, c.customer_order_id AS order_id,
                    c.product_id, c.sale_amount_kobo, c.commission_amount_kobo,
@@ -1138,12 +1117,10 @@ export default {
             ORDER BY c.created_at DESC LIMIT 200
           `).all()
         ]);
-
         const commissions = [
           ...marketplace.results.map(row => ({ ...row, record_type: "marketplace" })),
           ...legacy.results.map(row => ({ ...row, record_type: "legacy" }))
         ].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 200);
-
         return Response.json({
           success: true,
           total: commissions.length,
@@ -1154,7 +1131,6 @@ export default {
         return jsonError("Unable to retrieve commission records.", 500);
       }
     }
-
     // ADMIN COMMISSION RATE SETTINGS
     if (path === "/api/admin/commission-rates" && method === "GET") {
       try {
@@ -1180,19 +1156,16 @@ export default {
         return jsonError("Unable to retrieve commission settings.", 500);
       }
     }
-
     // ADMIN COMMISSION RATE SETTINGS: CREATE OR UPDATE
     if (path === "/api/admin/commission-rates" && method === "POST") {
       try {
         const user = await requireAdmin(request, env);
         if (!user) return jsonError("Administrator access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
-
         const data = await request.json();
         const scope = String(data.scope || "").trim().toLowerCase();
         const scopeKey = String(data.scopeKey || "").trim();
         const rate = Number(data.ratePercent);
-
         if (!["default", "category", "product", "vendor"].includes(scope)) {
           return jsonError("Choose a valid commission scope.");
         }
@@ -1205,7 +1178,6 @@ export default {
         if (scope !== "default" && (!scopeKey || scopeKey.length > 150)) {
           return jsonError("A valid category, product or vendor ID is required.");
         }
-
         if (scope === "vendor") {
           const exists = await env.DB.prepare("SELECT id FROM vendors WHERE id = ? LIMIT 1").bind(scopeKey).first();
           if (!exists) return jsonError("Vendor not found.", 404);
@@ -1214,14 +1186,12 @@ export default {
           const exists = await env.DB.prepare("SELECT id FROM vendor_products WHERE id = ? LIMIT 1").bind(scopeKey).first();
           if (!exists) return jsonError("Service product not found.", 404);
         }
-
         const existing = await env.DB.prepare(`
           SELECT id FROM commission_rates WHERE scope = ? AND scope_key = ? LIMIT 1
         `).bind(scope, scopeKey).first();
 
         const id = existing?.id || crypto.randomUUID();
         const action = existing ? "commission_rate_updated" : "commission_rate_created";
-
         await env.DB.batch([
           env.DB.prepare(`
             INSERT INTO commission_rates (id, scope, scope_key, rate_percent, status, updated_at)
@@ -1231,12 +1201,10 @@ export default {
               status = 'active',
               updated_at = CURRENT_TIMESTAMP
           `).bind(id, scope, scopeKey, rate),
-
           auditInsert(env, user.id, action, "commission_rate", id, {
             scope, scopeKey, ratePercent: rate
           })
         ]);
-
         return Response.json({
           success: true,
           message: "Commission rate saved successfully.",
@@ -1247,7 +1215,6 @@ export default {
         return jsonError("Unable to save commission settings.", 500);
       }
     }
-
     // ADMIN PLATFORM SERVICE CATALOGUE
     if (path === "/api/admin/service-catalog" && method === "GET") {
       try {
@@ -1262,7 +1229,6 @@ export default {
         return jsonError("Unable to retrieve the platform service catalogue.", 500);
       }
     }
-
     // ADMIN CATALOGUE SERVICE STATUS
     if (path === "/api/admin/service-catalog/status" && method === "PATCH") {
       try {
@@ -1288,8 +1254,7 @@ export default {
         return jsonError("Unable to update catalogue service status.", 500);
       }
     }
-
-    // ADMIN WITHDRAWAL REQUESTS
+        // ADMIN WITHDRAWAL REQUESTS
     if (path === "/api/admin/withdrawals" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
@@ -1307,7 +1272,6 @@ export default {
         return jsonError("Unable to retrieve withdrawal requests.", 500);
       }
     }
-
     // ADMIN WITHDRAWAL APPROVAL OR REJECTION
     if (path === "/api/admin/withdrawals/review" && method === "POST") {
       try {
@@ -1347,7 +1311,6 @@ export default {
         return jsonError("Unable to review this withdrawal request.", 500);
       }
     }
-
     // ADMIN SUPPORT TICKETS
     if (path === "/api/admin/support-tickets" && method === "GET") {
       try {
@@ -1368,7 +1331,6 @@ export default {
         return jsonError("Unable to retrieve support tickets.", 500);
       }
     }
-
     // ADMIN SUPPORT TICKET STATUS
     if (path === "/api/admin/support-tickets/status" && method === "PATCH") {
       try {
@@ -1393,6 +1355,7 @@ export default {
         console.error("FAME support ticket status update error:", error);
         return jsonError("Unable to update support ticket status.", 500);
       }
+    }
           }
         // VENDOR BUSINESS PROFILE: GET
     if (path === "/api/vendor/profile" && method === "GET") {
@@ -1410,7 +1373,6 @@ export default {
         return jsonError("Unable to load your business profile.", 500);
       }
     }
-
     // VENDOR BUSINESS PROFILE: UPDATE
     if (path === "/api/vendor/profile" && method === "PUT") {
       try {
@@ -1441,7 +1403,6 @@ export default {
         return jsonError("Unable to update your business profile. Please try again.", 500);
       }
     }
-
     // VENDOR SERVICES: LIST
     if (path === "/api/vendor/products" && method === "GET") {
       try {
@@ -1465,7 +1426,6 @@ export default {
         return jsonError("Unable to retrieve your services.", 500);
       }
     }
-
     // VENDOR SERVICES: CREATE
     if (path === "/api/vendor/products" && method === "POST") {
       try {
@@ -1504,7 +1464,6 @@ export default {
         return jsonError("Unable to add your service. Please try again.", 500);
       }
     }
-
     // VENDOR SERVICES: EDIT
     if (path === "/api/vendor/products" && method === "PUT") {
       try {
@@ -1540,7 +1499,6 @@ export default {
         return jsonError("Unable to update your service. Please try again.", 500);
       }
     }
-
     // VENDOR SERVICES: ACTIVATE OR DEACTIVATE
     if (path === "/api/vendor/products/status" && method === "PATCH") {
       try {
@@ -1578,7 +1536,6 @@ export default {
         return jsonError("Unable to change service status. Please try again.", 500);
       }
     }
-
     // ADMIN AUDIT LOGS
     if (path === "/api/admin/audit-logs" && method === "GET") {
       try {
@@ -1596,7 +1553,6 @@ export default {
         return jsonError("Unable to retrieve audit records.", 500);
       }
     }
-
     // ADMIN DATABASE DIAGNOSTIC
     if (path === "/api/database-test" && method === "GET") {
       try {
@@ -1611,7 +1567,6 @@ export default {
         return jsonError("Database test failed.", 500);
       }
     }
-
     // SECURE LOGOUT
     if (path === "/api/logout" && method === "POST") {
       try {
@@ -1631,7 +1586,6 @@ export default {
         return jsonError("Unable to sign out. Please try again.", 500);
       }
     }
-
     // LOGIN
     if (path === "/api/login" && method === "POST") {
       try {
@@ -1667,7 +1621,6 @@ export default {
         return jsonError("Login failed. Please try again.", 500);
       }
     }
-
     // PUBLIC CUSTOMER AND VENDOR REGISTRATION
     if (path === "/api/register" && method === "POST") {
       try {
@@ -1681,7 +1634,6 @@ export default {
         const businessName = String(data.businessName || "").trim();
         const businessPhone = String(data.businessPhone || "").trim();
         const businessAddress = String(data.businessAddress || "").trim();
-
         if (!fullName || !email || !phone || !country || !accountType || !password) return jsonError("Please complete all required personal information.");
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonError("Please enter a valid email address.");
         if (!["customer", "vendor"].includes(accountType)) return jsonError("Invalid account type.");
@@ -1693,7 +1645,6 @@ export default {
             fullName.length > 150 || email.length > 254 || phone.length > 30 || country.length > 100) {
           return jsonError("One or more registration fields are too long.");
         }
-
         const userId = crypto.randomUUID();
         const walletId = crypto.randomUUID();
         const vendorId = crypto.randomUUID();
@@ -1724,7 +1675,6 @@ export default {
         return jsonError("Registration failed. Please try again.", 500);
       }
     }
-
     // WEBSITE ASSETS
     const assetResponse = await env.ASSETS.fetch(request);
     if (protectedPages[path]) {
