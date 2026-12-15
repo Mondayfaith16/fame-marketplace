@@ -726,6 +726,95 @@ export default {
         return jsonError("Unable to verify payment. Please try again.", 500);
       }
     }
+    
+    // VENDOR EARNINGS SUMMARY
+    if (path === "/api/vendor/summary" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "vendor") {
+          return jsonError("Vendor access required.", 403);
+        }
+
+        const vendor = await env.DB.prepare(`
+          SELECT id
+          FROM vendors
+          WHERE user_id = ?
+          LIMIT 1
+        `).bind(user.id).first();
+
+        if (!vendor) {
+          return jsonError("Your vendor profile was not found.", 404);
+        }
+
+        const [
+          sales,
+          transactions,
+          services,
+          available,
+          pending,
+          commissions
+        ] = await Promise.all([
+          env.DB.prepare(`
+            SELECT COALESCE(SUM(amount_kobo), 0) AS total
+            FROM marketplace_service_transactions
+            WHERE vendor_id = ?
+              AND status = 'successful'
+          `).bind(vendor.id).first(),
+
+          env.DB.prepare(`
+            SELECT COUNT(*) AS total
+            FROM marketplace_service_transactions
+            WHERE vendor_id = ?
+              AND status = 'successful'
+          `).bind(vendor.id).first(),
+
+          env.DB.prepare(`
+            SELECT COUNT(*) AS total
+            FROM vendor_products
+            WHERE vendor_id = ?
+          `).bind(vendor.id).first(),
+
+          env.DB.prepare(`
+            SELECT COALESCE(SUM(amount_kobo), 0) AS total
+            FROM wallet_transactions
+            WHERE user_id = ?
+              AND transaction_type = 'vendor_earning'
+              AND status = 'successful'
+          `).bind(user.id).first(),
+
+          env.DB.prepare(`
+            SELECT COALESCE(SUM(amount_kobo), 0) AS total
+            FROM wallet_transactions
+            WHERE user_id = ?
+              AND transaction_type = 'vendor_earning'
+              AND status = 'pending'
+          `).bind(user.id).first(),
+
+          env.DB.prepare(`
+            SELECT COALESCE(SUM(commission_amount_kobo), 0) AS total
+            FROM marketplace_vendor_commissions
+            WHERE vendor_id = ?
+              AND status IN ('earned', 'paid')
+          `).bind(vendor.id).first()
+        ]);
+
+        return Response.json({
+          success: true,
+          currency: "NGN",
+          totalSalesNaira: Number(sales?.total || 0) / 100,
+          transactionCount: Number(transactions?.total || 0),
+          serviceCount: Number(services?.total || 0),
+          availableBalanceNaira: Number(available?.total || 0) / 100,
+          pendingEarningsNaira: Number(pending?.total || 0) / 100,
+          totalCommissionNaira: Number(commissions?.total || 0) / 100
+        }, { headers: privateHeaders() });
+
+      } catch (error) {
+        console.error("FAME vendor earnings summary error:", error);
+        return jsonError("Unable to load your earnings summary.", 500);
+      }
+    }
         // VENDOR ORDER LIST
     if (path === "/api/vendor/orders" && method === "GET") {
       try {
