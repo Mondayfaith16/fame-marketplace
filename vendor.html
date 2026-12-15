@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -72,6 +71,9 @@ a.action-link {color:inherit;text-decoration:none;display:block}
 a.action-link:focus {outline:2px solid var(--gold);outline-offset:4px}
 .order-meta {color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .order-total {color:var(--gold);font-weight:bold;font-size:17px}
+.payment-success {color:#8FE0AA!important;font-weight:bold}
+.payment-pending {color:#F3D77A!important;font-weight:bold}
+.payment-failed {color:#FF9999!important;font-weight:bold}
 </style>
 </head>
 <body>
@@ -158,7 +160,7 @@ a.action-link:focus {outline:2px solid var(--gold);outline-offset:4px}
     <h2>My Orders</h2>
     <p>Orders placed by customers for services belonging to your business.</p>
     <div class="notice">
-      Orders are currently awaiting payment. FAME has not yet connected live payment processing, so an order is not proof that payment has been received.
+      Payment statuses below reflect the payment information available to FAME. Only orders marked Successful have been verified. Test-mode payments are simulations and do not represent real funds.
     </div>
     <div id="ordersMessage" class="message">Loading your orders...</div>
     <div id="ordersList"></div>
@@ -286,6 +288,58 @@ function readableStatus(value) {
   return String(value || "pending").replaceAll("_", " ");
 }
 
+function getOrderPaymentStatus(order) {
+  const orderState = String(order.status || "").trim().toLowerCase();
+
+  // FAME marks an order as paid only after payment verification.
+  if (["paid", "successful", "completed"].includes(orderState)) {
+    return {
+      text: "Successful",
+      className: "payment-success"
+    };
+  }
+
+  const rawPaymentStatus =
+    order.payment_status ??
+    order.paymentStatus ??
+    order.payment_state ??
+    order.paymentState ??
+    order.payment_status_text ??
+    order.payment?.status ??
+    "";
+
+  const paymentState = String(rawPaymentStatus)
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+
+  if (["successful", "success", "paid", "completed", "complete", "verified"].includes(paymentState)) {
+    return {
+      text: "Successful",
+      className: "payment-success"
+    };
+  }
+
+  if (["failed", "failure", "cancelled", "canceled", "reversed"].includes(paymentState)) {
+    return {
+      text: "Failed",
+      className: "payment-failed"
+    };
+  }
+
+  if (["refunded", "refund"].includes(paymentState)) {
+    return {
+      text: "Refunded",
+      className: "payment-failed"
+    };
+  }
+
+  return {
+    text: "Pending — awaiting payment",
+    className: "payment-pending"
+  };
+}
+
 async function loadOrders() {
   const container = document.getElementById("ordersList");
   const message = document.getElementById("ordersMessage");
@@ -330,7 +384,9 @@ async function loadOrders() {
       orderStatus.textContent = "Order status: " + readableStatus(order.status);
 
       const paymentStatus = document.createElement("p");
-      paymentStatus.textContent = "Payment status: Unpaid — awaiting payment";
+      const paymentResult = getOrderPaymentStatus(order);
+      paymentStatus.textContent = "Payment status: " + paymentResult.text;
+      paymentStatus.className = paymentResult.className;
 
       const date = document.createElement("p");
       date.className = "order-meta";
