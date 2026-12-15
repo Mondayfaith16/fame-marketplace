@@ -189,6 +189,54 @@ export default {
         return jsonError("Unable to load marketplace services.", 500);
       }
     }
+        // CUSTOMER ORDER HISTORY
+    if (path === "/api/customer/orders" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "customer") {
+          return jsonError("Customer access required.", 403);
+        }
+
+        const result = await env.DB.prepare(`
+          SELECT
+            o.id,
+            o.product_id,
+            o.quantity,
+            o.unit_price_kobo,
+            o.total_amount_kobo,
+            o.status,
+            o.created_at,
+            p.name AS service_name,
+            p.category AS service_category,
+            v.business_name,
+            (
+              SELECT cp.status
+              FROM customer_order_payments cp
+              WHERE cp.customer_order_id = o.id
+                AND cp.user_id = o.customer_user_id
+              ORDER BY cp.created_at DESC
+              LIMIT 1
+            ) AS payment_status
+          FROM customer_orders o
+          LEFT JOIN vendor_products p ON p.id = o.product_id
+          LEFT JOIN vendors v ON v.id = o.vendor_id
+          WHERE o.customer_user_id = ?
+          ORDER BY o.created_at DESC
+          LIMIT 100
+        `).bind(user.id).all();
+
+        return Response.json({
+          success: true,
+          total: result.results.length,
+          orders: result.results
+        }, { headers: privateHeaders() });
+
+      } catch (error) {
+        console.error("FAME customer order history error:", error);
+        return jsonError("Unable to load your orders.", 500);
+      }
+    }
     // CUSTOMER ORDER CREATION
     if (path === "/api/customer/orders" && method === "POST") {
       try {
