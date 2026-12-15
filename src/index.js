@@ -246,8 +246,7 @@ export default {
         return jsonError("Unable to create your order. Please try again.", 500);
       }
     }
-
-    // FLUTTERWAVE CHECKOUT
+        // FLUTTERWAVE CHECKOUT
     if (path === "/api/customer/payments/checkout" && method === "POST") {
       try {
         const user = await getSessionUser(request, env);
@@ -363,7 +362,7 @@ export default {
       }
     }
 
-    // FLUTTERWAVE PAYMENT VERIFICATION
+    // FLUTTERWAVE PAYMENT VERIFICATION AND MARKETPLACE ACCOUNTING
     if (path === "/api/customer/payments/verify" && method === "POST") {
       try {
         const user = await getSessionUser(request, env);
@@ -373,6 +372,7 @@ export default {
 
         const data = await request.json();
         const paymentReference = String(data.tx_ref || "").trim();
+
         if (!paymentReference || paymentReference.length > 150 || !paymentReference.startsWith("FAME-")) {
           return jsonError("A valid payment reference is required.");
         }
@@ -424,25 +424,18 @@ export default {
           return jsonError("Payment verification is not yet available. Please try again.", 502);
         }
 
-        const expectedAmount = Number(payment.amount_kobo) / 100;
+        const expectedAmountKobo = Number(payment.amount_kobo);
         const receivedAmount = Number(paid.amount);
-        const chargedAmount = Number(paid.charged_amount);
-
-        const exactAmountMatches =
-          Number.isFinite(receivedAmount) &&
-          Math.round(receivedAmount * 100) === Number(payment.amount_kobo);
-
-        const chargedAmountMatches =
-          !Number.isFinite(chargedAmount) ||
-          Math.round(chargedAmount * 100) >= Number(payment.amount_kobo);
 
         const verified =
           paid.status === "successful" &&
           paid.tx_ref === paymentReference &&
           String(paid.currency || "").toUpperCase() === "NGN" &&
-          exactAmountMatches &&
-          chargedAmountMatches &&
-          payment.currency === "NGN";
+          payment.currency === "NGN" &&
+          Number.isSafeInteger(expectedAmountKobo) &&
+          expectedAmountKobo > 0 &&
+          Number.isFinite(receivedAmount) &&
+          Math.round(receivedAmount * 100) === expectedAmountKobo;
 
         if (!verified) {
           return Response.json({
@@ -452,9 +445,105 @@ export default {
           }, { status: 202, headers: privateHeaders() });
         }
 
+        const order = await env.DB.prepare(`
+          SELECT o.id, o.customer_user_id, o.vendor_id, o.product_id,
+                 o.total_amount_kobo, o.status, p.category,
+                 v.user_id AS vendor_user_id
+          FROM customer_orders o
+          INNER JOIN vendor_products p ON p.id = o.product_id
+          INNER JOIN vendors v ON v.id = o.vendor_id
+          WHERE o.id = ? AND o.customer_user_id = ?
+          LIMIT 1
+        `).bind(payment.customer_order_id, user.id).first();
+
+        if (!order) return jsonError("The order linked to this payment could not be verified.", 404);
+
+        if (Number(order.total_amount_kobo) !== expectedAmountKobo) {
+          return jsonError("The order amount does not match the payment record. Please contact FAME support.", 409);
+        }
+
+        const isTestPayment = String(env.FLW_SECRET_KEY).startsWith("FLWSECK_TEST-");
         const transactionId = paid.id == null ? null : String(paid.id);
 
-        const results = await env.DB.batch([
+        if (isTestPayment) {
+          await env.DB.batch([
+            env.DB.prepare(`
+              UPDATE customer_order_payments
+              SET status = 'successful',
+                  flutterwave_transaction_id = COALESCE(?, flutterwave_transaction_id),
+                  verified_at = CURRENT_TIMESTAMP,
+                  updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND user_id = ? AND status IN ('pending', 'successful')
+            `).bind(transactionId, payment.id, user.id),
+
+            env.DB.prepare(`
+              UPDATE customer_orders
+              SET status = 'paid', updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND customer_user_id = ? AND status = 'pending_payment'
+                AND EXISTS (
+                  SELECT 1 FROM customer_order_payments
+                  WHERE id = ? AND status = 'successful'
+                )
+            `).bind(payment.customer_order_id, user.id, payment.id)
+          ]);
+
+          const testOrder = await env.DB.prepare(`
+            SELECT o.status, cp.status AS payment_status
+            FROM customer_orders o
+            INNER JOIN customer_order_payments cp ON cp.customer_order_id = o.id
+            WHERE o.id = ? AND cp.id = ?
+            LIMIT 1
+          `).bind(payment.customer_order_id, payment.id).first();
+
+          if (testOrder?.payment_status !== "successful" ||
+              !["paid", "processing", "completed"].includes(testOrder?.status)) {
+            return jsonError("The test payment was verified but the order update could not be confirmed.", 500);
+          }
+
+          return Response.json({
+            success: true,
+            paymentStatus: "successful",
+            orderStatus: testOrder.status,
+            testPayment: true,
+            message: "Test payment confirmed. No real vendor earnings or commission records were created."
+          }, { headers: privateHeaders() });
+        }
+
+        const rate = await env.DB.prepare(`
+          SELECT rate_percent
+          FROM commission_rates
+          WHERE status = 'active'
+            AND (
+              (scope = 'vendor' AND scope_key = ?)
+              OR (scope = 'product' AND scope_key = ?)
+              OR (scope = 'category' AND LOWER(scope_key) = LOWER(?))
+              OR (scope = 'default' AND scope_key = 'all')
+            )
+          ORDER BY
+            CASE scope
+              WHEN 'vendor' THEN 1
+              WHEN 'product' THEN 2
+              WHEN 'category' THEN 3
+              WHEN 'default' THEN 4
+              ELSE 5
+            END
+          LIMIT 1
+        `).bind(order.vendor_id, order.product_id, order.category || "").first();
+
+        const commissionRate = Number(rate?.rate_percent ?? 2);
+        const saleAmount = expectedAmountKobo;
+        const commissionAmount = Math.round(saleAmount * commissionRate / 100);
+        const vendorEarning = saleAmount - commissionAmount;
+
+        if (!Number.isFinite(commissionRate) || commissionRate < 0 ||
+            commissionRate > 100 || !Number.isSafeInteger(vendorEarning) ||
+            vendorEarning < 0) {
+          return jsonError("The commission settings need administrator review. Please contact FAME support.", 500);
+        }
+
+        const walletId = crypto.randomUUID();
+
+        await env.DB.batch([
           env.DB.prepare(`
             UPDATE customer_order_payments
             SET status = 'successful',
@@ -472,36 +561,126 @@ export default {
                 SELECT 1 FROM customer_order_payments
                 WHERE id = ? AND status = 'successful'
               )
-          `).bind(payment.customer_order_id, user.id, payment.id)
+          `).bind(payment.customer_order_id, user.id, payment.id),
+
+          env.DB.prepare(`
+            INSERT INTO wallets (id, user_id, currency)
+            SELECT ?, ?, 'NGN'
+            WHERE NOT EXISTS (
+              SELECT 1 FROM wallets WHERE user_id = ? AND currency = 'NGN'
+            )
+          `).bind(walletId, order.vendor_user_id, order.vendor_user_id),
+
+          env.DB.prepare(`
+            INSERT OR IGNORE INTO marketplace_service_transactions (
+              id, customer_order_id, customer_user_id, vendor_id,
+              product_id, payment_reference, amount_kobo, status
+            )
+            SELECT ?, ?, ?, ?, ?, ?, ?, 'successful'
+            WHERE EXISTS (
+              SELECT 1 FROM customer_order_payments
+              WHERE id = ? AND status = 'successful'
+            )
+            AND EXISTS (
+              SELECT 1 FROM customer_orders
+              WHERE id = ? AND status IN ('paid','processing','completed')
+            )
+          `).bind(
+            crypto.randomUUID(),
+            payment.customer_order_id,
+            user.id,
+            order.vendor_id,
+            order.product_id,
+            paymentReference,
+            saleAmount,
+            payment.id,
+            payment.customer_order_id
+          ),
+
+          env.DB.prepare(`
+            INSERT OR IGNORE INTO marketplace_vendor_commissions (
+              id, vendor_id, customer_order_id, product_id,
+              sale_amount_kobo, commission_amount_kobo,
+              commission_rate, status
+            )
+            SELECT ?, ?, ?, ?, ?, ?, ?, 'pending'
+            WHERE EXISTS (
+              SELECT 1 FROM customer_order_payments
+              WHERE id = ? AND status = 'successful'
+            )
+            AND EXISTS (
+              SELECT 1 FROM customer_orders
+              WHERE id = ? AND status IN ('paid','processing','completed')
+            )
+          `).bind(
+            crypto.randomUUID(),
+            order.vendor_id,
+            payment.customer_order_id,
+            order.product_id,
+            saleAmount,
+            commissionAmount,
+            commissionRate,
+            payment.id,
+            payment.customer_order_id
+          ),
+
+          env.DB.prepare(`
+            INSERT OR IGNORE INTO wallet_transactions (
+              id, wallet_id, user_id, transaction_type,
+              amount_kobo, status, reference, description
+            )
+            SELECT ?, w.id, ?, 'vendor_earning', ?, 'pending', ?, ?
+            FROM wallets w
+            WHERE w.user_id = ? AND w.currency = 'NGN'
+              AND EXISTS (
+                SELECT 1 FROM customer_order_payments
+                WHERE id = ? AND status = 'successful'
+              )
+              AND EXISTS (
+                SELECT 1 FROM customer_orders
+                WHERE id = ? AND status IN ('paid','processing','completed')
+              )
+          `).bind(
+            crypto.randomUUID(),
+            order.vendor_user_id,
+            vendorEarning,
+            `FAME-EARNING-${payment.customer_order_id}`,
+            `Pending vendor earning for order ${payment.customer_order_id}`,
+            order.vendor_user_id,
+            payment.id,
+            payment.customer_order_id
+          )
         ]);
 
-        const updatedPayment = await env.DB.prepare(`
-          SELECT status FROM customer_order_payments WHERE id = ? AND user_id = ? LIMIT 1
-        `).bind(payment.id, user.id).first();
+        const finalState = await env.DB.prepare(`
+          SELECT o.status AS order_status, cp.status AS payment_status
+          FROM customer_orders o
+          INNER JOIN customer_order_payments cp ON cp.customer_order_id = o.id
+          WHERE o.id = ? AND cp.id = ?
+          LIMIT 1
+        `).bind(payment.customer_order_id, payment.id).first();
 
-        const updatedOrder = await env.DB.prepare(`
-          SELECT status FROM customer_orders WHERE id = ? AND customer_user_id = ? LIMIT 1
-        `).bind(payment.customer_order_id, user.id).first();
-
-        if (updatedPayment?.status !== "successful" ||
-            !["paid", "processing", "completed"].includes(updatedOrder?.status)) {
-          console.error("FAME payment verification update did not complete:", results);
+        if (finalState?.payment_status !== "successful" ||
+            !["paid", "processing", "completed"].includes(finalState?.order_status)) {
           return jsonError("Payment was verified but the order update needs attention. Please contact FAME support before trying to pay again.", 500);
         }
 
         return Response.json({
           success: true,
           paymentStatus: "successful",
-          orderStatus: updatedOrder.status,
-          message: "Payment confirmed successfully. Your order is now marked as paid."
+          orderStatus: finalState.order_status,
+          commissionRate,
+          commissionAmountNaira: commissionAmount / 100,
+          vendorEarningNaira: vendorEarning / 100,
+          message: "Payment confirmed. FAME commission has been recorded and vendor earnings are pending service fulfilment."
         }, { headers: privateHeaders() });
+
       } catch (error) {
         console.error("FAME Flutterwave payment verification error:", error);
         return jsonError("Unable to verify payment. Please try again.", 500);
       }
-    }
-
-    // CUSTOMER ORDER HISTORY
+            }
+        // CUSTOMER ORDER HISTORY
     if (path === "/api/customer/orders" && method === "GET") {
       try {
         const user = await getSessionUser(request, env);
@@ -536,6 +715,73 @@ export default {
       }
     }
 
+    // VENDOR EARNINGS SUMMARY
+    if (path === "/api/vendor/summary" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.", 403);
+
+        const vendor = await env.DB.prepare(`
+          SELECT id, business_name, verification_status
+          FROM vendors WHERE user_id = ? LIMIT 1
+        `).bind(user.id).first();
+
+        if (!vendor) return jsonError("Your vendor profile was not found.", 404);
+
+        const [sales, commissions, wallet, pending] = await Promise.all([
+          env.DB.prepare(`
+            SELECT COUNT(*) AS transaction_count,
+                   COALESCE(SUM(amount_kobo), 0) AS total_sales_kobo
+            FROM marketplace_service_transactions
+            WHERE vendor_id = ? AND status = 'successful'
+          `).bind(vendor.id).first(),
+
+          env.DB.prepare(`
+            SELECT COALESCE(SUM(commission_amount_kobo), 0) AS total_commission_kobo
+            FROM marketplace_vendor_commissions
+            WHERE vendor_id = ? AND status IN ('pending','earned','paid')
+          `).bind(vendor.id).first(),
+
+          env.DB.prepare(`
+            SELECT COALESCE(SUM(
+              CASE
+                WHEN transaction_type IN ('deposit','vendor_earning','refund') THEN amount_kobo
+                WHEN transaction_type IN ('payment','withdrawal') THEN -amount_kobo
+                ELSE 0
+              END
+            ), 0) AS available_balance_kobo
+            FROM wallet_transactions
+            WHERE user_id = ? AND status = 'successful'
+          `).bind(user.id).first(),
+
+          env.DB.prepare(`
+            SELECT COALESCE(SUM(amount_kobo), 0) AS pending_earnings_kobo
+            FROM wallet_transactions
+            WHERE user_id = ? AND transaction_type = 'vendor_earning'
+              AND status = 'pending'
+          `).bind(user.id).first()
+        ]);
+
+        return Response.json({
+          success: true,
+          vendor: {
+            id: vendor.id,
+            businessName: vendor.business_name,
+            verificationStatus: vendor.verification_status
+          },
+          transactionCount: Number(sales?.transaction_count || 0),
+          totalSalesNaira: Number(sales?.total_sales_kobo || 0) / 100,
+          totalCommissionNaira: Number(commissions?.total_commission_kobo || 0) / 100,
+          availableBalanceNaira: Number(wallet?.available_balance_kobo || 0) / 100,
+          pendingEarningsNaira: Number(pending?.pending_earnings_kobo || 0) / 100,
+          currency: "NGN"
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME vendor earnings summary error:", error);
+        return jsonError("Unable to load your earnings summary.", 500);
+      }
+    }
+
     // VENDOR ORDERS
     if (path === "/api/vendor/orders" && method === "GET") {
       try {
@@ -554,17 +800,31 @@ export default {
                      WHERE cp.customer_order_id = o.id
                      ORDER BY cp.created_at DESC LIMIT 1
                    ), 'unpaid')
-                 END AS payment_status
+                 END AS payment_status,
+                 mc.commission_rate,
+                 mc.commission_amount_kobo,
+                 CASE WHEN mc.id IS NULL THEN NULL
+                      ELSE o.total_amount_kobo - mc.commission_amount_kobo
+                 END AS vendor_earning_kobo,
+                 mc.status AS commission_status,
+                 wt.status AS earning_status
           FROM customer_orders o
           INNER JOIN vendors v ON v.id = o.vendor_id
           LEFT JOIN users c ON c.id = o.customer_user_id
           LEFT JOIN vendor_products p ON p.id = o.product_id
-          WHERE v.user_id = ? ORDER BY o.created_at DESC LIMIT 100
+          LEFT JOIN marketplace_vendor_commissions mc
+            ON mc.customer_order_id = o.id AND mc.vendor_id = v.id
+          LEFT JOIN wallet_transactions wt
+            ON wt.reference = 'FAME-EARNING-' || o.id
+          WHERE v.user_id = ?
+          ORDER BY o.created_at DESC LIMIT 100
         `).bind(user.id).all();
         const orders = result.results.map(o => ({
           ...o,
           unit_price_naira: Number(o.unit_price_kobo) / 100,
-          total_amount_naira: Number(o.total_amount_kobo) / 100
+          total_amount_naira: Number(o.total_amount_kobo) / 100,
+          commission_amount_naira: o.commission_amount_kobo == null ? null : Number(o.commission_amount_kobo) / 100,
+          vendor_earning_naira: o.vendor_earning_kobo == null ? null : Number(o.vendor_earning_kobo) / 100
         }));
         return Response.json({ success: true, total: orders.length, orders }, { headers: privateHeaders() });
       } catch (error) {
@@ -577,19 +837,40 @@ export default {
     if (path === "/api/admin/stats" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+
         const [customers, vendors, transactions, successful, commissions, payments, unpaid] = await Promise.all([
           env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE account_type = 'customer'").first(),
           env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE account_type = 'vendor'").first(),
-          env.DB.prepare("SELECT COUNT(*) AS total FROM service_transactions").first(),
-          env.DB.prepare("SELECT COUNT(*) AS total FROM service_transactions WHERE LOWER(TRIM(status)) = 'successful'").first(),
-          env.DB.prepare("SELECT COALESCE(SUM(commission_amount_kobo), 0) AS total FROM vendor_commissions WHERE status IN ('earned','paid')").first(),
+
+          env.DB.prepare(`
+            SELECT
+              (SELECT COUNT(*) FROM service_transactions) +
+              (SELECT COUNT(*) FROM marketplace_service_transactions) AS total
+          `).first(),
+
+          env.DB.prepare(`
+            SELECT
+              (SELECT COUNT(*) FROM service_transactions WHERE LOWER(TRIM(status)) = 'successful') +
+              (SELECT COUNT(*) FROM marketplace_service_transactions WHERE status = 'successful') AS total
+          `).first(),
+
+          env.DB.prepare(`
+            SELECT
+              (SELECT COALESCE(SUM(commission_amount_kobo), 0)
+               FROM vendor_commissions WHERE status IN ('earned','paid')) +
+              (SELECT COALESCE(SUM(commission_amount_kobo), 0)
+               FROM marketplace_vendor_commissions WHERE status IN ('earned','paid')) AS total
+          `).first(),
+
           env.DB.prepare(`
             SELECT
               (SELECT COUNT(*) FROM payment_records) +
               (SELECT COUNT(*) FROM customer_order_payments) AS total
           `).first(),
+
           env.DB.prepare("SELECT COUNT(*) AS total FROM customer_orders WHERE status = 'pending_payment'").first()
         ]);
+
         return Response.json({
           success: true,
           customers: Number(customers?.total || 0),
@@ -659,9 +940,8 @@ export default {
         console.error("FAME admin product listing error:", error);
         return jsonError("Unable to retrieve vendor services.", 500);
       }
-    }
-
-    // ADMIN SERVICE APPROVAL
+          }
+        // ADMIN SERVICE APPROVAL
     if (path === "/api/admin/product-review" && method === "POST") {
       try {
         const user = await requireAdmin(request, env);
@@ -759,7 +1039,7 @@ export default {
     if (path === "/api/admin/transactions" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
-        const [payments, serviceTransactions, orders, marketplacePayments] = await Promise.all([
+        const [payments, serviceTransactions, orders, marketplacePayments, marketplaceServiceTransactions] = await Promise.all([
           env.DB.prepare(`
             SELECT p.id, p.order_id, p.provider, p.provider_reference, p.amount_kobo,
                    p.currency, p.status, p.created_at,
@@ -769,6 +1049,7 @@ export default {
             LEFT JOIN users u ON u.id = COALESCE(o.customer_id, p.user_id)
             ORDER BY p.created_at DESC LIMIT 200
           `).all(),
+
           env.DB.prepare(`
             SELECT t.id, t.provider_reference, t.amount_kobo, t.status, t.created_at,
                    t.service_id, u.full_name AS customer_name, u.email AS customer_email,
@@ -779,6 +1060,7 @@ export default {
             LEFT JOIN vendor_products vp ON vp.id = t.service_id
             ORDER BY t.created_at DESC LIMIT 200
           `).all(),
+
           env.DB.prepare(`
             SELECT o.id, o.quantity, o.total_amount_kobo, o.status, o.created_at,
                    u.full_name AS customer_name, v.business_name, p.name AS service_name
@@ -788,6 +1070,7 @@ export default {
             LEFT JOIN vendor_products p ON p.id = o.product_id
             ORDER BY o.created_at DESC LIMIT 200
           `).all(),
+
           env.DB.prepare(`
             SELECT cp.id, cp.customer_order_id AS order_id, cp.provider,
                    cp.payment_reference AS provider_reference,
@@ -797,13 +1080,28 @@ export default {
             FROM customer_order_payments cp
             LEFT JOIN users u ON u.id = cp.user_id
             ORDER BY cp.created_at DESC LIMIT 200
+          `).all(),
+
+          env.DB.prepare(`
+            SELECT t.id, t.customer_order_id AS order_id, t.payment_reference,
+                   t.amount_kobo, t.status, t.created_at, t.vendor_id,
+                   t.product_id, u.full_name AS customer_name,
+                   u.email AS customer_email, v.business_name,
+                   p.name AS service_name
+            FROM marketplace_service_transactions t
+            LEFT JOIN users u ON u.id = t.customer_user_id
+            LEFT JOIN vendors v ON v.id = t.vendor_id
+            LEFT JOIN vendor_products p ON p.id = t.product_id
+            ORDER BY t.created_at DESC LIMIT 200
           `).all()
         ]);
+
         return Response.json({
           success: true,
           payments: payments.results,
           marketplacePayments: marketplacePayments.results,
           serviceTransactions: serviceTransactions.results,
+          marketplaceServiceTransactions: marketplaceServiceTransactions.results,
           orders: orders.results
         }, { headers: privateHeaders() });
       } catch (error) {
@@ -812,23 +1110,141 @@ export default {
       }
     }
 
-    // ADMIN COMMISSIONS: VIEW ONLY
+    // ADMIN COMMISSIONS
     if (path === "/api/admin/commissions" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
-        const result = await env.DB.prepare(`
-          SELECT c.id, c.vendor_id, c.order_id, c.sale_amount_kobo,
-                 c.commission_amount_kobo, c.status, c.created_at,
-                 v.business_name, u.full_name AS vendor_name, u.email AS vendor_email
-          FROM vendor_commissions c
-          LEFT JOIN vendors v ON v.id = c.vendor_id
-          LEFT JOIN users u ON u.id = v.user_id
-          ORDER BY c.created_at DESC LIMIT 200
-        `).all();
-        return Response.json({ success: true, total: result.results.length, commissions: result.results }, { headers: privateHeaders() });
+
+        const [legacy, marketplace] = await Promise.all([
+          env.DB.prepare(`
+            SELECT c.id, c.vendor_id, c.order_id,
+                   c.sale_amount_kobo, c.commission_amount_kobo,
+                   NULL AS commission_rate, c.status, c.created_at,
+                   v.business_name, u.full_name AS vendor_name, u.email AS vendor_email
+            FROM vendor_commissions c
+            LEFT JOIN vendors v ON v.id = c.vendor_id
+            LEFT JOIN users u ON u.id = v.user_id
+            ORDER BY c.created_at DESC LIMIT 200
+          `).all(),
+
+          env.DB.prepare(`
+            SELECT c.id, c.vendor_id, c.customer_order_id AS order_id,
+                   c.product_id, c.sale_amount_kobo, c.commission_amount_kobo,
+                   c.commission_rate, c.status, c.created_at,
+                   v.business_name, u.full_name AS vendor_name, u.email AS vendor_email
+            FROM marketplace_vendor_commissions c
+            LEFT JOIN vendors v ON v.id = c.vendor_id
+            LEFT JOIN users u ON u.id = v.user_id
+            ORDER BY c.created_at DESC LIMIT 200
+          `).all()
+        ]);
+
+        const commissions = [
+          ...marketplace.results.map(row => ({ ...row, record_type: "marketplace" })),
+          ...legacy.results.map(row => ({ ...row, record_type: "legacy" }))
+        ].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 200);
+
+        return Response.json({
+          success: true,
+          total: commissions.length,
+          commissions
+        }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME admin commissions error:", error);
         return jsonError("Unable to retrieve commission records.", 500);
+      }
+    }
+
+    // ADMIN COMMISSION RATE SETTINGS
+    if (path === "/api/admin/commission-rates" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        const result = await env.DB.prepare(`
+          SELECT id, scope, scope_key, rate_percent, status, updated_at
+          FROM commission_rates
+          ORDER BY CASE scope
+            WHEN 'default' THEN 1
+            WHEN 'category' THEN 2
+            WHEN 'product' THEN 3
+            WHEN 'vendor' THEN 4
+            ELSE 5
+          END, scope_key
+        `).all();
+        return Response.json({
+          success: true,
+          rates: result.results,
+          defaultRate: Number(result.results.find(r => r.scope === "default" && r.scope_key === "all" && r.status === "active")?.rate_percent ?? 2)
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME commission rate retrieval error:", error);
+        return jsonError("Unable to retrieve commission settings.", 500);
+      }
+    }
+
+    // ADMIN COMMISSION RATE SETTINGS: CREATE OR UPDATE
+    if (path === "/api/admin/commission-rates" && method === "POST") {
+      try {
+        const user = await requireAdmin(request, env);
+        if (!user) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+
+        const data = await request.json();
+        const scope = String(data.scope || "").trim().toLowerCase();
+        const scopeKey = String(data.scopeKey || "").trim();
+        const rate = Number(data.ratePercent);
+
+        if (!["default", "category", "product", "vendor"].includes(scope)) {
+          return jsonError("Choose a valid commission scope.");
+        }
+        if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+          return jsonError("Commission rate must be between 0 and 100 percent.");
+        }
+        if (scope === "default" && scopeKey !== "all") {
+          return jsonError("The default commission scope key must be all.");
+        }
+        if (scope !== "default" && (!scopeKey || scopeKey.length > 150)) {
+          return jsonError("A valid category, product or vendor ID is required.");
+        }
+
+        if (scope === "vendor") {
+          const exists = await env.DB.prepare("SELECT id FROM vendors WHERE id = ? LIMIT 1").bind(scopeKey).first();
+          if (!exists) return jsonError("Vendor not found.", 404);
+        }
+        if (scope === "product") {
+          const exists = await env.DB.prepare("SELECT id FROM vendor_products WHERE id = ? LIMIT 1").bind(scopeKey).first();
+          if (!exists) return jsonError("Service product not found.", 404);
+        }
+
+        const existing = await env.DB.prepare(`
+          SELECT id FROM commission_rates WHERE scope = ? AND scope_key = ? LIMIT 1
+        `).bind(scope, scopeKey).first();
+
+        const id = existing?.id || crypto.randomUUID();
+        const action = existing ? "commission_rate_updated" : "commission_rate_created";
+
+        await env.DB.batch([
+          env.DB.prepare(`
+            INSERT INTO commission_rates (id, scope, scope_key, rate_percent, status, updated_at)
+            VALUES (?, ?, ?, ?, 'active', CURRENT_TIMESTAMP)
+            ON CONFLICT(scope, scope_key) DO UPDATE SET
+              rate_percent = excluded.rate_percent,
+              status = 'active',
+              updated_at = CURRENT_TIMESTAMP
+          `).bind(id, scope, scopeKey, rate),
+
+          auditInsert(env, user.id, action, "commission_rate", id, {
+            scope, scopeKey, ratePercent: rate
+          })
+        ]);
+
+        return Response.json({
+          success: true,
+          message: "Commission rate saved successfully.",
+          rate: { id, scope, scopeKey, ratePercent: rate, status: "active" }
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME commission rate update error:", error);
+        return jsonError("Unable to save commission settings.", 500);
       }
     }
 
@@ -977,9 +1393,8 @@ export default {
         console.error("FAME support ticket status update error:", error);
         return jsonError("Unable to update support ticket status.", 500);
       }
-    }
-
-    // VENDOR BUSINESS PROFILE: GET
+          }
+        // VENDOR BUSINESS PROFILE: GET
     if (path === "/api/vendor/profile" && method === "GET") {
       try {
         const user = await getSessionUser(request, env);
