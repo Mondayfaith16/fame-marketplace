@@ -105,7 +105,11 @@ export default {
     if (requiredRole && ["GET", "HEAD"].includes(method)) {
       try {
         const user = await getSessionUser(request, env);
-        if (!user) return Response.redirect(new URL("/login.html", url.origin).toString(), 302);
+        if (!user) {
+          const loginUrl = new URL("/login.html", url.origin);
+          loginUrl.searchParams.set("next", url.pathname + url.search);
+          return Response.redirect(loginUrl.toString(), 302);
+        }
         if (user.account_type !== requiredRole) {
           const destination = dashboards[user.account_type];
           if (!destination) return new Response("Access denied.", { status: 403 });
