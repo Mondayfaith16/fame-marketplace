@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,23 +7,28 @@
 <title>FAME Vendor Dashboard</title>
 <style>
 :root{--purple:#54208B;--gold:#D4AF37;--black:#080808;--white:#fff;--panel:#15121B;--muted:#B9B3C2;--border:#342944}
-*{box-sizing:border-box}
+*{box-sizing:border-box;scroll-behavior:smooth}
 body{margin:0;background:var(--black);color:var(--white);font-family:Arial,sans-serif}
-header{background:#110C18;border-bottom:1px solid var(--border);padding:18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:#110C18;border-bottom:1px solid var(--border);padding:16px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .brand{color:var(--gold);font-size:25px;font-weight:bold;letter-spacing:2px}
 .tagline{color:var(--muted);font-size:11px;margin-top:4px}
+.header-actions{display:flex;align-items:center;gap:9px}
 button{border:0;border-radius:7px;padding:11px 15px;font-weight:bold;cursor:pointer}
 button:disabled{opacity:.45;cursor:not-allowed}
 .gold-btn{background:var(--gold);color:#080808}
 .purple-btn{background:var(--purple);color:white}
 .dark-btn{background:#292331;color:white;border:1px solid var(--border)}
 .danger-btn{background:#8d2929;color:white}
+.menu-btn{display:none}
+.dashboard-nav{background:#171020;border-bottom:1px solid var(--border);padding:9px 14px;display:flex;justify-content:center;flex-wrap:wrap;gap:7px;position:sticky;top:0;z-index:20}
+.dashboard-nav a{color:#E8E0EF;text-decoration:none;font-size:13px;font-weight:bold;padding:11px 13px;border-radius:6px}
+.dashboard-nav a:hover,.dashboard-nav a:focus{background:var(--purple);color:white}
 main{width:100%;max-width:1150px;margin:auto;padding:22px 15px 50px}
 h1{font-size:25px;margin:5px 0 7px}
 h2{font-size:19px;margin:0 0 15px;color:var(--gold)}
 h3{font-size:16px;margin:0 0 8px}
 p{color:var(--muted);line-height:1.5}
-.section{margin-top:27px}
+.section{margin-top:27px;scroll-margin-top:75px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
 .panel{background:var(--panel);border:1px solid var(--border);border-radius:11px;padding:18px}
 .stat-number{font-size:25px;color:var(--gold);font-weight:bold;margin-top:10px;overflow-wrap:anywhere}
@@ -49,7 +55,16 @@ footer{text-align:center;color:#9A91A4;font-size:11px;padding:25px 10px}
 .payment-success{color:#8FE0AA!important;font-weight:bold}
 .payment-pending{color:#F3D77A!important;font-weight:bold}
 .payment-failed{color:#FF9999!important;font-weight:bold}
-@media(max-width:600px){main{padding:15px 12px 40px}.panel{padding:15px}.stat-number{font-size:22px}}
+@media(max-width:700px){
+header{padding:14px;gap:10px}
+.menu-btn{display:inline-block}
+.dashboard-nav{display:none;position:static;flex-direction:column;align-items:stretch;padding:10px 14px}
+.dashboard-nav.open{display:flex}
+.dashboard-nav a{padding:13px;border-bottom:1px solid var(--border)}
+main{padding:15px 12px 40px}
+.panel{padding:15px}
+.stat-number{font-size:22px}
+}
 </style>
 </head>
 <body>
@@ -59,11 +74,24 @@ footer{text-align:center;color:#9A91A4;font-size:11px;padding:25px 10px}
 <div class="brand">♛ FAME</div>
 <div class="tagline">EXCELLENCE WITHOUT LIMITS.</div>
 </div>
+<div class="header-actions">
+<button class="dark-btn menu-btn" id="menuToggleBtn" type="button" aria-expanded="false" aria-controls="dashboardNav" onclick="toggleDashboardMenu()">Menu</button>
 <button class="dark-btn" id="logoutBtn" onclick="signOut()">Sign Out</button>
+</div>
 </header>
 
+<nav class="dashboard-nav" id="dashboardNav" aria-label="Vendor dashboard navigation">
+<a href="#overviewSection" onclick="closeDashboardMenu()">Overview</a>
+<a href="#servicesSection" onclick="closeDashboardMenu()">My Services</a>
+<a href="#ordersSection" onclick="closeDashboardMenu()">My Orders</a>
+<a href="#transactionsSection" onclick="closeDashboardMenu()">Transactions</a>
+<a href="#commissionSection" onclick="closeDashboardMenu()">Commissions</a>
+<a href="#profileSection" onclick="closeDashboardMenu()">Business Profile</a>
+<a href="#supportSection" onclick="closeDashboardMenu()">Support</a>
+</nav>
+
 <main>
-<section>
+<section id="overviewSection">
 <h1>Vendor Dashboard</h1>
 <p>Manage your business, services and sales on FAME.</p>
 <div id="accountStatus" class="status">Checking account status...</div>
@@ -175,7 +203,7 @@ footer{text-align:center;color:#9A91A4;font-size:11px;padding:25px 10px}
 <div id="profileMessage" class="message"></div>
 </section>
 
-<section class="section panel">
+<section class="section panel" id="supportSection">
 <h2>Vendor Support</h2>
 <p>For account or business assistance, contact FAME support when the support centre becomes available.</p>
 <div class="notice">Keep your business information accurate and your account details secure.</div>
@@ -190,6 +218,20 @@ let products=[];
 let editingProductId=null;
 
 const $=id=>document.getElementById(id);
+
+function toggleDashboardMenu(){
+const nav=$("dashboardNav");
+const button=$("menuToggleBtn");
+const isOpen=nav.classList.toggle("open");
+button.setAttribute("aria-expanded",String(isOpen));
+button.textContent=isOpen?"Close Menu":"Menu";
+}
+
+function closeDashboardMenu(){
+$("dashboardNav").classList.remove("open");
+$("menuToggleBtn").setAttribute("aria-expanded","false");
+$("menuToggleBtn").textContent="Menu";
+}
 
 async function apiRequest(url,options={}){
 const response=await fetch(url,{
