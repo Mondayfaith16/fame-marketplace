@@ -726,6 +726,111 @@ export default {
         return jsonError("Unable to verify payment. Please try again.", 500);
       }
     }
+        // VENDOR ORDER LIST
+    if (path === "/api/vendor/orders" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+
+        if (!user || user.account_type !== "vendor") {
+          return jsonError("Vendor access required.", 403);
+        }
+
+        const vendor = await env.DB.prepare(`
+          SELECT v.id, v.verification_status
+          FROM vendors v
+          INNER JOIN users u ON u.id = v.user_id
+          WHERE v.user_id = ? AND u.status = 'active'
+          LIMIT 1
+        `).bind(user.id).first();
+
+        if (!vendor) {
+          return jsonError("Your vendor profile was not found.", 404);
+        }
+
+        const result = await env.DB.prepare(`
+          SELECT
+            o.id,
+            o.product_id,
+            o.quantity,
+            o.unit_price_kobo,
+            o.total_amount_kobo,
+            o.status,
+            o.created_at,
+            p.name AS service_name,
+            p.category AS service_category,
+            u.full_name AS customer_name,
+            u.phone AS customer_phone,
+
+            (
+              SELECT cp.status
+              FROM customer_order_payments cp
+              WHERE cp.customer_order_id = o.id
+                AND cp.user_id = o.customer_user_id
+              ORDER BY cp.created_at DESC
+              LIMIT 1
+            ) AS payment_status,
+
+            (
+              SELECT mst.status
+              FROM marketplace_service_transactions mst
+              WHERE mst.customer_order_id = o.id
+                AND mst.vendor_id = o.vendor_id
+              LIMIT 1
+            ) AS service_transaction_status,
+
+            (
+              SELECT mc.commission_amount_kobo
+              FROM marketplace_vendor_commissions mc
+              WHERE mc.customer_order_id = o.id
+                AND mc.vendor_id = o.vendor_id
+              LIMIT 1
+            ) AS commission_amount_kobo,
+
+            (
+              SELECT mc.status
+              FROM marketplace_vendor_commissions mc
+              WHERE mc.customer_order_id = o.id
+                AND mc.vendor_id = o.vendor_id
+              LIMIT 1
+            ) AS commission_status,
+
+            (
+              SELECT wt.amount_kobo
+              FROM wallet_transactions wt
+              WHERE wt.reference = 'FAME-EARNING-' || o.id
+                AND wt.user_id = ?
+                AND wt.transaction_type = 'vendor_earning'
+              LIMIT 1
+            ) AS vendor_earning_kobo,
+
+            (
+              SELECT wt.status
+              FROM wallet_transactions wt
+              WHERE wt.reference = 'FAME-EARNING-' || o.id
+                AND wt.user_id = ?
+                AND wt.transaction_type = 'vendor_earning'
+              LIMIT 1
+            ) AS earning_status
+
+          FROM customer_orders o
+          INNER JOIN vendor_products p ON p.id = o.product_id
+          INNER JOIN users u ON u.id = o.customer_user_id
+          WHERE o.vendor_id = ?
+          ORDER BY o.created_at DESC
+          LIMIT 100
+        `).bind(user.id, user.id, vendor.id).all();
+
+        return Response.json({
+          success: true,
+          total: result.results.length,
+          orders: result.results
+        }, { headers: privateHeaders() });
+
+      } catch (error) {
+        console.error("FAME vendor order listing error:", error);
+        return jsonError("Unable to retrieve your orders.", 500);
+      }
+    }
     // VENDOR CONFIRMS ORDER FULFILMENT
     if (path === "/api/vendor/orders/fulfil" && method === "POST") {
       try {
