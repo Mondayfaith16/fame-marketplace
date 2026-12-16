@@ -689,6 +689,344 @@ export default {
         return jsonError("Unable to create your order. Please try again.", 500);
       }
     }
+    // CUSTOMER PAYS FOR AN ORDER USING FAME WALLET
+    if (path === "/api/customer/payments/wallet" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") {
+          return jsonError("Customer access required.", 403);
+        }
+        if (!validMutationOrigin(request, url)) {
+          return jsonError("Request origin is not permitted.", 403);
+        }
+
+        const data = await request.json();
+        const orderId = String(data.orderId || "").trim();
+
+        if (!orderId || orderId.length > 100) {
+          return jsonError("A valid order ID is required.");
+        }
+
+        const order = await env.DB.prepare(`
+          SELECT o.id, o.customer_user_id, o.vendor_id,
+                 o.product_id, o.total_amount_kobo, o.status,
+                 p.category, v.user_id AS vendor_user_id
+          FROM customer_orders o
+          INNER JOIN vendor_products p ON p.id = o.product_id
+          INNER JOIN vendors v ON v.id = o.vendor_id
+          INNER JOIN users vu ON vu.id = v.user_id
+          WHERE o.id = ? AND o.customer_user_id = ?
+            AND p.status = 'active'
+            AND v.verification_status = 'verified'
+            AND vu.status = 'active'
+          LIMIT 1
+        `).bind(orderId, user.id).first();
+
+        if (!order) {
+          return jsonError("Order not found or service is unavailable.", 404);
+        }
+        if (order.status !== "pending_payment") {
+          return jsonError("This order is not awaiting payment. Check My Orders.", 409);
+        }
+
+        const amountKobo = Number(order.total_amount_kobo);
+        if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) {
+          return jsonError("The order amount is invalid.", 409);
+        }
+
+        const wallet = await env.DB.prepare(`
+          SELECT id FROM wallets
+          WHERE user_id = ? AND currency = 'NGN'
+            AND status = 'active'
+          LIMIT 1
+        `).bind(user.id).first();
+
+        if (!wallet) {
+          return jsonError("Your FAME wallet is unavailable.", 404);
+        }
+
+        const balance = await env.DB.prepare(`
+          SELECT COALESCE(SUM(
+            CASE
+              WHEN transaction_type IN ('deposit', 'refund')
+                THEN amount_kobo
+              WHEN transaction_type IN ('payment', 'withdrawal')
+                THEN -amount_kobo
+              ELSE 0
+            END
+          ), 0) AS balance_kobo
+          FROM wallet_transactions
+          WHERE user_id = ? AND wallet_id = ?
+            AND status = 'successful'
+        `).bind(user.id, wallet.id).first();
+
+        if (Number(balance?.balance_kobo || 0) < amountKobo) {
+          return jsonError("Insufficient wallet balance. Please fund your wallet or use Flutterwave checkout.", 409);
+        }
+
+        const paymentId = crypto.randomUUID();
+        const walletPaymentReference = `FAME-WALLET-ORDER-${orderId}`;
+
+        const rate = await env.DB.prepare(`
+          SELECT rate_percent
+          FROM commission_rates
+          WHERE status = 'active'
+            AND (
+              (scope = 'vendor' AND scope_key = ?)
+              OR (scope = 'product' AND scope_key = ?)
+              OR (scope = 'category' AND LOWER(scope_key) = LOWER(?))
+              OR (scope = 'default' AND scope_key = 'all')
+            )
+          ORDER BY
+            CASE scope
+              WHEN 'vendor' THEN 1
+              WHEN 'product' THEN 2
+              WHEN 'category' THEN 3
+              WHEN 'default' THEN 4
+              ELSE 5
+            END
+          LIMIT 1
+        `).bind(order.vendor_id, order.product_id, order.category || "").first();
+
+        const commissionRate = Number(rate?.rate_percent ?? 2);
+        const commissionAmount = Math.round(amountKobo * commissionRate / 100);
+        const vendorEarning = amountKobo - commissionAmount;
+
+        if (!Number.isFinite(commissionRate) ||
+            commissionRate < 0 || commissionRate > 100 ||
+            !Number.isSafeInteger(commissionAmount) ||
+            !Number.isSafeInteger(vendorEarning) ||
+            vendorEarning < 0) {
+          return jsonError("The commission settings need administrator review.", 500);
+        }
+
+        const statements = [
+          // Debit the wallet only if the order is still unpaid,
+          // no other payment is pending/successful, and funds remain.
+          env.DB.prepare(`
+            INSERT OR IGNORE INTO wallet_transactions (
+              id, wallet_id, user_id, transaction_type,
+              amount_kobo, status, reference, description
+            )
+            SELECT ?, w.id, ?, 'payment', ?, 'successful', ?, ?
+            FROM wallets w
+            WHERE w.id = ? AND w.user_id = ?
+              AND w.currency = 'NGN' AND w.status = 'active'
+              AND EXISTS (
+                SELECT 1 FROM customer_orders
+                WHERE id = ? AND customer_user_id = ?
+                  AND status = 'pending_payment'
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM customer_order_payments
+                WHERE customer_order_id = ?
+                  AND user_id = ?
+                  AND status IN ('pending', 'successful')
+              )
+              AND (
+                SELECT COALESCE(SUM(
+                  CASE
+                    WHEN transaction_type IN ('deposit', 'refund')
+                      THEN amount_kobo
+                    WHEN transaction_type IN ('payment', 'withdrawal')
+                      THEN -amount_kobo
+                    ELSE 0
+                  END
+                ), 0)
+                FROM wallet_transactions
+                WHERE user_id = ? AND wallet_id = ?
+                  AND status = 'successful'
+              ) >= ?
+          `).bind(
+            crypto.randomUUID(),
+            user.id,
+            amountKobo,
+            walletPaymentReference,
+            `FAME wallet payment for order ${orderId}`,
+            wallet.id,
+            user.id,
+            orderId,
+            user.id,
+            orderId,
+            user.id,
+            user.id,
+            wallet.id,
+            amountKobo
+          ),
+
+          // Record the successful wallet payment.
+          env.DB.prepare(`
+            INSERT OR IGNORE INTO customer_order_payments (
+              id, customer_order_id, user_id, provider,
+              payment_reference, amount_kobo, currency,
+              status, verified_at, updated_at
+            )
+            SELECT ?, ?, ?, 'wallet', ?, ?, 'NGN',
+                   'successful', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+            WHERE EXISTS (
+              SELECT 1 FROM wallet_transactions
+              WHERE reference = ? AND user_id = ?
+                AND transaction_type = 'payment'
+                AND status = 'successful'
+            )
+          `).bind(
+            paymentId,
+            orderId,
+            user.id,
+            walletPaymentReference,
+            amountKobo,
+            walletPaymentReference,
+            user.id
+          ),
+
+          // Mark the order as paid.
+          env.DB.prepare(`
+            UPDATE customer_orders
+            SET status = 'paid', updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND customer_user_id = ?
+              AND status = 'pending_payment'
+              AND EXISTS (
+                SELECT 1 FROM customer_order_payments
+                WHERE customer_order_id = ?
+                  AND user_id = ?
+                  AND payment_reference = ?
+                  AND status = 'successful'
+              )
+          `).bind(
+            orderId, user.id, orderId, user.id,
+            walletPaymentReference
+          ),
+
+          // Ensure the vendor has a wallet.
+          env.DB.prepare(`
+            INSERT OR IGNORE INTO wallets (id, user_id, currency)
+            VALUES (?, ?, 'NGN')
+          `).bind(crypto.randomUUID(), order.vendor_user_id),
+
+          // Create the marketplace service transaction.
+          env.DB.prepare(`
+            INSERT OR IGNORE INTO marketplace_service_transactions (
+              id, customer_order_id, customer_user_id, vendor_id,
+              product_id, payment_reference, amount_kobo, status
+            )
+            SELECT ?, ?, ?, ?, ?, ?, ?, 'processing'
+            WHERE EXISTS (
+              SELECT 1 FROM customer_order_payments
+              WHERE customer_order_id = ?
+                AND payment_reference = ?
+                AND status = 'successful'
+            )
+            AND EXISTS (
+              SELECT 1 FROM customer_orders
+              WHERE id = ? AND status IN ('paid','processing','completed')
+            )
+          `).bind(
+            crypto.randomUUID(),
+            orderId, user.id, order.vendor_id,
+            order.product_id, walletPaymentReference, amountKobo,
+            orderId, walletPaymentReference, orderId
+          ),
+
+          // Record FAME commission.
+          env.DB.prepare(`
+            INSERT OR IGNORE INTO marketplace_vendor_commissions (
+              id, vendor_id, customer_order_id, product_id,
+              sale_amount_kobo, commission_amount_kobo,
+              commission_rate, status
+            )
+            SELECT ?, ?, ?, ?, ?, ?, ?, 'pending'
+            WHERE EXISTS (
+              SELECT 1 FROM customer_order_payments
+              WHERE customer_order_id = ?
+                AND payment_reference = ?
+                AND status = 'successful'
+            )
+            AND EXISTS (
+              SELECT 1 FROM customer_orders
+              WHERE id = ? AND status IN ('paid','processing','completed')
+            )
+          `).bind(
+            crypto.randomUUID(),
+            order.vendor_id, orderId, order.product_id,
+            amountKobo, commissionAmount, commissionRate,
+            orderId, walletPaymentReference, orderId
+          )
+        ];
+
+        if (vendorEarning > 0) {
+          statements.push(env.DB.prepare(`
+            INSERT OR IGNORE INTO wallet_transactions (
+              id, wallet_id, user_id, transaction_type,
+              amount_kobo, status, reference, description
+            )
+            SELECT ?, w.id, ?, 'vendor_earning', ?, 'pending', ?, ?
+            FROM wallets w
+            WHERE w.user_id = ? AND w.currency = 'NGN'
+              AND EXISTS (
+                SELECT 1 FROM customer_order_payments
+                WHERE customer_order_id = ?
+                  AND payment_reference = ?
+                  AND status = 'successful'
+              )
+              AND EXISTS (
+                SELECT 1 FROM customer_orders
+                WHERE id = ? AND status IN ('paid','processing','completed')
+              )
+          `).bind(
+            crypto.randomUUID(),
+            order.vendor_user_id,
+            vendorEarning,
+            `FAME-EARNING-${orderId}`,
+            `Pending vendor earning for order ${orderId}`,
+            order.vendor_user_id,
+            orderId,
+            walletPaymentReference,
+            orderId
+          ));
+        }
+
+        await env.DB.batch(statements);
+
+        const finalState = await env.DB.prepare(`
+          SELECT o.status AS order_status,
+                 cp.status AS payment_status,
+                 mst.status AS transaction_status
+          FROM customer_orders o
+          LEFT JOIN customer_order_payments cp
+            ON cp.customer_order_id = o.id
+           AND cp.payment_reference = ?
+          LEFT JOIN marketplace_service_transactions mst
+            ON mst.customer_order_id = o.id
+          WHERE o.id = ? AND o.customer_user_id = ?
+          LIMIT 1
+        `).bind(walletPaymentReference, orderId, user.id).first();
+
+        if (finalState?.payment_status !== "successful" ||
+            !["paid", "processing", "completed"].includes(finalState?.order_status) ||
+            !["processing", "successful"].includes(finalState?.transaction_status)) {
+          return jsonError(
+            "Wallet payment was not completed. Refresh My Orders and check your wallet before trying again.",
+            409
+          );
+        }
+
+        return Response.json({
+          success: true,
+          paymentMethod: "wallet",
+          paymentStatus: "successful",
+          orderStatus: finalState.order_status,
+          amountPaidNaira: amountKobo / 100,
+          commissionAmountNaira: commissionAmount / 100,
+          vendorEarningNaira: vendorEarning / 100,
+          message: "Your FAME wallet payment was successful. Your order is awaiting vendor fulfilment."
+        }, { headers: privateHeaders() });
+
+      } catch (error) {
+        console.error("FAME wallet order payment error:", error);
+        return jsonError("Unable to pay for this order with your wallet. Please check your wallet and order status.", 500);
+      }
+    }
+
     // FLUTTERWAVE CHECKOUT
     if (path === "/api/customer/payments/checkout" && method === "POST") {
       try {
