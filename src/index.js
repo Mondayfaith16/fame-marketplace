@@ -77,6 +77,18 @@ function auditInsert(env, adminId, action, targetType, targetId, details) {
     VALUES (?, ?, ?, ?, ?, ?)
   `).bind(crypto.randomUUID(), adminId, action, targetType, targetId, JSON.stringify(details));
 }
+
+async function ensurePayoutBankTables(env) {
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vendor_payout_bank_accounts (id TEXT PRIMARY KEY, vendor_user_id TEXT NOT NULL, bank_name TEXT NOT NULL, bank_code TEXT NOT NULL, account_name TEXT NOT NULL, account_number_encrypted TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_vendor_payout_bank_accounts_user ON vendor_payout_bank_accounts(vendor_user_id, is_default, created_at)"),
+    env.DB.prepare("INSERT INTO vendor_payout_bank_accounts (id, vendor_user_id, bank_name, bank_code, account_name, account_number_encrypted, is_default) SELECT id, vendor_user_id, bank_name, bank_code, account_name, account_number_encrypted, 1 FROM vendor_payout_accounts old WHERE NOT EXISTS (SELECT 1 FROM vendor_payout_bank_accounts n WHERE n.vendor_user_id = old.vendor_user_id)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS platform_payout_bank_accounts (id TEXT PRIMARY KEY, admin_user_id TEXT NOT NULL, bank_name TEXT NOT NULL, bank_code TEXT NOT NULL, account_name TEXT NOT NULL, account_number_encrypted TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_platform_payout_bank_accounts_admin ON platform_payout_bank_accounts(admin_user_id, is_default, created_at)"),
+    env.DB.prepare("INSERT INTO platform_payout_bank_accounts (id, admin_user_id, bank_name, bank_code, account_name, account_number_encrypted, is_default) SELECT id, admin_user_id, bank_name, bank_code, account_name, account_number_encrypted, 1 FROM platform_payout_accounts old WHERE NOT EXISTS (SELECT 1 FROM platform_payout_bank_accounts n WHERE n.admin_user_id = old.admin_user_id)")
+  ]);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -1490,20 +1502,22 @@ export default {
       try {
         const user = await getSessionUser(request, env);
         if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.", 403);
+        await ensurePayoutBankTables(env);
         const vendor = await env.DB.prepare("SELECT id, verification_status FROM vendors WHERE user_id = ? LIMIT 1").bind(user.id).first();
         if (!vendor) return jsonError("Your vendor profile was not found.", 404);
-        const [balance, pending, payout, transactions, withdrawals] = await Promise.all([
+        const [balance, pending, payout, payoutAccounts, transactions, withdrawals] = await Promise.all([
           env.DB.prepare(`SELECT MAX(0,
             COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'vendor_earning' AND status = 'successful'), 0)
             - COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'withdrawal' AND status = 'successful'), 0)
             - COALESCE((SELECT SUM(amount_kobo) FROM withdrawal_requests WHERE user_id = ? AND status IN ('pending','approved','processing')), 0)
           ) AS total`).bind(user.id, user.id, user.id).first(),
           env.DB.prepare("SELECT COALESCE(SUM(amount_kobo),0) AS total FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'vendor_earning' AND status = 'pending'").bind(user.id).first(),
-          env.DB.prepare("SELECT bank_name, bank_code, account_name, substr(account_number_encrypted,1,0) AS hidden FROM vendor_payout_accounts WHERE vendor_user_id = ? LIMIT 1").bind(user.id).first(),
+          env.DB.prepare("SELECT bank_name, bank_code, account_name, substr(account_number_encrypted,1,0) AS hidden FROM vendor_payout_bank_accounts WHERE vendor_user_id = ? ORDER BY is_default DESC, created_at ASC LIMIT 1").bind(user.id).first(),
+          env.DB.prepare("SELECT id, bank_name, account_name, is_default FROM vendor_payout_bank_accounts WHERE vendor_user_id = ? ORDER BY is_default DESC, created_at DESC").bind(user.id).all(),
           env.DB.prepare("SELECT id, transaction_type, amount_kobo, status, reference, description, created_at FROM wallet_transactions WHERE user_id = ? AND transaction_type IN ('vendor_earning','withdrawal') ORDER BY created_at DESC LIMIT 100").bind(user.id).all(),
           env.DB.prepare("SELECT id, amount_kobo, bank_name, account_name, status, payout_reference, created_at FROM withdrawal_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 100").bind(user.id).all()
         ]);
-        return Response.json({ success: true, currency: "NGN", verified: vendor.verification_status === "verified", availableBalanceKobo: Number(balance?.total || 0), pendingEarningsKobo: Number(pending?.total || 0), payoutAccount: payout ? { bankName: payout.bank_name, bankCode: payout.bank_code, accountName: payout.account_name, saved: true } : null, transactions: transactions.results, withdrawals: withdrawals.results }, { headers: privateHeaders() });
+        return Response.json({ success: true, currency: "NGN", verified: vendor.verification_status === "verified", availableBalanceKobo: Number(balance?.total || 0), pendingEarningsKobo: Number(pending?.total || 0), payoutAccount: payout ? { bankName: payout.bank_name, bankCode: payout.bank_code, accountName: payout.account_name, saved: true } : null, payoutAccounts: payoutAccounts.results.map(x => ({ id: x.id, bankName: x.bank_name, accountName: x.account_name, isDefault: Number(x.is_default) === 1 })), transactions: transactions.results, withdrawals: withdrawals.results }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME vendor wallet error:", error);
         return jsonError("Unable to load your vendor wallet.", 500);
@@ -1531,10 +1545,15 @@ export default {
         bytes.set(iv, 0); bytes.set(new Uint8Array(encrypted), iv.length);
         let binary = ""; for (const byte of bytes) binary += String.fromCharCode(byte);
         const stored = btoa(binary);
-        await env.DB.prepare(`INSERT INTO vendor_payout_accounts (id, vendor_user_id, bank_name, bank_code, account_name, account_number_encrypted)
-          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(vendor_user_id) DO UPDATE SET bank_name=excluded.bank_name, bank_code=excluded.bank_code, account_name=excluded.account_name, account_number_encrypted=excluded.account_number_encrypted, updated_at=CURRENT_TIMESTAMP`)
-          .bind(crypto.randomUUID(), user.id, bankName, bankCode, accountName, stored).run();
-        return Response.json({ success: true, message: "Vendor payout account saved securely." }, { headers: privateHeaders() });
+        await ensurePayoutBankTables(env);
+        const accountId = crypto.randomUUID();
+        const existingCount = await env.DB.prepare("SELECT COUNT(*) AS total FROM vendor_payout_bank_accounts WHERE vendor_user_id = ?").bind(user.id).first();
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO vendor_payout_bank_accounts (id, vendor_user_id, bank_name, bank_code, account_name, account_number_encrypted, is_default) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(accountId, user.id, bankName, bankCode, accountName, stored, Number(existingCount?.total || 0) === 0 ? 1 : 0),
+          env.DB.prepare(`INSERT INTO vendor_payout_accounts (id, vendor_user_id, bank_name, bank_code, account_name, account_number_encrypted)
+            VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(vendor_user_id) DO UPDATE SET bank_name=excluded.bank_name, bank_code=excluded.bank_code, account_name=excluded.account_name, account_number_encrypted=excluded.account_number_encrypted, updated_at=CURRENT_TIMESTAMP`).bind(accountId, user.id, bankName, bankCode, accountName, stored)
+        ]);
+        return Response.json({ success: true, payoutAccountId: accountId, message: "Bank account added securely. You can save more accounts as backups." }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME vendor payout account error:", error);
         return jsonError("Unable to save your payout account.", 500);
@@ -1550,8 +1569,12 @@ export default {
         if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) return jsonError("Enter a valid withdrawal amount.");
         const vendor = await env.DB.prepare("SELECT id, verification_status FROM vendors WHERE user_id = ? LIMIT 1").bind(user.id).first();
         if (!vendor || vendor.verification_status !== "verified") return jsonError("Only verified vendors can request withdrawals.", 403);
+        await ensurePayoutBankTables(env);
+        const requestedPayoutId = String(data.payoutAccountId || "").trim();
         const [payout, wallet, balance] = await Promise.all([
-          env.DB.prepare("SELECT bank_name, account_name, account_number_encrypted FROM vendor_payout_accounts WHERE vendor_user_id = ? LIMIT 1").bind(user.id).first(),
+          requestedPayoutId
+            ? env.DB.prepare("SELECT bank_name, account_name, account_number_encrypted FROM vendor_payout_bank_accounts WHERE id = ? AND vendor_user_id = ? LIMIT 1").bind(requestedPayoutId, user.id).first()
+            : env.DB.prepare("SELECT bank_name, account_name, account_number_encrypted FROM vendor_payout_bank_accounts WHERE vendor_user_id = ? ORDER BY is_default DESC, created_at ASC LIMIT 1").bind(user.id).first(),
           env.DB.prepare("SELECT id FROM wallets WHERE user_id = ? AND currency = 'NGN' LIMIT 1").bind(user.id).first(),
           env.DB.prepare(`SELECT COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'vendor_earning' AND status = 'successful'),0)
             - COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'withdrawal' AND status = 'successful'),0)
@@ -2486,6 +2509,7 @@ export default {
       try {
         const user = await requireAdmin(request, env);
         if (!user) return jsonError("Administrator access required.", 403);
+        await ensurePayoutBankTables(env);
         // Backfill previously earned commissions without duplicating newer ledger entries.
         await env.DB.prepare(`INSERT OR IGNORE INTO platform_wallet_transactions (id, admin_user_id, transaction_type, amount_kobo, status, reference, description)
           SELECT lower(hex(randomblob(16))), ?, 'credit', c.commission_amount_kobo, 'successful', 'FAME-COMMISSION-' || c.customer_order_id, 'FAME marketplace commission backfill'
@@ -2493,17 +2517,18 @@ export default {
           WHERE c.status IN ('earned','paid') AND c.commission_amount_kobo > 0
             AND EXISTS (SELECT 1 FROM marketplace_service_transactions t WHERE t.customer_order_id = c.customer_order_id AND t.status = 'successful')
             AND NOT EXISTS (SELECT 1 FROM platform_wallet_transactions p WHERE p.reference = 'FAME-COMMISSION-' || c.customer_order_id)`).bind(user.id).run();
-        const [totals, payout, withdrawals, transactions] = await Promise.all([
+        const [totals, payout, payoutAccounts, withdrawals, transactions] = await Promise.all([
           env.DB.prepare(`SELECT
             COALESCE((SELECT SUM(amount_kobo) FROM platform_wallet_transactions WHERE transaction_type='credit' AND status='successful'),0) AS credits,
             COALESCE((SELECT SUM(amount_kobo) FROM platform_wallet_transactions WHERE transaction_type='debit' AND status='successful'),0) AS debits,
             COALESCE((SELECT SUM(amount_kobo) FROM platform_withdrawals WHERE status IN ('requested','approved','processing')),0) AS reserved`).first(),
-          env.DB.prepare("SELECT bank_name, bank_code, account_name FROM platform_payout_accounts WHERE admin_user_id = ? LIMIT 1").bind(user.id).first(),
+          env.DB.prepare("SELECT bank_name, bank_code, account_name FROM platform_payout_bank_accounts WHERE admin_user_id = ? ORDER BY is_default DESC, created_at ASC LIMIT 1").bind(user.id).first(),
+          env.DB.prepare("SELECT id, bank_name, account_name, is_default FROM platform_payout_bank_accounts WHERE admin_user_id = ? ORDER BY is_default DESC, created_at DESC").bind(user.id).all(),
           env.DB.prepare("SELECT id, amount_kobo, status, bank_name, account_name, payout_reference, created_at FROM platform_withdrawals ORDER BY created_at DESC LIMIT 100").all(),
           env.DB.prepare("SELECT id, transaction_type, amount_kobo, status, reference, description, created_at FROM platform_wallet_transactions ORDER BY created_at DESC LIMIT 100").all()
         ]);
         const credits = Number(totals?.credits || 0), debits = Number(totals?.debits || 0), reserved = Number(totals?.reserved || 0);
-        return Response.json({ success: true, currency: "NGN", totalRevenueKobo: credits, totalDebitsKobo: debits, reservedWithdrawalsKobo: reserved, availableBalanceKobo: Math.max(0, credits - debits - reserved), payoutAccount: payout ? { bankName: payout.bank_name, bankCode: payout.bank_code, accountName: payout.account_name, saved: true } : null, withdrawals: withdrawals.results, transactions: transactions.results }, { headers: privateHeaders() });
+        return Response.json({ success: true, currency: "NGN", totalRevenueKobo: credits, totalDebitsKobo: debits, reservedWithdrawalsKobo: reserved, availableBalanceKobo: Math.max(0, credits - debits - reserved), payoutAccount: payout ? { bankName: payout.bank_name, bankCode: payout.bank_code, accountName: payout.account_name, saved: true } : null, payoutAccounts: payoutAccounts.results.map(x => ({ id: x.id, bankName: x.bank_name, accountName: x.account_name, isDefault: Number(x.is_default) === 1 })), withdrawals: withdrawals.results, transactions: transactions.results }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME platform wallet error:", error);
         return jsonError("Unable to load the FAME revenue wallet.", 500);
@@ -2524,10 +2549,16 @@ export default {
         const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(accountNumber));
         const bytes = new Uint8Array(iv.length + encrypted.byteLength); bytes.set(iv, 0); bytes.set(new Uint8Array(encrypted), iv.length);
         let binary = ""; for (const byte of bytes) binary += String.fromCharCode(byte);
-        await env.DB.prepare(`INSERT INTO platform_payout_accounts (id, admin_user_id, bank_name, bank_code, account_name, account_number_encrypted)
-          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(admin_user_id) DO UPDATE SET bank_name=excluded.bank_name, bank_code=excluded.bank_code, account_name=excluded.account_name, account_number_encrypted=excluded.account_number_encrypted, updated_at=CURRENT_TIMESTAMP`)
-          .bind(crypto.randomUUID(), user.id, bankName, bankCode, accountName, btoa(binary)).run();
-        return Response.json({ success: true, message: "FAME payout account saved securely." }, { headers: privateHeaders() });
+        const stored = btoa(binary);
+        await ensurePayoutBankTables(env);
+        const accountId = crypto.randomUUID();
+        const existingCount = await env.DB.prepare("SELECT COUNT(*) AS total FROM platform_payout_bank_accounts WHERE admin_user_id = ?").bind(user.id).first();
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO platform_payout_bank_accounts (id, admin_user_id, bank_name, bank_code, account_name, account_number_encrypted, is_default) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(accountId, user.id, bankName, bankCode, accountName, stored, Number(existingCount?.total || 0) === 0 ? 1 : 0),
+          env.DB.prepare(`INSERT INTO platform_payout_accounts (id, admin_user_id, bank_name, bank_code, account_name, account_number_encrypted)
+            VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(admin_user_id) DO UPDATE SET bank_name=excluded.bank_name, bank_code=excluded.bank_code, account_name=excluded.account_name, account_number_encrypted=excluded.account_number_encrypted, updated_at=CURRENT_TIMESTAMP`).bind(accountId, user.id, bankName, bankCode, accountName, stored)
+        ]);
+        return Response.json({ success: true, payoutAccountId: accountId, message: "FAME bank account added securely. You can save more accounts as backups." }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME platform payout account error:", error);
         return jsonError("Unable to save the FAME payout account.", 500);
@@ -2550,8 +2581,12 @@ export default {
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         const data = await request.json(), amountKobo = Number(data.amountKobo);
         if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) return jsonError("Enter a valid withdrawal amount.");
+        await ensurePayoutBankTables(env);
+        const requestedPayoutId = String(data.payoutAccountId || "").trim();
         const [payout, totals] = await Promise.all([
-          env.DB.prepare("SELECT bank_name, bank_code, account_name, account_number_encrypted FROM platform_payout_accounts WHERE admin_user_id = ? LIMIT 1").bind(user.id).first(),
+          requestedPayoutId
+            ? env.DB.prepare("SELECT bank_name, bank_code, account_name, account_number_encrypted FROM platform_payout_bank_accounts WHERE id = ? AND admin_user_id = ? LIMIT 1").bind(requestedPayoutId, user.id).first()
+            : env.DB.prepare("SELECT bank_name, bank_code, account_name, account_number_encrypted FROM platform_payout_bank_accounts WHERE admin_user_id = ? ORDER BY is_default DESC, created_at ASC LIMIT 1").bind(user.id).first(),
           env.DB.prepare(`SELECT COALESCE((SELECT SUM(amount_kobo) FROM platform_wallet_transactions WHERE transaction_type='credit' AND status='successful'),0) - COALESCE((SELECT SUM(amount_kobo) FROM platform_wallet_transactions WHERE transaction_type='debit' AND status='successful'),0) - COALESCE((SELECT SUM(amount_kobo) FROM platform_withdrawals WHERE status IN ('requested','approved','processing')),0) AS total`).first()
         ]);
         if (!payout) return jsonError("Save the FAME payout bank account first.", 409);
