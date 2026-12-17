@@ -1193,15 +1193,9 @@ export default {
 
         if (!payment) return jsonError("Payment record not found in your account.", 404);
 
-        if (payment.status === "successful" &&
-            ["paid", "processing", "completed"].includes(payment.order_status)) {
-          return Response.json({
-            success: true,
-            paymentStatus: "successful",
-            orderStatus: payment.order_status,
-            message: "Your payment has already been confirmed. The order is awaiting fulfilment or has been completed."
-          }, { headers: privateHeaders() });
-        }
+        // Even previously confirmed payments continue through provider verification.
+        // This allows safe, idempotent creation of missing marketplace ledger records
+        // if an earlier request confirmed payment but failed before recording them.
 
         let verificationResponse;
         try {
