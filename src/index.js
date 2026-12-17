@@ -2679,6 +2679,31 @@ export default {
         return jsonError("Unable to review this withdrawal request.", 500);
       }
     }
+    // MARK AN APPROVED VENDOR WITHDRAWAL AS PAID AFTER VERIFIED BANK TRANSFER
+    if (path === "/api/admin/withdrawals/paid" && method === "POST") {
+      try {
+        const user = await requireAdmin(request, env);
+        if (!user) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json(), id = String(data.withdrawalId || "").trim(), payoutReference = String(data.payoutReference || "").trim();
+        if (!id || !payoutReference || payoutReference.length > 120) return jsonError("Enter the withdrawal ID and actual bank transfer reference.");
+        const withdrawal = await env.DB.prepare("SELECT id, user_id, wallet_id, amount_kobo, status FROM withdrawal_requests WHERE id=? LIMIT 1").bind(id).first();
+        if (!withdrawal || !["approved","processing"].includes(withdrawal.status)) return jsonError("Only an approved or processing vendor withdrawal can be marked paid.", 409);
+        const results = await env.DB.batch([
+          env.DB.prepare(`INSERT OR IGNORE INTO wallet_transactions (id, wallet_id, user_id, transaction_type, amount_kobo, status, reference, description)
+            SELECT ?, wallet_id, user_id, 'withdrawal', ?, 'successful', ?, 'Vendor withdrawal paid' FROM withdrawal_requests
+            WHERE id=? AND status IN ('approved','processing')`).bind(crypto.randomUUID(), withdrawal.amount_kobo, "FAME-VENDOR-WITHDRAWAL-" + id, id),
+          env.DB.prepare("UPDATE withdrawal_requests SET status='paid', payout_reference=? WHERE id=? AND status IN ('approved','processing')").bind(payoutReference, id)
+        ]);
+        if (Number(results[1]?.meta?.changes || 0) !== 1) return jsonError("The vendor withdrawal payment could not be confirmed. Refresh and check its status.", 409);
+        await auditInsert(env, user.id, "vendor_withdrawal_paid", "withdrawal", id, { amountKobo: withdrawal.amount_kobo, payoutReference }).run();
+        return Response.json({ success: true, message: "Vendor withdrawal marked paid and recorded in the wallet ledger." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME vendor withdrawal paid error:", error);
+        return jsonError("Unable to record this vendor withdrawal payment.", 500);
+      }
+    }
+
     // ADMIN SUPPORT TICKETS
     if (path === "/api/admin/support-tickets" && method === "GET") {
       try {
