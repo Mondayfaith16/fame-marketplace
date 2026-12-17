@@ -115,6 +115,31 @@ export default {
         return new Response("Unable to verify your session. Please try again.", { status: 503 });
       }
     }
+    if (path === "/api/banks/ng" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || !["admin", "vendor"].includes(user.account_type)) return jsonError("Please sign in to view supported payout banks.", 403);
+        if (!env.FLW_SECRET_KEY) return jsonError("Bank directory is temporarily unavailable. Payment provider setup is incomplete.", 503);
+        const upstream = await fetch("https://api.flutterwave.com/v3/banks/NG", {
+          headers: { Authorization: `Bearer ${env.FLW_SECRET_KEY}`, Accept: "application/json" }
+        });
+        const payload = await upstream.json().catch(() => ({}));
+        if (!upstream.ok || payload.status !== "success" || !Array.isArray(payload.data)) {
+          console.error("FAME bank directory response:", upstream.status, payload.message || "Invalid bank list");
+          return jsonError("Unable to retrieve the supported Nigerian bank list. Please try again.", 502);
+        }
+        const banks = payload.data
+          .filter(bank => bank && bank.name && bank.code)
+          .map(bank => ({ name: String(bank.name), code: String(bank.code) }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        return Response.json({ success: true, banks }, {
+          headers: { ...privateHeaders(), "Cache-Control": "private, max-age=3600" }
+        });
+      } catch (error) {
+        console.error("FAME bank directory error:", error);
+        return jsonError("Unable to load the Nigerian bank list.", 502);
+      }
+    }
     if (path === "/api/health" && method === "GET") {
       return Response.json({ success: true, message: "FAME backend is running" });
     }
@@ -1495,7 +1520,7 @@ export default {
         const bankCode = String(data.bankCode || "").trim();
         const accountName = String(data.accountName || "").trim();
         const accountNumber = String(data.accountNumber || "").replace(/\\s/g, "");
-        if (!bankName || bankName.length > 100 || !bankCode || bankCode.length > 20 || !accountName || accountName.length > 120 || !/^\\d{10}$/.test(accountNumber)) return jsonError("Enter a valid bank, account name and 10-digit account number.");
+        if (!bankName || bankName.length > 100 || !bankCode || bankCode.length > 20 || !accountName || accountName.length > 120 || !/^\\d{10}$/.test(accountNumber)) return jsonError("Select a supported bank and enter a valid account name and 10-digit account number.");
         const vendor = await env.DB.prepare("SELECT id, verification_status FROM vendors WHERE user_id = ? LIMIT 1").bind(user.id).first();
         if (!vendor) return jsonError("Your vendor profile was not found.", 404);
         const keyBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.FAME_BANK_ENCRYPTION_KEY));
@@ -2492,7 +2517,7 @@ export default {
         if (!env.FAME_BANK_ENCRYPTION_KEY) return jsonError("Secure bank details storage is not configured.", 503);
         const data = await request.json();
         const bankName = String(data.bankName || "").trim(), bankCode = String(data.bankCode || "").trim(), accountName = String(data.accountName || "").trim(), accountNumber = String(data.accountNumber || "").replace(/\\s/g, "");
-        if (!bankName || bankName.length > 100 || !bankCode || bankCode.length > 20 || !accountName || accountName.length > 120 || !/^\\d{10}$/.test(accountNumber)) return jsonError("Enter a valid bank, account name and 10-digit account number.");
+        if (!bankName || bankName.length > 100 || !bankCode || bankCode.length > 20 || !accountName || accountName.length > 120 || !/^\\d{10}$/.test(accountNumber)) return jsonError("Select a supported bank and enter a valid account name and 10-digit account number.");
         const keyBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.FAME_BANK_ENCRYPTION_KEY));
         const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt"]);
         const iv = crypto.getRandomValues(new Uint8Array(12));
