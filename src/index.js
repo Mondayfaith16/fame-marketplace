@@ -1533,8 +1533,8 @@ export default {
         const bankName = String(data.bankName || "").trim();
         const bankCode = String(data.bankCode || "").trim();
         const accountName = String(data.accountName || "").trim();
-        const accountNumber = String(data.accountNumber || "").replace(/\\s/g, "");
-        if (!bankName || bankName.length > 100 || !bankCode || bankCode.length > 20 || !accountName || accountName.length > 120 || !/^\\d{10}$/.test(accountNumber)) return jsonError("Select a supported bank and enter a valid account name and 10-digit account number.");
+        const accountNumber = String(data.accountNumber || "").replace(/\s/g, "");
+        if (!bankName || bankName.length > 100 || !bankCode || bankCode.length > 20 || !accountName || accountName.length > 120 || !/^\d{10}$/.test(accountNumber)) return jsonError("Select a supported bank and enter a valid account name and 10-digit account number.");
         const vendor = await env.DB.prepare("SELECT id, verification_status FROM vendors WHERE user_id = ? LIMIT 1").bind(user.id).first();
         if (!vendor) return jsonError("Your vendor profile was not found.", 404);
         const keyBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.FAME_BANK_ENCRYPTION_KEY));
@@ -2541,8 +2541,8 @@ export default {
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         if (!env.FAME_BANK_ENCRYPTION_KEY) return jsonError("Secure bank details storage is not configured.", 503);
         const data = await request.json();
-        const bankName = String(data.bankName || "").trim(), bankCode = String(data.bankCode || "").trim(), accountName = String(data.accountName || "").trim(), accountNumber = String(data.accountNumber || "").replace(/\\s/g, "");
-        if (!bankName || bankName.length > 100 || !bankCode || bankCode.length > 20 || !accountName || accountName.length > 120 || !/^\\d{10}$/.test(accountNumber)) return jsonError("Select a supported bank and enter a valid account name and 10-digit account number.");
+        const bankName = String(data.bankName || "").trim(), bankCode = String(data.bankCode || "").trim(), accountName = String(data.accountName || "").trim(), accountNumber = String(data.accountNumber || "").replace(/\s/g, "");
+        if (!bankName || bankName.length > 100 || !bankCode || bankCode.length > 20 || !accountName || accountName.length > 120 || !/^\d{10}$/.test(accountNumber)) return jsonError("Select a supported bank and enter a valid account name and 10-digit account number.");
         const keyBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.FAME_BANK_ENCRYPTION_KEY));
         const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt"]);
         const iv = crypto.getRandomValues(new Uint8Array(12));
