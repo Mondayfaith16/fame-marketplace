@@ -133,7 +133,7 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
     </div>
     <div id="walletMessage" class="notice" role="status"></div>
     <div class="wallet-form">
-      <input id="walletAmount" type="number" min="100" max="1000000" step="1" placeholder="Enter amount in naira">
+      <input id="walletAmount" type="number" min="100" max="10000000" step="1" placeholder="Enter amount in naira">
       <button class="gold-button" id="walletCheckoutButton" type="button">Continue to Payment</button>
     </div>
     <h3 class="wallet-history">Wallet Transaction History</h3>
@@ -739,11 +739,11 @@ async function fundWallet() {
     !Number.isFinite(amountNaira) ||
     !Number.isInteger(amountNaira) ||
     amountNaira < 100 ||
-    amountNaira > 1000000
+    amountNaira > 10000000
   ) {
     message.className = "error";
     message.textContent =
-      "Enter a whole-naira amount between ₦100 and ₦1,000,000.";
+      "Enter a whole-naira amount between ₦100 and ₦10,000,000.";
     return;
   }
 
