@@ -85,6 +85,7 @@ main{padding:15px 12px 40px}
 <a href="#servicesSection" onclick="closeDashboardMenu()">My Services</a>
 <a href="#ordersSection" onclick="closeDashboardMenu()">My Orders</a>
 <a href="#transactionsSection" onclick="closeDashboardMenu()">Transactions</a>
+<a href="#walletSection" onclick="closeDashboardMenu()">Wallet & Withdrawals</a>
 <a href="#commissionSection" onclick="closeDashboardMenu()">Commissions</a>
 <a href="#profileSection" onclick="closeDashboardMenu()">Business Profile</a>
 <a href="#supportSection" onclick="closeDashboardMenu()">Support</a>
@@ -121,6 +122,30 @@ main{padding:15px 12px 40px}
 <a class="action-link" href="#commissionSection"><div class="panel action-card"><h3>My Commissions</h3><p>Monitor commissions earned through FAME.</p></div></a>
 <a class="action-link" href="#profileSection"><div class="panel action-card"><h3>Business Profile</h3><p>Keep your business information up to date.</p></div></a>
 </div>
+</section>
+
+<section class="section panel" id="walletSection">
+<h2>Vendor Wallet & Withdrawals</h2>
+<div class="grid">
+<div class="panel"><div class="small">Available to Withdraw</div><div class="stat-number" id="vendorWalletAvailable">₦0.00</div></div>
+<div class="panel"><div class="small">Pending Earnings</div><div class="stat-number" id="vendorWalletPending">₦0.00</div></div>
+</div>
+<p class="small">Only successful vendor earnings are withdrawable. Pending earnings are released after service fulfilment. Withdrawal requests reserve the amount until rejected or paid.</p>
+<div class="panel">
+<h3>Bank Payout Account</h3><p class="small" id="vendorPayoutStatus">No payout account saved.</p>
+<div class="grid">
+<label>Bank Name<input id="vendorBankName" maxlength="100" autocomplete="off"></label>
+<label>Bank Code<input id="vendorBankCode" maxlength="20" autocomplete="off"></label>
+<label>Account Name<input id="vendorAccountName" maxlength="120" autocomplete="off"></label>
+<label>10-digit Account Number<input id="vendorAccountNumber" inputmode="numeric" maxlength="10" autocomplete="off"></label>
+</div>
+<button class="dark-btn" type="button" onclick="saveVendorPayout()">Save Bank Account</button><div id="vendorPayoutMessage" class="message"></div>
+</div>
+<div class="panel"><h3>Request Withdrawal</h3><label>Amount (₦)<input id="vendorWithdrawalAmount" type="number" min="1" step="0.01" inputmode="decimal"></label>
+<button class="dark-btn" type="button" onclick="requestVendorWithdrawal()">Request Withdrawal</button><div id="vendorWithdrawalMessage" class="message"></div></div>
+<div class="panel"><h3>Withdrawal History</h3><div class="table-wrap"><table><thead><tr><th>Amount</th><th>Bank</th><th>Status</th><th>Date</th><th>Reference</th></tr></thead><tbody id="vendorWithdrawalRows"><tr><td colspan="5">Loading...</td></tr></tbody></table></div></div>
+<div class="panel"><h3>Wallet Transactions</h3><div class="table-wrap"><table><thead><tr><th>Type</th><th>Amount</th><th>Status</th><th>Date</th><th>Description</th></tr></thead><tbody id="vendorWalletRows"><tr><td colspan="5">Loading...</td></tr></tbody></table></div></div>
+<button class="dark-btn" type="button" onclick="loadVendorWallet()">Refresh Wallet</button><div id="vendorWalletMessage" class="message"></div>
 </section>
 
 <section class="section panel" id="transactionsSection">
@@ -284,6 +309,40 @@ return String(value||"pending").replaceAll("_"," ");
 
 function isRejectedByFame(product){
 return product.rejected_by_admin===true||Number(product.rejected_by_admin)===1;
+}
+
+function walletSafe(value){
+ return String(value??"").replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]});
+}
+async function loadVendorWallet(){
+ try{
+  const d=await apiRequest("/api/vendor/wallet");
+  $("vendorWalletAvailable").textContent=formatKobo(d.availableBalanceKobo);
+  $("vendorWalletPending").textContent=formatKobo(d.pendingEarningsKobo);
+  $("vendorPayoutStatus").textContent=d.payoutAccount?("Saved: "+d.payoutAccount.bankName+" — "+d.payoutAccount.accountName+". Account number is encrypted and hidden."):"No payout account saved yet.";
+  $("vendorWithdrawalRows").innerHTML=(d.withdrawals||[]).map(function(x){return "<tr><td>"+formatKobo(x.amount_kobo)+"</td><td>"+walletSafe(x.bank_name)+"</td><td>"+walletSafe(readableStatus(x.status))+"</td><td>"+formatDate(x.created_at)+"</td><td>"+walletSafe(x.payout_reference||"—")+"</td></tr>"}).join("")||"<tr><td colspan='5'>No withdrawal requests yet.</td></tr>";
+  $("vendorWalletRows").innerHTML=(d.transactions||[]).map(function(x){return "<tr><td>"+walletSafe(readableStatus(x.transaction_type))+"</td><td>"+formatKobo(x.amount_kobo)+"</td><td>"+walletSafe(readableStatus(x.status))+"</td><td>"+formatDate(x.created_at)+"</td><td>"+walletSafe(x.description||"—")+"</td></tr>"}).join("")||"<tr><td colspan='5'>No wallet transactions yet.</td></tr>";
+  showMessage("vendorWalletMessage",d.verified?"Wallet updated.":"Wallet updated. Withdrawals are available after vendor verification.");
+ }catch(error){showMessage("vendorWalletMessage",error.message,true)}
+}
+async function saveVendorPayout(){
+ try{
+  const payload={bankName:$("vendorBankName").value.trim(),bankCode:$("vendorBankCode").value.trim(),accountName:$("vendorAccountName").value.trim(),accountNumber:$("vendorAccountNumber").value.trim()};
+  const d=await apiRequest("/api/vendor/payout-account",{method:"POST",body:JSON.stringify(payload)});
+  $("vendorAccountNumber").value="";
+  showMessage("vendorPayoutMessage",d.message);
+  await loadVendorWallet();
+ }catch(error){showMessage("vendorPayoutMessage",error.message,true)}
+}
+async function requestVendorWithdrawal(){
+ try{
+  const amount=Number($("vendorWithdrawalAmount").value);
+  if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid withdrawal amount.");
+  const d=await apiRequest("/api/vendor/withdrawals",{method:"POST",body:JSON.stringify({amountKobo:Math.round(amount*100)})});
+  $("vendorWithdrawalAmount").value="";
+  showMessage("vendorWithdrawalMessage",d.message);
+  await Promise.all([loadVendorWallet(),loadSummary()]);
+ }catch(error){showMessage("vendorWithdrawalMessage",error.message,true)}
 }
 
 async function loadSummary(){
@@ -618,7 +677,8 @@ await loadProfile();
 await Promise.all([
 loadSummary(),
 loadProducts(),
-loadOrders()
+loadOrders(),
+loadVendorWallet()
 ]);
 }
 
