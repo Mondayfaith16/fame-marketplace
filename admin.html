@@ -117,6 +117,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     <button data-section="vendorRates">Vendor Rates</button>
     <button data-section="catalog">Service Catalogue</button>
     <button data-section="withdrawals">Withdrawals</button>
+    <button data-section="platformWallet">FAME Revenue Wallet</button>
     <button data-section="tickets">Support Tickets</button>
     <button data-section="audit">Audit Logs</button>
     <button data-section="settings">Settings</button>
@@ -275,6 +276,44 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     </div>
   </section>
 
+  <section id="platformWallet" class="section">
+    <div class="panel">
+      <h2>FAME Platform Revenue Wallet</h2>
+      <div class="notice">This wallet contains FAME commissions and platform revenue only. Customer deposits and vendor earnings are excluded. A withdrawal is recorded as paid only after the actual bank transfer is completed and verified.</div>
+      <div class="stats">
+        <div class="stat"><span>Total Revenue Credits</span><strong id="fameWalletCredits">₦0.00</strong></div>
+        <div class="stat"><span>Paid Withdrawals</span><strong id="fameWalletDebits">₦0.00</strong></div>
+        <div class="stat"><span>Reserved Requests</span><strong id="fameWalletReserved">₦0.00</strong></div>
+        <div class="stat"><span>Available FAME Balance</span><strong id="fameWalletAvailable">₦0.00</strong></div>
+      </div>
+      <button onclick="loadPlatformWallet()">Refresh FAME Wallet</button>
+    </div>
+    <div class="panel">
+      <h3>FAME Payout Bank Account</h3>
+      <div class="form-grid">
+        <div class="field"><label>Bank Name</label><input id="fameBankName" maxlength="100"></div>
+        <div class="field"><label>Bank Code</label><input id="fameBankCode" maxlength="20"></div>
+        <div class="field"><label>Account Name</label><input id="fameAccountName" maxlength="120"></div>
+        <div class="field"><label>10-digit Account Number</label><input id="fameAccountNumber" inputmode="numeric" maxlength="10" autocomplete="off"></div>
+      </div>
+      <button onclick="savePlatformPayout()">Save FAME Payout Account</button>
+      <div id="famePayoutStatus" class="muted"></div>
+    </div>
+    <div class="panel">
+      <h3>Withdraw FAME Revenue</h3>
+      <div class="field"><label>Amount (₦)</label><input id="fameWithdrawalAmount" type="number" min="1" step="0.01" inputmode="decimal"></div>
+      <button onclick="requestPlatformWithdrawal()">Request FAME Withdrawal</button>
+    </div>
+    <div class="panel">
+      <h3>FAME Withdrawal Requests</h3>
+      <div class="table-wrap"><table id="platformWithdrawalTable"><thead><tr><th>Amount</th><th>Bank</th><th>Account Name</th><th>Status</th><th>Date</th><th>Payout Reference</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="panel">
+      <h3>FAME Revenue Ledger</h3>
+      <div class="table-wrap"><table id="platformWalletTable"><thead><tr><th>Type</th><th>Amount</th><th>Status</th><th>Reference</th><th>Description</th><th>Date</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
   <section id="tickets" class="section">
     <div class="panel">
       <h2>Customer Support Tickets</h2>
@@ -369,6 +408,7 @@ function nav(section){
     vendorRates:loadCommissionRates,
     catalog:loadCatalog,
     withdrawals:loadWithdrawals,
+    platformWallet:loadPlatformWallet,
     tickets:loadTickets,
     audit:loadAuditLogs
   };
@@ -572,6 +612,56 @@ async function changeCatalogStatus(id,status){
   }catch(e){showMessage(e.message,"error")}
 }
 
+async function loadPlatformWallet(){
+  try{
+    const d=await api("/api/admin/platform-wallet");
+    $("fameWalletCredits").textContent=money(d.totalRevenueKobo);
+    $("fameWalletDebits").textContent=money(d.totalDebitsKobo);
+    $("fameWalletReserved").textContent=money(d.reservedWithdrawalsKobo);
+    $("fameWalletAvailable").textContent=money(d.availableBalanceKobo);
+    $("famePayoutStatus").textContent=d.payoutAccount?("Saved: "+d.payoutAccount.bankName+" — "+d.payoutAccount.accountName+". Account number is encrypted and hidden."):"No FAME payout account saved.";
+    setRows("platformWithdrawalTable",(d.withdrawals||[]).map(x=>"<tr><td>"+money(x.amount_kobo)+"</td><td>"+esc(x.bank_name)+"</td><td>"+esc(x.account_name)+"</td><td>"+statusBadge(x.status)+"</td><td>"+date(x.created_at)+"</td><td>"+esc(x.payout_reference||"—")+"</td><td>"+(x.status==="requested"?"<button onclick='reviewPlatformWithdrawal(\""+esc(x.id)+"\",\"approve\")'>Approve</button> <button onclick='reviewPlatformWithdrawal(\""+esc(x.id)+"\",\"reject\")'>Reject</button>":(["approved","processing"].includes(x.status)?"<button onclick='markPlatformWithdrawalPaid(\""+esc(x.id)+"\")'>Mark Paid</button>":"—"))+"</td></tr>").join(""));
+    setRows("platformWalletTable",(d.transactions||[]).map(x=>"<tr><td>"+esc(x.transaction_type)+"</td><td>"+money(x.amount_kobo)+"</td><td>"+statusBadge(x.status)+"</td><td>"+esc(x.reference)+"</td><td>"+esc(x.description||"—")+"</td><td>"+date(x.created_at)+"</td></tr>").join(""));
+  }catch(e){showMessage(e.message,"error")}
+}
+async function savePlatformPayout(){
+  try{
+    const payload={bankName:$("fameBankName").value.trim(),bankCode:$("fameBankCode").value.trim(),accountName:$("fameAccountName").value.trim(),accountNumber:$("fameAccountNumber").value.trim()};
+    const d=await api("/api/admin/platform-payout-account",{method:"POST",body:JSON.stringify(payload)});
+    $("fameAccountNumber").value="";
+    showMessage(d.message);
+    await loadPlatformWallet();
+  }catch(e){showMessage(e.message,"error")}
+}
+async function requestPlatformWithdrawal(){
+  try{
+    const amount=Number($("fameWithdrawalAmount").value);
+    if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid withdrawal amount.");
+    const d=await api("/api/admin/platform-withdrawals",{method:"POST",body:JSON.stringify({amountKobo:Math.round(amount*100)})});
+    $("fameWithdrawalAmount").value="";
+    showMessage(d.message);
+    await Promise.all([loadPlatformWallet(),loadAuditLogs()]);
+  }catch(e){showMessage(e.message,"error")}
+}
+async function reviewPlatformWithdrawal(id,decision){
+  const warning=decision==="approve"?"Approve this FAME revenue withdrawal for processing? No transfer will be made yet.":"Reject this FAME revenue withdrawal?";
+  if(!confirm(warning))return;
+  try{
+    const d=await api("/api/admin/platform-withdrawals/review",{method:"POST",body:JSON.stringify({withdrawalId:id,decision})});
+    showMessage(d.message);
+    await Promise.all([loadPlatformWallet(),loadAuditLogs()]);
+  }catch(e){showMessage(e.message,"error")}
+}
+async function markPlatformWithdrawalPaid(id){
+  const payoutReference=prompt("Enter the actual bank transfer reference. Only continue after the transfer is completed and verified.");
+  if(!payoutReference)return;
+  try{
+    const d=await api("/api/admin/platform-withdrawals/paid",{method:"POST",body:JSON.stringify({withdrawalId:id,payoutReference:payoutReference.trim()})});
+    showMessage(d.message);
+    await Promise.all([loadPlatformWallet(),loadAuditLogs()]);
+  }catch(e){showMessage(e.message,"error")}
+}
+
 async function loadWithdrawals(){
   try{
     const d=await api("/api/admin/withdrawals");
@@ -579,8 +669,18 @@ async function loadWithdrawals(){
       <td>${esc(x.user_name)}<small>${esc(x.user_email)}</small></td>
       <td>${money(x.amount_kobo)}</td><td>${esc(x.bank_name)}</td><td>${esc(x.account_name)}</td>
       <td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td>
-      <td>${x.status==="pending"?`<div class="actions"><button class="success" onclick="reviewWithdrawal('${esc(x.id)}','approve')">Approve</button><button class="danger" onclick="reviewWithdrawal('${esc(x.id)}','reject')">Reject</button></div>`:"—"}</td>
+      <td>${x.status==="pending"?`<div class="actions"><button class="success" onclick="reviewWithdrawal('${esc(x.id)}','approve')">Approve</button><button class="danger" onclick="reviewWithdrawal('${esc(x.id)}','reject')">Reject</button></div>`:["approved","processing"].includes(x.status)?`<button class="success" onclick="markVendorWithdrawalPaid('${esc(x.id)}')">Mark Paid</button>`:"—"}</td>
     </tr>`).join(""));
+  }catch(e){showMessage(e.message,"error")}
+}
+
+async function markVendorWithdrawalPaid(id){
+  const payoutReference=prompt("Enter the actual bank transfer reference. Only continue after the transfer is completed and verified.");
+  if(!payoutReference)return;
+  try{
+    const d=await api("/api/admin/withdrawals/paid",{method:"POST",body:JSON.stringify({withdrawalId:id,payoutReference:payoutReference.trim()})});
+    showMessage(d.message);
+    await Promise.all([loadWithdrawals(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
 }
 
