@@ -1526,7 +1526,7 @@ export default {
           return jsonError("Enter an amount between ₦100 and ₦1,000,000.");
         }
 
-        const customer = await env.DB.prepare(`
+        const vendorUser = await env.DB.prepare(`
           SELECT full_name, email, phone
           FROM users
           WHERE id = ? AND account_type = 'vendor'
@@ -1534,8 +1534,8 @@ export default {
           LIMIT 1
         `).bind(user.id).first();
 
-        if (!customer) {
-          return jsonError("Your customer account could not be verified.", 403);
+        if (!vendorUser) {
+          return jsonError("Your vendor account could not be verified.", 403);
         }
 
         await env.DB.prepare(`
@@ -1581,11 +1581,11 @@ export default {
                 tx_ref: paymentReference,
                 amount: amountKobo / 100,
                 currency: "NGN",
-                redirect_url: `${url.origin}/customer.html?wallet=return`,
+                redirect_url: `${url.origin}/vendor.html?wallet=return`,
                 customer: {
-                  email: customer.email,
-                  name: customer.full_name,
-                  phonenumber: customer.phone || undefined
+                  email: vendorUser.email,
+                  name: vendorUser.full_name,
+                  phonenumber: vendorUser.phone || undefined
                 },
                 customizations: {
                   title: "FAME Vendor Wallet",
