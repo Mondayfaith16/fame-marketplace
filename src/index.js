@@ -1509,12 +1509,24 @@ export default {
           `).bind(vendor.id).first(),
 
           env.DB.prepare(`
-            SELECT COALESCE(SUM(amount_kobo), 0) AS total
-            FROM wallet_transactions
-            WHERE user_id = ?
-              AND transaction_type = 'vendor_earning'
-              AND status = 'successful'
-          `).bind(user.id).first(),
+            SELECT
+              MAX(0,
+                COALESCE((
+                  SELECT SUM(amount_kobo) FROM wallet_transactions
+                  WHERE user_id = ? AND transaction_type = 'vendor_earning'
+                    AND status = 'successful'
+                ), 0)
+                - COALESCE((
+                  SELECT SUM(amount_kobo) FROM wallet_transactions
+                  WHERE user_id = ? AND transaction_type = 'withdrawal'
+                    AND status = 'successful'
+                ), 0)
+                - COALESCE((
+                  SELECT SUM(amount_kobo) FROM withdrawal_requests
+                  WHERE user_id = ? AND status IN ('pending','approved','processing')
+                ), 0)
+              ) AS total
+          `).bind(user.id, user.id, user.id).first(),
 
           env.DB.prepare(`
             SELECT COALESCE(SUM(amount_kobo), 0) AS total
