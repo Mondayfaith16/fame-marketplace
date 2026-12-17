@@ -1460,6 +1460,91 @@ export default {
       }
     }
     
+    // VENDOR WALLET, PAYOUT ACCOUNT AND WITHDRAWAL REQUESTS
+    if (path === "/api/vendor/wallet" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.", 403);
+        const vendor = await env.DB.prepare("SELECT id, verification_status FROM vendors WHERE user_id = ? LIMIT 1").bind(user.id).first();
+        if (!vendor) return jsonError("Your vendor profile was not found.", 404);
+        const [balance, pending, payout, transactions, withdrawals] = await Promise.all([
+          env.DB.prepare(`SELECT MAX(0,
+            COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'vendor_earning' AND status = 'successful'), 0)
+            - COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'withdrawal' AND status = 'successful'), 0)
+            - COALESCE((SELECT SUM(amount_kobo) FROM withdrawal_requests WHERE user_id = ? AND status IN ('pending','approved','processing')), 0)
+          ) AS total`).bind(user.id, user.id, user.id).first(),
+          env.DB.prepare("SELECT COALESCE(SUM(amount_kobo),0) AS total FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'vendor_earning' AND status = 'pending'").bind(user.id).first(),
+          env.DB.prepare("SELECT bank_name, bank_code, account_name, substr(account_number_encrypted,1,0) AS hidden FROM vendor_payout_accounts WHERE vendor_user_id = ? LIMIT 1").bind(user.id).first(),
+          env.DB.prepare("SELECT id, transaction_type, amount_kobo, status, reference, description, created_at FROM wallet_transactions WHERE user_id = ? AND transaction_type IN ('vendor_earning','withdrawal') ORDER BY created_at DESC LIMIT 100").bind(user.id).all(),
+          env.DB.prepare("SELECT id, amount_kobo, bank_name, account_name, status, payout_reference, created_at FROM withdrawal_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 100").bind(user.id).all()
+        ]);
+        return Response.json({ success: true, currency: "NGN", verified: vendor.verification_status === "verified", availableBalanceKobo: Number(balance?.total || 0), pendingEarningsKobo: Number(pending?.total || 0), payoutAccount: payout ? { bankName: payout.bank_name, bankCode: payout.bank_code, accountName: payout.account_name, saved: true } : null, transactions: transactions.results, withdrawals: withdrawals.results }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME vendor wallet error:", error);
+        return jsonError("Unable to load your vendor wallet.", 500);
+      }
+    }
+    if (path === "/api/vendor/payout-account" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.FAME_BANK_ENCRYPTION_KEY) return jsonError("Secure bank details storage is not configured.", 503);
+        const data = await request.json();
+        const bankName = String(data.bankName || "").trim();
+        const bankCode = String(data.bankCode || "").trim();
+        const accountName = String(data.accountName || "").trim();
+        const accountNumber = String(data.accountNumber || "").replace(/\\s/g, "");
+        if (!bankName || bankName.length > 100 || !bankCode || bankCode.length > 20 || !accountName || accountName.length > 120 || !/^\\d{10}$/.test(accountNumber)) return jsonError("Enter a valid bank, account name and 10-digit account number.");
+        const vendor = await env.DB.prepare("SELECT id, verification_status FROM vendors WHERE user_id = ? LIMIT 1").bind(user.id).first();
+        if (!vendor) return jsonError("Your vendor profile was not found.", 404);
+        const keyBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.FAME_BANK_ENCRYPTION_KEY));
+        const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt"]);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(accountNumber));
+        const bytes = new Uint8Array(iv.length + encrypted.byteLength);
+        bytes.set(iv, 0); bytes.set(new Uint8Array(encrypted), iv.length);
+        let binary = ""; for (const byte of bytes) binary += String.fromCharCode(byte);
+        const stored = btoa(binary);
+        await env.DB.prepare(`INSERT INTO vendor_payout_accounts (id, vendor_user_id, bank_name, bank_code, account_name, account_number_encrypted)
+          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(vendor_user_id) DO UPDATE SET bank_name=excluded.bank_name, bank_code=excluded.bank_code, account_name=excluded.account_name, account_number_encrypted=excluded.account_number_encrypted, updated_at=CURRENT_TIMESTAMP`)
+          .bind(crypto.randomUUID(), user.id, bankName, bankCode, accountName, stored).run();
+        return Response.json({ success: true, message: "Vendor payout account saved securely." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME vendor payout account error:", error);
+        return jsonError("Unable to save your payout account.", 500);
+      }
+    }
+    if (path === "/api/vendor/withdrawals" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json();
+        const amountKobo = Number(data.amountKobo);
+        if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) return jsonError("Enter a valid withdrawal amount.");
+        const vendor = await env.DB.prepare("SELECT id, verification_status FROM vendors WHERE user_id = ? LIMIT 1").bind(user.id).first();
+        if (!vendor || vendor.verification_status !== "verified") return jsonError("Only verified vendors can request withdrawals.", 403);
+        const [payout, wallet, balance] = await Promise.all([
+          env.DB.prepare("SELECT bank_name, account_name, account_number_encrypted FROM vendor_payout_accounts WHERE vendor_user_id = ? LIMIT 1").bind(user.id).first(),
+          env.DB.prepare("SELECT id FROM wallets WHERE user_id = ? AND currency = 'NGN' LIMIT 1").bind(user.id).first(),
+          env.DB.prepare(`SELECT COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'vendor_earning' AND status = 'successful'),0)
+            - COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'withdrawal' AND status = 'successful'),0)
+            - COALESCE((SELECT SUM(amount_kobo) FROM withdrawal_requests WHERE user_id = ? AND status IN ('pending','approved','processing')),0) AS total`).bind(user.id, user.id, user.id).first()
+        ]);
+        if (!payout) return jsonError("Save your bank payout account before requesting a withdrawal.", 409);
+        if (!wallet) return jsonError("Your NGN wallet is not ready. Please contact support.", 409);
+        if (amountKobo > Number(balance?.total || 0)) return jsonError("Your withdrawal amount is greater than your available balance.", 409);
+        const id = crypto.randomUUID();
+        await env.DB.prepare(`INSERT INTO withdrawal_requests (id, user_id, wallet_id, amount_kobo, bank_name, account_name, account_number_encrypted, status)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')`).bind(id, user.id, wallet.id, amountKobo, payout.bank_name, payout.account_name, payout.account_number_encrypted).run();
+        return Response.json({ success: true, withdrawalId: id, message: "Withdrawal request submitted for admin review." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME vendor withdrawal request error:", error);
+        return jsonError("Unable to submit your withdrawal request.", 500);
+      }
+    }
+
     // VENDOR EARNINGS SUMMARY
     if (path === "/api/vendor/summary" && method === "GET") {
       try {
