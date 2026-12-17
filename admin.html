@@ -300,6 +300,8 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     </div>
     <div class="panel">
       <h3>Withdraw FAME Revenue</h3>
+      <div class="field"><label>Send withdrawal to</label><select id="fameWithdrawalBankAccount"><option value="">Save a FAME bank account first</option></select></div>
+      <p class="muted">Save multiple FAME bank accounts above and choose the destination for each withdrawal.</p>
       <div class="field"><label>Amount (₦)</label><input id="fameWithdrawalAmount" type="number" min="1" step="0.01" inputmode="decimal"></div>
       <button onclick="requestPlatformWithdrawal()">Request FAME Withdrawal</button>
     </div>
@@ -620,6 +622,8 @@ async function loadPlatformWallet(){
     $("fameWalletAvailable").textContent=money(d.availableBalanceKobo);
     $("famePayoutStatus").textContent=d.payoutAccount?("Saved: "+d.payoutAccount.bankName+" — "+d.payoutAccount.accountName+". Account number is encrypted and hidden."):"No FAME payout account saved.";
     if(d.payoutAccount && $("fameBankName").options.length>1) $("fameBankName").value=d.payoutAccount.bankName;
+    const savedAccounts=d.payoutAccounts||[];
+    $("fameWithdrawalBankAccount").innerHTML=savedAccounts.map(x=>'<option value="' + esc(x.id) + '"' + (x.isDefault ? ' selected' : '') + '>' + esc(x.bankName) + ' — ' + esc(x.accountName) + (x.isDefault ? ' (Default)' : '') + '</option>').join('') || '<option value="">Save a FAME bank account first</option>';
     setRows("platformWithdrawalTable",(d.withdrawals||[]).map(x=>"<tr><td>"+money(x.amount_kobo)+"</td><td>"+esc(x.bank_name)+"</td><td>"+esc(x.account_name)+"</td><td>"+statusBadge(x.status)+"</td><td>"+date(x.created_at)+"</td><td>"+esc(x.payout_reference||"—")+"</td><td>"+(x.status==="requested"?"<button onclick='reviewPlatformWithdrawal(\""+esc(x.id)+"\",\"approve\")'>Approve</button> <button onclick='reviewPlatformWithdrawal(\""+esc(x.id)+"\",\"reject\")'>Reject</button>":(["approved","processing"].includes(x.status)?"<button onclick='markPlatformWithdrawalPaid(\""+esc(x.id)+"\")'>Mark Paid</button>":"—"))+"</td></tr>").join(""));
     setRows("platformWalletTable",(d.transactions||[]).map(x=>"<tr><td>"+esc(x.transaction_type)+"</td><td>"+money(x.amount_kobo)+"</td><td>"+statusBadge(x.status)+"</td><td>"+esc(x.reference)+"</td><td>"+esc(x.description||"—")+"</td><td>"+date(x.created_at)+"</td></tr>").join(""));
   }catch(e){showMessage(e.message,"error")}
@@ -648,7 +652,9 @@ async function requestPlatformWithdrawal(){
   try{
     const amount=Number($("fameWithdrawalAmount").value);
     if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid withdrawal amount.");
-    const d=await api("/api/admin/platform-withdrawals",{method:"POST",body:JSON.stringify({amountKobo:Math.round(amount*100)})});
+    const payoutAccountId=$("fameWithdrawalBankAccount").value;
+    if(!payoutAccountId)throw new Error("Choose a saved FAME bank account for this withdrawal.");
+    const d=await api("/api/admin/platform-withdrawals",{method:"POST",body:JSON.stringify({amountKobo:Math.round(amount*100),payoutAccountId})});
     $("fameWithdrawalAmount").value="";
     showMessage(d.message);
     await Promise.all([loadPlatformWallet(),loadAuditLogs()]);
