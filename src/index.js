@@ -2571,7 +2571,9 @@ export default {
         const withdrawal = await env.DB.prepare("SELECT id, admin_user_id, amount_kobo, status FROM platform_withdrawals WHERE id=? LIMIT 1").bind(id).first();
         if (!withdrawal || !["approved","processing"].includes(withdrawal.status)) return jsonError("Only an approved or processing withdrawal can be marked paid.", 409);
         const results = await env.DB.batch([
-          env.DB.prepare(`INSERT OR IGNORE INTO platform_wallet_transactions (id, admin_user_id, transaction_type, amount_kobo, status, reference, description) VALUES (?, ?, 'debit', ?, 'successful', ?, 'FAME platform withdrawal paid')`).bind(crypto.randomUUID(), withdrawal.admin_user_id, withdrawal.amount_kobo, "FAME-PLATFORM-WITHDRAWAL-" + id),
+          env.DB.prepare(`INSERT OR IGNORE INTO platform_wallet_transactions (id, admin_user_id, transaction_type, amount_kobo, status, reference, description)
+            SELECT ?, ?, 'debit', ?, 'successful', ?, 'FAME platform withdrawal paid'
+            WHERE EXISTS (SELECT 1 FROM platform_withdrawals WHERE id=? AND status IN ('approved','processing'))`).bind(crypto.randomUUID(), withdrawal.admin_user_id, withdrawal.amount_kobo, "FAME-PLATFORM-WITHDRAWAL-" + id, id),
           env.DB.prepare("UPDATE platform_withdrawals SET status='paid', payout_reference=?, reviewed_by=?, reviewed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('approved','processing')").bind(payoutReference, user.id, id)
         ]);
         if (Number(results[1]?.meta?.changes || 0) !== 1) return jsonError("The paid status could not be confirmed. Refresh and check the withdrawal.", 409);
