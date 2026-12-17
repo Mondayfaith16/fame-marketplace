@@ -134,8 +134,7 @@ main{padding:15px 12px 40px}
 <div class="panel">
 <h3>Bank Payout Account</h3><p class="small" id="vendorPayoutStatus">No payout account saved.</p>
 <div class="grid">
-<label>Bank Name<input id="vendorBankName" maxlength="100" autocomplete="off"></label>
-<label>Bank Code<input id="vendorBankCode" maxlength="20" autocomplete="off"></label>
+<label>Bank Name<select id="vendorBankName" required><option value="">Loading supported banks...</option></select></label>
 <label>Account Name<input id="vendorAccountName" maxlength="120" autocomplete="off"></label>
 <label>10-digit Account Number<input id="vendorAccountNumber" inputmode="numeric" maxlength="10" autocomplete="off"></label>
 </div>
@@ -320,14 +319,26 @@ async function loadVendorWallet(){
   $("vendorWalletAvailable").textContent=formatKobo(d.availableBalanceKobo);
   $("vendorWalletPending").textContent=formatKobo(d.pendingEarningsKobo);
   $("vendorPayoutStatus").textContent=d.payoutAccount?("Saved: "+d.payoutAccount.bankName+" — "+d.payoutAccount.accountName+". Account number is encrypted and hidden."):"No payout account saved yet.";
+  if(d.payoutAccount && $("vendorBankName").options.length>1) $("vendorBankName").value=d.payoutAccount.bankName;
   $("vendorWithdrawalRows").innerHTML=(d.withdrawals||[]).map(function(x){return "<tr><td>"+formatKobo(x.amount_kobo)+"</td><td>"+walletSafe(x.bank_name)+"</td><td>"+walletSafe(readableStatus(x.status))+"</td><td>"+formatDate(x.created_at)+"</td><td>"+walletSafe(x.payout_reference||"—")+"</td></tr>"}).join("")||"<tr><td colspan='5'>No withdrawal requests yet.</td></tr>";
   $("vendorWalletRows").innerHTML=(d.transactions||[]).map(function(x){return "<tr><td>"+walletSafe(readableStatus(x.transaction_type))+"</td><td>"+formatKobo(x.amount_kobo)+"</td><td>"+walletSafe(readableStatus(x.status))+"</td><td>"+formatDate(x.created_at)+"</td><td>"+walletSafe(x.description||"—")+"</td></tr>"}).join("")||"<tr><td colspan='5'>No wallet transactions yet.</td></tr>";
   showMessage("vendorWalletMessage",d.verified?"Wallet updated.":"Wallet updated. Withdrawals are available after vendor verification.");
  }catch(error){showMessage("vendorWalletMessage",error.message,true)}
 }
+async function loadNigerianBanks(){
+ const select=$("vendorBankName");
+ try{
+  const d=await apiRequest("/api/banks/ng");
+  select.innerHTML="<option value=\"\">Select your bank</option>"+(d.banks||[]).map(function(bank){return "<option value=\""+walletSafe(bank.name)+"\" data-code=\""+walletSafe(bank.code)+"\">"+walletSafe(bank.name)+"</option>"}).join("");
+ }catch(error){
+  select.innerHTML="<option value=\"\">Bank list unavailable — refresh to retry</option>";
+  showMessage("vendorPayoutMessage",error.message,true);
+ }
+}
 async function saveVendorPayout(){
  try{
-  const payload={bankName:$("vendorBankName").value.trim(),bankCode:$("vendorBankCode").value.trim(),accountName:$("vendorAccountName").value.trim(),accountNumber:$("vendorAccountNumber").value.trim()};
+  const selected=$("vendorBankName").selectedOptions[0];
+  const payload={bankName:$("vendorBankName").value.trim(),bankCode:selected?selected.dataset.code:"",accountName:$("vendorAccountName").value.trim(),accountNumber:$("vendorAccountNumber").value.trim()};
   const d=await apiRequest("/api/vendor/payout-account",{method:"POST",body:JSON.stringify(payload)});
   $("vendorAccountNumber").value="";
   showMessage("vendorPayoutMessage",d.message);
@@ -674,6 +685,7 @@ alert(error.message||"Unable to sign out. Please try again.");
 
 async function initializeDashboard(){
 await loadProfile();
+await loadNigerianBanks();
 await Promise.all([
 loadSummary(),
 loadProducts(),
