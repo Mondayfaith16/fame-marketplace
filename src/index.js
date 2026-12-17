@@ -163,19 +163,28 @@ export default {
       const secretKey = String(env.FLW_SECRET_KEY || "");
       const publicKey = String(env.FLW_PUBLIC_KEY || "");
       const encryptionKey = String(env.FLW_ENCRYPTION_KEY || "");
-      const mode = secretKey.startsWith("FLWSECK_LIVE-")
-        ? "live"
-        : secretKey.startsWith("FLWSECK_TEST-")
-          ? "test"
+      const secretMode = secretKey.startsWith("FLWSECK_TEST-")
+        ? "test"
+        : secretKey.startsWith("FLWSECK_LIVE-") || secretKey.startsWith("FLWSECK-")
+          ? "live"
           : secretKey
+            ? "unrecognised"
+            : "missing";
+      const publicMode = publicKey.startsWith("FLWPUBK_TEST-")
+        ? "test"
+        : publicKey.startsWith("FLWPUBK_LIVE-") || publicKey.startsWith("FLWPUBK-")
+          ? "live"
+          : publicKey
             ? "unrecognised"
             : "missing";
       return Response.json({
         success: true,
         flutterwaveSecretConfigured: Boolean(secretKey),
-        flutterwaveSecretMode: mode,
+        flutterwaveSecretMode: secretMode,
         flutterwavePublicKeyConfigured: Boolean(publicKey),
-        flutterwaveEncryptionKeyConfigured: Boolean(encryptionKey)
+        flutterwavePublicKeyMode: publicMode,
+        flutterwaveEncryptionKeyConfigured: Boolean(encryptionKey),
+        flutterwaveKeysMatch: secretMode === publicMode && (secretMode === "live" || secretMode === "test")
       }, { headers: privateHeaders() });
     }
 
