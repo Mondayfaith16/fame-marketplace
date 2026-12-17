@@ -2456,6 +2456,133 @@ export default {
         return jsonError("Unable to save commission settings.", 500);
       }
     }
+    // FAME PLATFORM REVENUE WALLET
+    if (path === "/api/admin/platform-wallet" && method === "GET") {
+      try {
+        const user = await requireAdmin(request, env);
+        if (!user) return jsonError("Administrator access required.", 403);
+        // Backfill previously earned commissions without duplicating newer ledger entries.
+        await env.DB.prepare(`INSERT OR IGNORE INTO platform_wallet_transactions (id, admin_user_id, transaction_type, amount_kobo, status, reference, description)
+          SELECT lower(hex(randomblob(16))), ?, 'credit', c.commission_amount_kobo, 'successful', 'FAME-COMMISSION-' || c.customer_order_id, 'FAME marketplace commission backfill'
+          FROM marketplace_vendor_commissions c
+          WHERE c.status IN ('earned','paid') AND c.commission_amount_kobo > 0
+            AND EXISTS (SELECT 1 FROM marketplace_service_transactions t WHERE t.customer_order_id = c.customer_order_id AND t.status = 'successful')
+            AND NOT EXISTS (SELECT 1 FROM platform_wallet_transactions p WHERE p.reference = 'FAME-COMMISSION-' || c.customer_order_id)`).bind(user.id).run();
+        const [totals, payout, withdrawals, transactions] = await Promise.all([
+          env.DB.prepare(`SELECT
+            COALESCE((SELECT SUM(amount_kobo) FROM platform_wallet_transactions WHERE transaction_type='credit' AND status='successful'),0) AS credits,
+            COALESCE((SELECT SUM(amount_kobo) FROM platform_wallet_transactions WHERE transaction_type='debit' AND status='successful'),0) AS debits,
+            COALESCE((SELECT SUM(amount_kobo) FROM platform_withdrawals WHERE status IN ('requested','approved','processing')),0) AS reserved`).first(),
+          env.DB.prepare("SELECT bank_name, bank_code, account_name FROM platform_payout_accounts WHERE admin_user_id = ? LIMIT 1").bind(user.id).first(),
+          env.DB.prepare("SELECT id, amount_kobo, status, bank_name, account_name, payout_reference, created_at FROM platform_withdrawals ORDER BY created_at DESC LIMIT 100").all(),
+          env.DB.prepare("SELECT id, transaction_type, amount_kobo, status, reference, description, created_at FROM platform_wallet_transactions ORDER BY created_at DESC LIMIT 100").all()
+        ]);
+        const credits = Number(totals?.credits || 0), debits = Number(totals?.debits || 0), reserved = Number(totals?.reserved || 0);
+        return Response.json({ success: true, currency: "NGN", totalRevenueKobo: credits, totalDebitsKobo: debits, reservedWithdrawalsKobo: reserved, availableBalanceKobo: Math.max(0, credits - debits - reserved), payoutAccount: payout ? { bankName: payout.bank_name, bankCode: payout.bank_code, accountName: payout.account_name, saved: true } : null, withdrawals: withdrawals.results, transactions: transactions.results }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME platform wallet error:", error);
+        return jsonError("Unable to load the FAME revenue wallet.", 500);
+      }
+    }
+    if (path === "/api/admin/platform-payout-account" && method === "POST") {
+      try {
+        const user = await requireAdmin(request, env);
+        if (!user) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.FAME_BANK_ENCRYPTION_KEY) return jsonError("Secure bank details storage is not configured.", 503);
+        const data = await request.json();
+        const bankName = String(data.bankName || "").trim(), bankCode = String(data.bankCode || "").trim(), accountName = String(data.accountName || "").trim(), accountNumber = String(data.accountNumber || "").replace(/\\s/g, "");
+        if (!bankName || bankName.length > 100 || !bankCode || bankCode.length > 20 || !accountName || accountName.length > 120 || !/^\\d{10}$/.test(accountNumber)) return jsonError("Enter a valid bank, account name and 10-digit account number.");
+        const keyBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.FAME_BANK_ENCRYPTION_KEY));
+        const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt"]);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(accountNumber));
+        const bytes = new Uint8Array(iv.length + encrypted.byteLength); bytes.set(iv, 0); bytes.set(new Uint8Array(encrypted), iv.length);
+        let binary = ""; for (const byte of bytes) binary += String.fromCharCode(byte);
+        await env.DB.prepare(`INSERT INTO platform_payout_accounts (id, admin_user_id, bank_name, bank_code, account_name, account_number_encrypted)
+          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(admin_user_id) DO UPDATE SET bank_name=excluded.bank_name, bank_code=excluded.bank_code, account_name=excluded.account_name, account_number_encrypted=excluded.account_number_encrypted, updated_at=CURRENT_TIMESTAMP`)
+          .bind(crypto.randomUUID(), user.id, bankName, bankCode, accountName, btoa(binary)).run();
+        return Response.json({ success: true, message: "FAME payout account saved securely." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME platform payout account error:", error);
+        return jsonError("Unable to save the FAME payout account.", 500);
+      }
+    }
+    if (path === "/api/admin/platform-withdrawals" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        const result = await env.DB.prepare("SELECT id, admin_user_id, amount_kobo, status, bank_name, bank_code, account_name, payout_reference, reviewed_by, reviewed_at, created_at, updated_at FROM platform_withdrawals ORDER BY created_at DESC LIMIT 100").all();
+        return Response.json({ success: true, withdrawals: result.results }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME platform withdrawals list error:", error);
+        return jsonError("Unable to retrieve FAME withdrawals.", 500);
+      }
+    }
+    if (path === "/api/admin/platform-withdrawals" && method === "POST") {
+      try {
+        const user = await requireAdmin(request, env);
+        if (!user) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json(), amountKobo = Number(data.amountKobo);
+        if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) return jsonError("Enter a valid withdrawal amount.");
+        const [payout, totals] = await Promise.all([
+          env.DB.prepare("SELECT bank_name, bank_code, account_name, account_number_encrypted FROM platform_payout_accounts WHERE admin_user_id = ? LIMIT 1").bind(user.id).first(),
+          env.DB.prepare(`SELECT COALESCE((SELECT SUM(amount_kobo) FROM platform_wallet_transactions WHERE transaction_type='credit' AND status='successful'),0) - COALESCE((SELECT SUM(amount_kobo) FROM platform_wallet_transactions WHERE transaction_type='debit' AND status='successful'),0) - COALESCE((SELECT SUM(amount_kobo) FROM platform_withdrawals WHERE status IN ('requested','approved','processing')),0) AS total`).first()
+        ]);
+        if (!payout) return jsonError("Save the FAME payout bank account first.", 409);
+        if (amountKobo > Number(totals?.total || 0)) return jsonError("The withdrawal exceeds FAME's available revenue balance.", 409);
+        const id = crypto.randomUUID();
+        await env.DB.prepare(`INSERT INTO platform_withdrawals (id, admin_user_id, amount_kobo, status, bank_name, bank_code, account_name, account_number_encrypted) VALUES (?, ?, ?, 'requested', ?, ?, ?, ?)`).bind(id, user.id, amountKobo, payout.bank_name, payout.bank_code, payout.account_name, payout.account_number_encrypted).run();
+        await auditInsert(env, user.id, "platform_withdrawal_requested", "platform_withdrawal", id, { amountKobo }).run();
+        return Response.json({ success: true, withdrawalId: id, message: "FAME revenue withdrawal request submitted." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME platform withdrawal request error:", error);
+        return jsonError("Unable to submit the FAME withdrawal request.", 500);
+      }
+    }
+    if (path === "/api/admin/platform-withdrawals/review" && method === "POST") {
+      try {
+        const user = await requireAdmin(request, env);
+        if (!user) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json(), id = String(data.withdrawalId || "").trim(), decision = String(data.decision || "").toLowerCase();
+        if (!id || !["approve","reject"].includes(decision)) return jsonError("Choose a valid withdrawal and approve or reject.");
+        const withdrawal = await env.DB.prepare("SELECT id, status, amount_kobo FROM platform_withdrawals WHERE id = ? LIMIT 1").bind(id).first();
+        if (!withdrawal || withdrawal.status !== "requested") return jsonError("This FAME withdrawal is not awaiting review.", 409);
+        const status = decision === "approve" ? "approved" : "rejected";
+        const results = await env.DB.batch([
+          env.DB.prepare("UPDATE platform_withdrawals SET status=?, reviewed_by=?, reviewed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='requested'").bind(status, user.id, id),
+          env.DB.prepare("INSERT INTO admin_audit_logs (id, admin_user_id, action, target_type, target_id, details) SELECT ?, ?, ?, 'platform_withdrawal', ?, ? WHERE changes()=1").bind(crypto.randomUUID(), user.id, "platform_withdrawal_" + status, id, JSON.stringify({ amountKobo: withdrawal.amount_kobo }))
+        ]);
+        if (Number(results[0]?.meta?.changes || 0) !== 1) return jsonError("The withdrawal review could not be confirmed.", 409);
+        return Response.json({ success: true, message: decision === "approve" ? "Approved for processing. No bank transfer has been made." : "FAME withdrawal request rejected." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME platform withdrawal review error:", error);
+        return jsonError("Unable to review the FAME withdrawal.", 500);
+      }
+    }
+    if (path === "/api/admin/platform-withdrawals/paid" && method === "POST") {
+      try {
+        const user = await requireAdmin(request, env);
+        if (!user) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json(), id = String(data.withdrawalId || "").trim(), payoutReference = String(data.payoutReference || "").trim();
+        if (!id || !payoutReference || payoutReference.length > 120) return jsonError("Enter the withdrawal ID and actual bank transfer reference.");
+        const withdrawal = await env.DB.prepare("SELECT id, admin_user_id, amount_kobo, status FROM platform_withdrawals WHERE id=? LIMIT 1").bind(id).first();
+        if (!withdrawal || !["approved","processing"].includes(withdrawal.status)) return jsonError("Only an approved or processing withdrawal can be marked paid.", 409);
+        const results = await env.DB.batch([
+          env.DB.prepare(`INSERT OR IGNORE INTO platform_wallet_transactions (id, admin_user_id, transaction_type, amount_kobo, status, reference, description) VALUES (?, ?, 'debit', ?, 'successful', ?, 'FAME platform withdrawal paid')`).bind(crypto.randomUUID(), withdrawal.admin_user_id, withdrawal.amount_kobo, "FAME-PLATFORM-WITHDRAWAL-" + id),
+          env.DB.prepare("UPDATE platform_withdrawals SET status='paid', payout_reference=?, reviewed_by=?, reviewed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('approved','processing')").bind(payoutReference, user.id, id)
+        ]);
+        if (Number(results[1]?.meta?.changes || 0) !== 1) return jsonError("The paid status could not be confirmed. Refresh and check the withdrawal.", 409);
+        await auditInsert(env, user.id, "platform_withdrawal_paid", "platform_withdrawal", id, { amountKobo: withdrawal.amount_kobo, payoutReference }).run();
+        return Response.json({ success: true, message: "FAME withdrawal marked paid and recorded in the platform ledger." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME platform withdrawal paid error:", error);
+        return jsonError("Unable to record the FAME withdrawal payment.", 500);
+      }
+    }
+
     // ADMIN PLATFORM SERVICE CATALOGUE
     if (path === "/api/admin/service-catalog" && method === "GET") {
       try {
