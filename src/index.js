@@ -309,9 +309,9 @@ export default {
           !Number.isFinite(amountNaira) ||
           !Number.isSafeInteger(amountKobo) ||
           amountKobo < 10000 ||
-          amountKobo > 100000000
+          amountKobo > 1000000000
         ) {
-          return jsonError("Enter an amount between ₦100 and ₦1,000,000.");
+          return jsonError("Enter an amount between ₦100 and ₦10,000,000.");
         }
 
         const customer = await env.DB.prepare(`
