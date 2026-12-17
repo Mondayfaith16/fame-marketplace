@@ -127,8 +127,16 @@ main{padding:15px 12px 40px}
 <section class="section panel" id="walletSection">
 <h2>Vendor Wallet & Withdrawals</h2>
 <div class="grid">
-<div class="panel"><div class="small">Available to Withdraw</div><div class="stat-number" id="vendorWalletAvailable">₦0.00</div></div>
-<div class="panel"><div class="small">Pending Earnings</div><div class="stat-number" id="vendorWalletPending">₦0.00</div></div>
+<div class="panel"><div class="small">Available Sales Earnings</div><div class="stat-number" id="vendorWalletAvailable">₦0.00</div></div>
+<div class="panel"><div class="small">Pending Sales Earnings</div><div class="stat-number" id="vendorWalletPending">₦0.00</div></div>
+<div class="panel"><div class="small">Your Funded Wallet Balance</div><div class="stat-number" id="vendorFundedBalance">₦0.00</div></div>
+</div>
+<div class="panel">
+<h3>Fund Vendor Wallet</h3>
+<p class="small">Add funds securely through Flutterwave. Deposits are kept separate from sales earnings and cannot be withdrawn as sales earnings.</p>
+<label>Amount to deposit (₦)<input id="vendorFundAmount" type="number" min="100" max="1000000" step="1" inputmode="numeric" placeholder="Minimum ₦100"></label>
+<button class="dark-btn" id="vendorFundButton" type="button" onclick="fundVendorWallet()">Continue to Secure Payment</button>
+<div id="vendorFundMessage" class="message" role="status"></div>
 </div>
 <p class="small">Only successful vendor earnings are withdrawable. Pending earnings are released after service fulfilment. Withdrawal requests reserve the amount until rejected or paid.</p>
 <div class="panel">
@@ -318,6 +326,7 @@ async function loadVendorWallet(){
   const d=await apiRequest("/api/vendor/wallet");
   $("vendorWalletAvailable").textContent=formatKobo(d.availableBalanceKobo);
   $("vendorWalletPending").textContent=formatKobo(d.pendingEarningsKobo);
+  $("vendorFundedBalance").textContent=formatKobo(d.fundedBalanceKobo);
   $("vendorPayoutStatus").textContent=d.payoutAccount?("Saved: "+d.payoutAccount.bankName+" — "+d.payoutAccount.accountName+". Account number is encrypted and hidden."):"No payout account saved yet.";
   if(d.payoutAccount && $("vendorBankName").options.length>1) $("vendorBankName").value=d.payoutAccount.bankName;
   const savedAccounts=d.payoutAccounts||[];
@@ -326,6 +335,29 @@ async function loadVendorWallet(){
   $("vendorWalletRows").innerHTML=(d.transactions||[]).map(function(x){return "<tr><td>"+walletSafe(readableStatus(x.transaction_type))+"</td><td>"+formatKobo(x.amount_kobo)+"</td><td>"+walletSafe(readableStatus(x.status))+"</td><td>"+formatDate(x.created_at)+"</td><td>"+walletSafe(x.description||"—")+"</td></tr>"}).join("")||"<tr><td colspan='5'>No wallet transactions yet.</td></tr>";
   showMessage("vendorWalletMessage",d.verified?"Wallet updated.":"Wallet updated. Withdrawals are available after vendor verification.");
  }catch(error){showMessage("vendorWalletMessage",error.message,true)}
+}
+async function fundVendorWallet(){
+ const button=$("vendorFundButton");
+ try{
+  const amount=Number($("vendorFundAmount").value);
+  if(!Number.isFinite(amount)||amount<100||amount>1000000||!Number.isSafeInteger(Math.round(amount*100))) throw new Error("Enter an amount between ₦100 and ₦1,000,000.");
+  button.disabled=true;
+  showMessage("vendorFundMessage","Preparing your secure payment...");
+  const d=await apiRequest("/api/vendor/wallet/checkout",{method:"POST",body:JSON.stringify({amountNaira:amount})});
+  if(!d.checkoutUrl||!d.checkoutUrl.startsWith("https://")) throw new Error("A secure payment link was not returned.");
+  location.href=d.checkoutUrl;
+ }catch(error){showMessage("vendorFundMessage",error.message,true);button.disabled=false}
+}
+async function verifyVendorWalletReturn(){
+ const params=new URLSearchParams(location.search);
+ if(params.get("wallet")!=="return") return;
+ try{
+  showMessage("vendorFundMessage","Checking your payment with Flutterwave...");
+  const d=await apiRequest("/api/vendor/wallet/verify",{method:"POST",body:JSON.stringify({tx_ref:params.get("tx_ref")||""})});
+  showMessage("vendorFundMessage",d.message||"Payment verification completed.");
+  await loadVendorWallet();
+ }catch(error){showMessage("vendorFundMessage",error.message,true)}
+ finally{history.replaceState({},document.title,location.pathname)}
 }
 async function loadNigerianBanks(){
  const select=$("vendorBankName");
@@ -345,6 +377,7 @@ async function saveVendorPayout(){
   $("vendorAccountNumber").value="";
   showMessage("vendorPayoutMessage",d.message);
   await loadVendorWallet();
+verifyVendorWalletReturn();
  }catch(error){showMessage("vendorPayoutMessage",error.message,true)}
 }
 async function requestVendorWithdrawal(){
