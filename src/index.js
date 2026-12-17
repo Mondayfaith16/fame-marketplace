@@ -156,6 +156,29 @@ export default {
       return Response.json({ success: true, message: "FAME backend is running" });
     }
 
+    // ADMIN-ONLY PAYMENT CONFIGURATION CHECK. Never return secret values.
+    if (path === "/api/admin/payment-config-check" && method === "GET") {
+      const admin = await requireAdmin(request, env);
+      if (!admin) return jsonError("Administrator access required.", 403);
+      const secretKey = String(env.FLW_SECRET_KEY || "");
+      const publicKey = String(env.FLW_PUBLIC_KEY || "");
+      const encryptionKey = String(env.FLW_ENCRYPTION_KEY || "");
+      const mode = secretKey.startsWith("FLWSECK_LIVE-")
+        ? "live"
+        : secretKey.startsWith("FLWSECK_TEST-")
+          ? "test"
+          : secretKey
+            ? "unrecognised"
+            : "missing";
+      return Response.json({
+        success: true,
+        flutterwaveSecretConfigured: Boolean(secretKey),
+        flutterwaveSecretMode: mode,
+        flutterwavePublicKeyConfigured: Boolean(publicKey),
+        flutterwaveEncryptionKeyConfigured: Boolean(encryptionKey)
+      }, { headers: privateHeaders() });
+    }
+
     // ONE-TIME PLATFORM OWNER SETUP
     if (path === "/api/admin/setup" && method === "POST") {
       try {
