@@ -140,7 +140,7 @@ main{padding:15px 12px 40px}
 </div>
 <button class="dark-btn" type="button" onclick="saveVendorPayout()">Save Bank Account</button><div id="vendorPayoutMessage" class="message"></div>
 </div>
-<div class="panel"><h3>Request Withdrawal</h3><label>Amount (₦)<input id="vendorWithdrawalAmount" type="number" min="1" step="0.01" inputmode="decimal"></label>
+<div class="panel"><h3>Request Withdrawal</h3><label>Send withdrawal to<select id="vendorWithdrawalBankAccount"><option value="">Save a bank account first</option></select></label><p class="small">Save more than one bank account above and choose where each withdrawal should go.</p><label>Amount (₦)<input id="vendorWithdrawalAmount" type="number" min="1" step="0.01" inputmode="decimal"></label>
 <button class="dark-btn" type="button" onclick="requestVendorWithdrawal()">Request Withdrawal</button><div id="vendorWithdrawalMessage" class="message"></div></div>
 <div class="panel"><h3>Withdrawal History</h3><div class="table-wrap"><table><thead><tr><th>Amount</th><th>Bank</th><th>Status</th><th>Date</th><th>Reference</th></tr></thead><tbody id="vendorWithdrawalRows"><tr><td colspan="5">Loading...</td></tr></tbody></table></div></div>
 <div class="panel"><h3>Wallet Transactions</h3><div class="table-wrap"><table><thead><tr><th>Type</th><th>Amount</th><th>Status</th><th>Date</th><th>Description</th></tr></thead><tbody id="vendorWalletRows"><tr><td colspan="5">Loading...</td></tr></tbody></table></div></div>
@@ -320,6 +320,8 @@ async function loadVendorWallet(){
   $("vendorWalletPending").textContent=formatKobo(d.pendingEarningsKobo);
   $("vendorPayoutStatus").textContent=d.payoutAccount?("Saved: "+d.payoutAccount.bankName+" — "+d.payoutAccount.accountName+". Account number is encrypted and hidden."):"No payout account saved yet.";
   if(d.payoutAccount && $("vendorBankName").options.length>1) $("vendorBankName").value=d.payoutAccount.bankName;
+  const savedAccounts=d.payoutAccounts||[];
+  $("vendorWithdrawalBankAccount").innerHTML=savedAccounts.map(function(x){return '<option value="' + walletSafe(x.id) + '"' + (x.isDefault ? ' selected' : '') + '>' + walletSafe(x.bankName) + ' — ' + walletSafe(x.accountName) + (x.isDefault ? ' (Default)' : '') + '</option>';}).join('') || '<option value="">Save a bank account first</option>';
   $("vendorWithdrawalRows").innerHTML=(d.withdrawals||[]).map(function(x){return "<tr><td>"+formatKobo(x.amount_kobo)+"</td><td>"+walletSafe(x.bank_name)+"</td><td>"+walletSafe(readableStatus(x.status))+"</td><td>"+formatDate(x.created_at)+"</td><td>"+walletSafe(x.payout_reference||"—")+"</td></tr>"}).join("")||"<tr><td colspan='5'>No withdrawal requests yet.</td></tr>";
   $("vendorWalletRows").innerHTML=(d.transactions||[]).map(function(x){return "<tr><td>"+walletSafe(readableStatus(x.transaction_type))+"</td><td>"+formatKobo(x.amount_kobo)+"</td><td>"+walletSafe(readableStatus(x.status))+"</td><td>"+formatDate(x.created_at)+"</td><td>"+walletSafe(x.description||"—")+"</td></tr>"}).join("")||"<tr><td colspan='5'>No wallet transactions yet.</td></tr>";
   showMessage("vendorWalletMessage",d.verified?"Wallet updated.":"Wallet updated. Withdrawals are available after vendor verification.");
@@ -349,7 +351,9 @@ async function requestVendorWithdrawal(){
  try{
   const amount=Number($("vendorWithdrawalAmount").value);
   if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid withdrawal amount.");
-  const d=await apiRequest("/api/vendor/withdrawals",{method:"POST",body:JSON.stringify({amountKobo:Math.round(amount*100)})});
+  const payoutAccountId=$("vendorWithdrawalBankAccount").value;
+  if(!payoutAccountId)throw new Error("Choose a saved bank account for this withdrawal.");
+  const d=await apiRequest("/api/vendor/withdrawals",{method:"POST",body:JSON.stringify({amountKobo:Math.round(amount*100),payoutAccountId})});
   $("vendorWithdrawalAmount").value="";
   showMessage("vendorWithdrawalMessage",d.message);
   await Promise.all([loadVendorWallet(),loadSummary()]);
