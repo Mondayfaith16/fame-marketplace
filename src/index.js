@@ -1784,6 +1784,29 @@ export default {
               )
           `).bind(orderId, vendor.id, orderId),
 
+          // Credit FAME's separate revenue ledger once the vendor fulfils the order.
+          env.DB.prepare(`
+            INSERT OR IGNORE INTO platform_wallet_transactions (
+              id, admin_user_id, transaction_type, amount_kobo,
+              status, reference, description
+            )
+            SELECT ?, u.id, 'credit', c.commission_amount_kobo,
+                   'successful', ?, 'FAME marketplace commission'
+            FROM marketplace_vendor_commissions c
+            INNER JOIN users u ON u.account_type = 'admin' AND u.status = 'active'
+            WHERE c.customer_order_id = ? AND c.vendor_id = ?
+              AND c.status = 'earned' AND c.commission_amount_kobo > 0
+              AND EXISTS (
+                SELECT 1 FROM marketplace_service_transactions
+                WHERE customer_order_id = ? AND vendor_id = ? AND status = 'successful'
+              )
+            ORDER BY u.created_at ASC
+            LIMIT 1
+          `).bind(
+            crypto.randomUUID(), `FAME-COMMISSION-${orderId}`,
+            orderId, vendor.id, orderId, vendor.id
+          ),
+
           env.DB.prepare(`
             UPDATE wallet_transactions
             SET status = 'successful'
