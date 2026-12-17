@@ -291,8 +291,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     <div class="panel">
       <h3>FAME Payout Bank Account</h3>
       <div class="form-grid">
-        <div class="field"><label>Bank Name</label><input id="fameBankName" maxlength="100"></div>
-        <div class="field"><label>Bank Code</label><input id="fameBankCode" maxlength="20"></div>
+        <div class="field"><label>Bank Name</label><select id="fameBankName" required><option value="">Loading supported banks...</option></select></div>
         <div class="field"><label>Account Name</label><input id="fameAccountName" maxlength="120"></div>
         <div class="field"><label>10-digit Account Number</label><input id="fameAccountNumber" inputmode="numeric" maxlength="10" autocomplete="off"></div>
       </div>
@@ -620,13 +619,25 @@ async function loadPlatformWallet(){
     $("fameWalletReserved").textContent=money(d.reservedWithdrawalsKobo);
     $("fameWalletAvailable").textContent=money(d.availableBalanceKobo);
     $("famePayoutStatus").textContent=d.payoutAccount?("Saved: "+d.payoutAccount.bankName+" — "+d.payoutAccount.accountName+". Account number is encrypted and hidden."):"No FAME payout account saved.";
+    if(d.payoutAccount && $("fameBankName").options.length>1) $("fameBankName").value=d.payoutAccount.bankName;
     setRows("platformWithdrawalTable",(d.withdrawals||[]).map(x=>"<tr><td>"+money(x.amount_kobo)+"</td><td>"+esc(x.bank_name)+"</td><td>"+esc(x.account_name)+"</td><td>"+statusBadge(x.status)+"</td><td>"+date(x.created_at)+"</td><td>"+esc(x.payout_reference||"—")+"</td><td>"+(x.status==="requested"?"<button onclick='reviewPlatformWithdrawal(\""+esc(x.id)+"\",\"approve\")'>Approve</button> <button onclick='reviewPlatformWithdrawal(\""+esc(x.id)+"\",\"reject\")'>Reject</button>":(["approved","processing"].includes(x.status)?"<button onclick='markPlatformWithdrawalPaid(\""+esc(x.id)+"\")'>Mark Paid</button>":"—"))+"</td></tr>").join(""));
     setRows("platformWalletTable",(d.transactions||[]).map(x=>"<tr><td>"+esc(x.transaction_type)+"</td><td>"+money(x.amount_kobo)+"</td><td>"+statusBadge(x.status)+"</td><td>"+esc(x.reference)+"</td><td>"+esc(x.description||"—")+"</td><td>"+date(x.created_at)+"</td></tr>").join(""));
   }catch(e){showMessage(e.message,"error")}
 }
+async function loadNigerianBanks(){
+  const select=$("fameBankName");
+  try{
+    const d=await api("/api/banks/ng");
+    select.innerHTML="<option value=\"\">Select your bank</option>"+(d.banks||[]).map(x=>`<option value="${esc(x.name)}" data-code="${esc(x.code)}">${esc(x.name)}</option>`).join("");
+  }catch(e){
+    select.innerHTML="<option value=\"\">Bank list unavailable — refresh to retry</option>";
+    showMessage(e.message,"error");
+  }
+}
 async function savePlatformPayout(){
   try{
-    const payload={bankName:$("fameBankName").value.trim(),bankCode:$("fameBankCode").value.trim(),accountName:$("fameAccountName").value.trim(),accountNumber:$("fameAccountNumber").value.trim()};
+    const selected=$("fameBankName").selectedOptions[0];
+    const payload={bankName:$("fameBankName").value.trim(),bankCode:selected?selected.dataset.code:"",accountName:$("fameAccountName").value.trim(),accountNumber:$("fameAccountNumber").value.trim()};
     const d=await api("/api/admin/platform-payout-account",{method:"POST",body:JSON.stringify(payload)});
     $("fameAccountNumber").value="";
     showMessage(d.message);
@@ -765,6 +776,7 @@ async function signOut(){
   location.href="/login.html";
 }
 
+loadNigerianBanks();
 loadAdminStats().catch(e=>showMessage(e.message,"error"));
 </script>
 </body>
