@@ -272,6 +272,133 @@ export default {
         return Response.json({ success:true, plans:result.results }, { headers:privateHeaders() });
       } catch (error) { console.error("FAME public data price list error:", error); return jsonError("Unable to load FAME data prices.", 500); }
     }
+
+    // FAME ELECTRICITY + CABLE TV: VTUAGENT READ/VERIFY INTEGRATION.
+    // No purchase endpoints are exposed here; supplier wallet is not funded.
+    if (path === "/api/admin/vtuagent/cable-pricing" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!env.VTUAGENT_API_KEY) return jsonError("VTUAgent API key is not configured.", 503);
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS fame_cable_plan_prices (provider TEXT NOT NULL, package_code TEXT NOT NULL, package_name TEXT NOT NULL, supplier_price_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER, customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(provider, package_code))").run();
+        const providers = ["dstv", "gotv", "startimes"];
+        const responses = await Promise.all(providers.map(async provider => {
+          const upstream = await fetch("https://api.vtuagent.com/v1/cabletv/variations", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + env.VTUAGENT_API_KEY, "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ product_type: provider })
+          });
+          const payload = await upstream.json().catch(() => ({}));
+          if (!upstream.ok || payload.status !== "successful" || !Array.isArray(payload.data && payload.data.packages)) {
+            return { provider, error: true, status: upstream.status };
+          }
+          return { provider, packages: payload.data.packages };
+        }));
+        const plans = [];
+        for (const result of responses) {
+          if (result.error) continue;
+          for (const p of result.packages) {
+            const price = Number(p.price);
+            if (!p.package_code || !p.package_name || !Number.isFinite(price) || price <= 0) continue;
+            plans.push({ provider: result.provider, code: String(p.package_code), name: String(p.package_name), cost: Math.round(price * 100) });
+          }
+        }
+        await env.DB.prepare("UPDATE fame_cable_plan_prices SET is_active=0").run();
+        if (plans.length) {
+          await env.DB.batch(plans.map(p => env.DB.prepare("INSERT INTO fame_cable_plan_prices (provider,package_code,package_name,supplier_price_kobo,is_active) VALUES (?,?,?,?,1) ON CONFLICT(provider,package_code) DO UPDATE SET package_name=excluded.package_name,supplier_price_kobo=excluded.supplier_price_kobo,is_active=1,updated_at=CURRENT_TIMESTAMP").bind(p.provider,p.code,p.name,p.cost)));
+        }
+        const saved = await env.DB.prepare("SELECT provider,package_code,package_name,supplier_price_kobo,vendor_price_kobo,customer_price_kobo FROM fame_cable_plan_prices WHERE is_active=1 ORDER BY provider,supplier_price_kobo").all();
+        return Response.json({ success:true, supplier:"VTUAgent", total:saved.results.length, failedProviders:responses.filter(x=>x.error).map(x=>x.provider), plans:saved.results }, { headers:privateHeaders() });
+      } catch (error) {
+        console.error("FAME cable catalogue error:", error);
+        return jsonError("Unable to load VTUAgent cable TV packages.", 502);
+      }
+    }
+    if (path === "/api/admin/vtuagent/cable-pricing/save" && method === "POST") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json().catch(() => ({}));
+        const provider = String(data.provider || "").toLowerCase();
+        const packageCode = String(data.packageCode || "").trim();
+        const vendorPriceKobo = Number(data.vendorPriceKobo);
+        const customerPriceKobo = Number(data.customerPriceKobo);
+        if (!["dstv","gotv","startimes"].includes(provider) || !packageCode || packageCode.length > 160 || !Number.isSafeInteger(vendorPriceKobo) || !Number.isSafeInteger(customerPriceKobo) || vendorPriceKobo <= 0 || customerPriceKobo < vendorPriceKobo) return jsonError("Enter valid vendor and customer prices. Customer price must be at least the vendor price.");
+        const current = await env.DB.prepare("SELECT supplier_price_kobo FROM fame_cable_plan_prices WHERE provider=? AND package_code=? AND is_active=1").bind(provider,packageCode).first();
+        if (!current) return jsonError("This package is no longer active. Refresh the live cable catalogue.", 409);
+        if (vendorPriceKobo < Number(current.supplier_price_kobo)) return jsonError("Vendor price cannot be below the current supplier cost.");
+        await env.DB.prepare("UPDATE fame_cable_plan_prices SET vendor_price_kobo=?,customer_price_kobo=?,updated_at=CURRENT_TIMESTAMP WHERE provider=? AND package_code=? AND is_active=1").bind(vendorPriceKobo,customerPriceKobo,provider,packageCode).run();
+        await auditInsert(env, admin.id, "cable_package_price_updated", "cable_package", provider + ":" + packageCode, { provider, packageCode, vendorPriceKobo, customerPriceKobo }).run();
+        return Response.json({ success:true, message:"Cable TV selling prices saved. Supplier cost remains private." }, { headers:privateHeaders() });
+      } catch (error) {
+        console.error("FAME cable price save error:", error);
+        return jsonError("Unable to save this cable TV package price.", 500);
+      }
+    }
+    if (path === "/api/marketplace/cable-prices" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || !["customer","vendor"].includes(user.account_type)) return jsonError("Please sign in to view FAME cable TV prices.", 403);
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS fame_cable_plan_prices (provider TEXT NOT NULL, package_code TEXT NOT NULL, package_name TEXT NOT NULL, supplier_price_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER, customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(provider, package_code))").run();
+        const result = await env.DB.prepare("SELECT provider,package_code,package_name,vendor_price_kobo,customer_price_kobo FROM fame_cable_plan_prices WHERE is_active=1 AND vendor_price_kobo IS NOT NULL AND customer_price_kobo IS NOT NULL ORDER BY provider,package_name").all();
+        return Response.json({ success:true, packages:result.results }, { headers:privateHeaders() });
+      } catch (error) {
+        console.error("FAME cable public price list error:", error);
+        return jsonError("Unable to load FAME cable TV prices.", 500);
+      }
+    }
+    if (path === "/api/marketplace/electricity-discos" && method === "GET") {
+      const user = await getSessionUser(request, env);
+      if (!user || !["customer","vendor"].includes(user.account_type)) return jsonError("Please sign in to view electricity providers.", 403);
+      return Response.json({ success:true, providers:[
+        {id:"ikeja-electric",name:"Ikeja Electric (IKEDC)"},{id:"eko-electric",name:"Eko Electricity (EKEDC)"},
+        {id:"abuja-electric",name:"Abuja Electricity (AEDC)"},{id:"ibadan-electric",name:"Ibadan Electricity (IBEDC)"},
+        {id:"kano-electric",name:"Kano Electricity (KEDCO)"},{id:"portharcourt-electric",name:"Port Harcourt Electricity (PHED)"},
+        {id:"enugu-electric",name:"Enugu Electricity (EEDC)"},{id:"jos-electric",name:"Jos Electricity (JED)"},
+        {id:"kaduna-electric",name:"Kaduna Electricity (KAEDCO)"},{id:"benin-electric",name:"Benin Electricity (BEDC)"}
+      ]}, { headers:privateHeaders() });
+    }
+    if (path === "/api/services/electricity/verify" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || !["customer","vendor"].includes(user.account_type)) return jsonError("Please sign in to verify an electricity meter.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.VTUAGENT_API_KEY) return jsonError("Electricity provider is not configured.", 503);
+        const data = await request.json().catch(() => ({}));
+        const disco = String(data.disco || "");
+        const meterNumber = String(data.meterNumber || "").trim();
+        const meterType = String(data.meterType || "").toLowerCase();
+        const allowed = ["ikeja-electric","eko-electric","abuja-electric","ibadan-electric","kano-electric","portharcourt-electric","enugu-electric","jos-electric","kaduna-electric","benin-electric"];
+        if (!allowed.includes(disco) || !/^[0-9]{6,20}$/.test(meterNumber) || !["prepaid","postpaid"].includes(meterType)) return jsonError("Enter a valid DisCo, meter number and meter type.");
+        const upstream = await fetch("https://api.vtuagent.com/v1/electricity/verify", { method:"POST", headers:{ Authorization:"Bearer " + env.VTUAGENT_API_KEY, "Content-Type":"application/json", Accept:"application/json" }, body:JSON.stringify({ disco, meter_number:meterNumber, meter_type:meterType }) });
+        const payload = await upstream.json().catch(() => ({}));
+        if (!upstream.ok || payload.status !== "successful" || !payload.data) return jsonError(payload.message || "The meter could not be verified. Check the details and try again.", upstream.status === 401 ? 502 : 422);
+        return Response.json({ success:true, provider:"VTUAgent", verification:payload.data }, { headers:privateHeaders() });
+      } catch (error) {
+        console.error("FAME electricity verification error:", error);
+        return jsonError("Electricity meter verification is temporarily unavailable.", 502);
+      }
+    }
+    if (path === "/api/services/cabletv/verify" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || !["customer","vendor"].includes(user.account_type)) return jsonError("Please sign in to verify a cable TV smartcard.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.VTUAGENT_API_KEY) return jsonError("Cable TV provider is not configured.", 503);
+        const data = await request.json().catch(() => ({}));
+        const provider = String(data.provider || "").toLowerCase();
+        const smartcardNumber = String(data.smartcardNumber || "").trim();
+        if (!["dstv","gotv","startimes"].includes(provider) || !/^[0-9]{6,20}$/.test(smartcardNumber)) return jsonError("Enter a valid cable TV provider and smartcard/IUC number.");
+        const upstream = await fetch("https://api.vtuagent.com/v1/cabletv/verify", { method:"POST", headers:{ Authorization:"Bearer " + env.VTUAGENT_API_KEY, "Content-Type":"application/json", Accept:"application/json" }, body:JSON.stringify({ product_type:provider, smartcard_number:smartcardNumber }) });
+        const payload = await upstream.json().catch(() => ({}));
+        if (!upstream.ok || payload.status !== "successful" || !payload.data) return jsonError(payload.message || "The smartcard could not be verified. Check the details and try again.", upstream.status === 401 ? 502 : 422);
+        return Response.json({ success:true, provider:"VTUAgent", verification:payload.data }, { headers:privateHeaders() });
+      } catch (error) {
+        console.error("FAME cable TV verification error:", error);
+        return jsonError("Cable TV smartcard verification is temporarily unavailable.", 502);
+      }
+    }
     // VENDOR API KEY MANAGEMENT. Raw keys are shown once and only their hashes are stored.
     if (path === "/api/vendor/api-keys" && ["GET", "POST", "DELETE"].includes(method)) {
       try {
