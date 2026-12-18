@@ -117,6 +117,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     <button data-section="vendorRates">Vendor Rates</button>
     <button data-section="catalog">Service Catalogue</button>
     <button data-section="dataPricing">Data Prices</button>
+    <button data-section="cablePricing">Cable TV Prices</button>
     <button data-section="withdrawals">Withdrawals</button>
     <button data-section="platformWallet">FAME Revenue Wallet</button>
     <button data-section="tickets">Support Tickets</button>
@@ -275,6 +276,33 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
       <div class="toolbar"><button onclick="loadDataPricing()">Refresh Live Supplier Plans</button></div>
       <div class="table-wrap"><table id="dataPricingTable"><thead><tr><th>Network / Plan</th><th>Supplier Cost (Admin Only)</th><th>Vendor Price</th><th>Customer Price</th><th>Save</th></tr></thead><tbody><tr><td colspan="5">Refresh to load live plans.</td></tr></tbody></table></div>
       <p id="dataPricingMessage" class="muted" role="status"></p>
+    </div>
+  </section>
+
+
+  <section id="cablePricing" class="section">
+    <div class="panel">
+      <h2>FAME Cable TV Pricing</h2>
+      <p class="notice">Live DStv, GOtv and StarTimes packages are retrieved from VTUAgent. Supplier costs are Admin-only. Customers and vendors will see both FAME selling prices. This catalogue does not make purchases.</p>
+      <div class="toolbar"><button onclick="loadCablePricing()">Refresh Live Cable Packages</button></div>
+      <div class="table-wrap"><table id="cablePricingTable"><thead><tr><th>Provider / Package</th><th>Supplier Cost (Admin Only)</th><th>Vendor Price</th><th>Customer Price</th><th>Save</th></tr></thead><tbody><tr><td colspan="5">Refresh to load live packages.</td></tr></tbody></table></div>
+      <p id="cablePricingMessage" class="muted" role="status"></p>
+    </div>
+    <div class="panel">
+      <h2>Electricity Provider Connections</h2>
+      <p class="muted">VTUAgent meter verification is connected for these DisCos. Purchases remain disabled until supplier funding, customer pricing and payment safeguards are completed.</p>
+      <div class="table-wrap"><table id="electricityProviderTable"><thead><tr><th>DisCo</th><th>VTUAgent Service ID</th><th>Connection</th></tr></thead><tbody>
+        <tr><td>Ikeja Electric</td><td>ikeja-electric</td><td>Ready for meter verification</td></tr>
+        <tr><td>Eko Electricity</td><td>eko-electric</td><td>Ready for meter verification</td></tr>
+        <tr><td>Abuja Electricity</td><td>abuja-electric</td><td>Ready for meter verification</td></tr>
+        <tr><td>Ibadan Electricity</td><td>ibadan-electric</td><td>Ready for meter verification</td></tr>
+        <tr><td>Kano Electricity</td><td>kano-electric</td><td>Ready for meter verification</td></tr>
+        <tr><td>Port Harcourt Electricity</td><td>portharcourt-electric</td><td>Ready for meter verification</td></tr>
+        <tr><td>Enugu Electricity</td><td>enugu-electric</td><td>Ready for meter verification</td></tr>
+        <tr><td>Jos Electricity</td><td>jos-electric</td><td>Ready for meter verification</td></tr>
+        <tr><td>Kaduna Electricity</td><td>kaduna-electric</td><td>Ready for meter verification</td></tr>
+        <tr><td>Benin Electricity</td><td>benin-electric</td><td>Ready for meter verification</td></tr>
+      </tbody></table></div>
     </div>
   </section>
 
@@ -635,6 +663,35 @@ async function saveDataPlanPrice(planId){
     await loadDataPricing();
   }catch(e){showMessage(e.message,"error")}
 }
+
+async function loadCablePricing(){
+  const message=$("cablePricingMessage");
+  message.textContent="Loading live DStv, GOtv and StarTimes packages...";
+  try{
+    const d=await api("/api/admin/vtuagent/cable-pricing");
+    setRows("cablePricingTable",(d.plans||[]).map(p=>{
+      const key=encodeURIComponent(p.provider+"|"+p.package_code);
+      const vendor=p.vendor_price_kobo===null?"":(Number(p.vendor_price_kobo)/100).toFixed(2);
+      const customer=p.customer_price_kobo===null?"":(Number(p.customer_price_kobo)/100).toFixed(2);
+      return "<tr><td><strong>"+esc(p.provider.toUpperCase())+"</strong><small>"+esc(p.package_name)+" · "+esc(p.package_code)+"</small></td><td>"+money(p.supplier_price_kobo)+"</td><td><input id='cableVendor-"+key+"' type='number' min='0.01' step='0.01' value='"+vendor+"' placeholder='₦'></td><td><input id='cableCustomer-"+key+"' type='number' min='0.01' step='0.01' value='"+customer+"' placeholder='₦'></td><td><button data-key='"+key+"' onclick='saveCablePlanPrice(this.dataset.key)'>Save Prices</button></td></tr>";
+    }).join(""));
+    message.textContent=(d.total||0)+" live packages loaded."+(d.failedProviders&&d.failedProviders.length?" Providers unavailable: "+d.failedProviders.join(", "):" All three providers responded.");
+  }catch(e){message.textContent=e.message;showMessage(e.message,"error")}
+}
+async function saveCablePlanPrice(encodedKey){
+  const key=decodeURIComponent(encodedKey).split("|");
+  const provider=key[0],packageCode=key.slice(1).join("|");
+  const fieldKey=encodeURIComponent(provider+"|"+packageCode);
+  const vendor=Number($("cableVendor-"+fieldKey).value);
+  const customer=Number($("cableCustomer-"+fieldKey).value);
+  if(!Number.isFinite(vendor)||!Number.isFinite(customer)||vendor<=0||customer<vendor){showMessage("Enter valid prices. Customer price must be at least the vendor price.","error");return}
+  try{
+    const d=await api("/api/admin/vtuagent/cable-pricing/save",{method:"POST",body:JSON.stringify({provider,packageCode,vendorPriceKobo:Math.round(vendor*100),customerPriceKobo:Math.round(customer*100)})});
+    showMessage(d.message||"Cable TV prices saved.");
+    await loadCablePricing();
+  }catch(e){showMessage(e.message,"error")}
+}
+
 async function loadCatalog(){
   try{
     const d=await api("/api/admin/service-catalog");
