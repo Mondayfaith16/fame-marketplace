@@ -225,6 +225,53 @@ export default {
       }
     }
 
+    // ADMIN-ONLY FAME DATA PRICING. Wholesale supplier costs never leave admin endpoints.
+    if (path === "/api/admin/vtuagent/data-pricing" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!env.VTUAGENT_API_KEY) return jsonError("VTUAgent API key is not configured.", 503);
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS fame_data_plan_prices (plan_id TEXT PRIMARY KEY, network TEXT NOT NULL, plan_name TEXT NOT NULL, supplier_price_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER, customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+        const upstream = await fetch("https://api.vtuagent.com/v1/data/plans", { headers: { Authorization: `Bearer ${env.VTUAGENT_API_KEY}`, Accept: "application/json" } });
+        const payload = await upstream.json().catch(() => ({}));
+        if (!upstream.ok || payload?.status !== "success" || !Array.isArray(payload?.data)) return jsonError("VTUAgent could not return the live data catalogue. Please try again.", 502);
+        const plans = payload.data.filter(p => p && p.is_active === true && typeof p.plan_id === "string" && p.plan_id).map(p => ({ planId:p.plan_id, network:String(p.network||"").trim(), name:String(p.name||"").trim(), planName:String(p.plan_name||"").trim(), supplierPriceKobo:Math.round(Number(p.price)*100), validity:String(p.validity||"").trim() })).filter(p => p.network && p.planName && Number.isSafeInteger(p.supplierPriceKobo) && p.supplierPriceKobo > 0);
+        await env.DB.prepare("UPDATE fame_data_plan_prices SET is_active = 0").run();
+        if (plans.length) await env.DB.batch(plans.map(p => env.DB.prepare(`INSERT INTO fame_data_plan_prices (plan_id,network,plan_name,supplier_price_kobo,is_active) VALUES (?,?,?,?,1) ON CONFLICT(plan_id) DO UPDATE SET network=excluded.network,plan_name=excluded.plan_name,supplier_price_kobo=excluded.supplier_price_kobo,is_active=1,updated_at=CURRENT_TIMESTAMP`).bind(p.planId,p.network,p.planName,p.supplierPriceKobo)));
+        const saved = await env.DB.prepare("SELECT plan_id,network,plan_name,supplier_price_kobo,vendor_price_kobo,customer_price_kobo,is_active,updated_at FROM fame_data_plan_prices WHERE is_active=1 ORDER BY network, supplier_price_kobo").all();
+        return Response.json({ success:true, supplier:"VTUAgent", total:saved.results.length, plans:saved.results }, { headers:privateHeaders() });
+      } catch (error) { console.error("FAME admin data pricing error:", error); return jsonError("Unable to load the live data pricing catalogue.", 502); }
+    }
+    if (path === "/api/admin/vtuagent/data-pricing/save" && method === "POST") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.VTUAGENT_API_KEY) return jsonError("VTUAgent API key is not configured.", 503);
+        const data = await request.json().catch(() => ({}));
+        const planId = String(data.planId || "").trim();
+        const vendorPriceKobo = Number(data.vendorPriceKobo);
+        const customerPriceKobo = Number(data.customerPriceKobo);
+        if (!planId || planId.length > 160 || !Number.isSafeInteger(vendorPriceKobo) || !Number.isSafeInteger(customerPriceKobo) || vendorPriceKobo <= 0 || customerPriceKobo < vendorPriceKobo) return jsonError("Enter valid vendor and customer prices. Customer price must be at least the vendor price.");
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS fame_data_plan_prices (plan_id TEXT PRIMARY KEY, network TEXT NOT NULL, plan_name TEXT NOT NULL, supplier_price_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER, customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+        const current = await env.DB.prepare("SELECT supplier_price_kobo,network,plan_name FROM fame_data_plan_prices WHERE plan_id=? AND is_active=1").bind(planId).first();
+        if (!current) return jsonError("This plan is no longer active. Refresh the live catalogue.", 409);
+        if (vendorPriceKobo < Number(current.supplier_price_kobo)) return jsonError("Vendor price cannot be below the current supplier cost.");
+        await env.DB.prepare("UPDATE fame_data_plan_prices SET vendor_price_kobo=?,customer_price_kobo=?,updated_at=CURRENT_TIMESTAMP WHERE plan_id=? AND is_active=1").bind(vendorPriceKobo,customerPriceKobo,planId).run();
+        await auditInsert(env, admin.id, "data_plan_price_updated", "data_plan", planId, { network:current.network, planName:current.plan_name, vendorPriceKobo, customerPriceKobo });
+        return Response.json({ success:true, message:"FAME data prices saved. Supplier cost remains private." }, { headers:privateHeaders() });
+      } catch (error) { console.error("FAME save data pricing error:", error); return jsonError("Unable to save this data plan price.", 500); }
+    }
+    // Customer and vendor allowlist: never select or return supplier wholesale cost.
+    if (path === "/api/marketplace/data-prices" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || !["customer","vendor"].includes(user.account_type)) return jsonError("Please sign in to view FAME data prices.", 403);
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS fame_data_plan_prices (plan_id TEXT PRIMARY KEY, network TEXT NOT NULL, plan_name TEXT NOT NULL, supplier_price_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER, customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+        const result = await env.DB.prepare("SELECT plan_id,network,plan_name,vendor_price_kobo,customer_price_kobo FROM fame_data_plan_prices WHERE is_active=1 AND vendor_price_kobo IS NOT NULL AND customer_price_kobo IS NOT NULL ORDER BY network, plan_name").all();
+        return Response.json({ success:true, plans:result.results }, { headers:privateHeaders() });
+      } catch (error) { console.error("FAME public data price list error:", error); return jsonError("Unable to load FAME data prices.", 500); }
+    }
     // VENDOR API KEY MANAGEMENT. Raw keys are shown once and only their hashes are stored.
     if (path === "/api/vendor/api-keys" && ["GET", "POST", "DELETE"].includes(method)) {
       try {
