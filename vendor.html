@@ -88,6 +88,7 @@ main{padding:15px 12px 40px}
 <a href="#walletSection" onclick="closeDashboardMenu()">Wallet & Withdrawals</a>
 <a href="#commissionSection" onclick="closeDashboardMenu()">Commissions</a>
 <a href="#profileSection" onclick="closeDashboardMenu()">Business Profile</a>
+<a href="#apiSection" onclick="closeDashboardMenu()">FAME API</a>
 <a href="#supportSection" onclick="closeDashboardMenu()">Support</a>
 </nav>
 
@@ -233,6 +234,24 @@ main{padding:15px 12px 40px}
 <button class="gold-btn" id="saveProfileBtn" type="submit">Save Business Profile</button>
 </form>
 <div id="profileMessage" class="message"></div>
+</section>
+
+<section class="section panel" id="apiSection">
+<h2>FAME API Access</h2>
+<p>Create secure API keys to connect your own website or app to FAME. API access is available to verified vendors. Never share your key publicly.</p>
+<div class="notice">Your FAME API key is different from FAME's private VTU Agent supplier key. You will only see a newly created key once.</div>
+<label for="apiKeyLabel">Key label</label>
+<input id="apiKeyLabel" maxlength="60" value="My FAME integration" placeholder="e.g. My website">
+<button class="gold-btn" id="createApiKeyBtn" type="button" onclick="createVendorApiKey()">Create API Key</button>
+<div id="newApiKeyPanel" class="notice" style="display:none;margin-top:14px">
+<strong>Copy your new API key now. It will not be shown again.</strong>
+<input id="newApiKeyValue" readonly autocomplete="off" aria-label="New FAME API key">
+<button class="dark-btn" type="button" onclick="copyNewApiKey()">Copy API Key</button>
+</div>
+<div id="apiKeyMessage" class="message"></div>
+<h3>Your API Keys</h3>
+<div id="apiKeysList">Loading API keys...</div>
+<button class="dark-btn" type="button" onclick="loadVendorApiKeys()">Refresh API Keys</button>
 </section>
 
 <section class="section panel" id="supportSection">
@@ -746,6 +765,39 @@ button.disabled=false;
 }
 });
 
+async function loadVendorApiKeys(){
+ try{
+  const data=await apiRequest("/api/vendor/api-keys");
+  const list=$("apiKeysList");
+  if(!data.verified){list.textContent="Your API access will become available after FAME verifies your vendor account.";return}
+  const keys=data.keys||[];
+  if(!keys.length){list.innerHTML="<p>No API keys created yet.</p>";return}
+  list.innerHTML=keys.map(function(key){
+   const active=key.status==="active";
+   const action=active?'<button class="dark-btn" type="button" onclick="revokeVendorApiKey(\''+walletSafe(key.id)+'\')">Revoke Key</button>':'<p>This key has been revoked.</p>';
+   return '<div class="panel" style="margin:10px 0;padding:14px"><strong>'+walletSafe(key.label)+'</strong><p>Key: <code>'+walletSafe(key.key_prefix)+'••••••••</code></p><p>Status: '+walletSafe(readableStatus(key.status))+'</p><p>Created: '+walletSafe(formatDate(key.created_at))+'</p><p>Last used: '+walletSafe(key.last_used_at?formatDate(key.last_used_at):"Never")+'</p>'+action+'</div>';
+  }).join("");
+ }catch(error){$("apiKeysList").textContent=error.message}
+}
+async function createVendorApiKey(){
+ const button=$("createApiKeyBtn");button.disabled=true;$("newApiKeyPanel").style.display="none";
+ try{
+  const data=await apiRequest("/api/vendor/api-keys",{method:"POST",body:JSON.stringify({label:$("apiKeyLabel").value.trim()})});
+  $("newApiKeyValue").value=data.apiKey;$("newApiKeyPanel").style.display="block";
+  showMessage("apiKeyMessage",data.message||"API key created. Copy it now.");await loadVendorApiKeys();
+ }catch(error){showMessage("apiKeyMessage",error.message,true)}finally{button.disabled=false}
+}
+async function copyNewApiKey(){
+ const value=$("newApiKeyValue").value;if(!value)return;
+ try{await navigator.clipboard.writeText(value);showMessage("apiKeyMessage","API key copied. Store it somewhere private.")}
+ catch(error){$("newApiKeyValue").focus();$("newApiKeyValue").select();showMessage("apiKeyMessage","Select and copy the key, then store it somewhere private.")}
+}
+async function revokeVendorApiKey(keyId){
+ if(!confirm("Revoke this API key? Any app using it will stop connecting to FAME."))return;
+ try{const data=await apiRequest("/api/vendor/api-keys",{method:"DELETE",body:JSON.stringify({keyId})});showMessage("apiKeyMessage",data.message||"API key revoked.");await loadVendorApiKeys()}
+ catch(error){showMessage("apiKeyMessage",error.message,true)}
+}
+
 async function signOut(){
 const button=$("logoutBtn");
 button.disabled=true;
@@ -766,7 +818,8 @@ await Promise.all([
 loadSummary(),
 loadProducts(),
 loadOrders(),
-loadVendorWallet()
+loadVendorWallet(),
+loadVendorApiKeys()
 ]);
 }
 
