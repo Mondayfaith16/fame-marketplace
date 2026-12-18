@@ -109,6 +109,7 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
   <a href="#cashbackSection" onclick="closeCustomerMenu()">My Cashback</a>
   <a href="#servicesSection" onclick="closeCustomerMenu()">Explore Services</a>
   <a href="#marketplaceSection" onclick="closeCustomerMenu()">Available Services</a>
+  <a href="#electricitySection" onclick="closeCustomerMenu()">Electricity Meter Check</a>
   <a href="#fameDataPricesSection" onclick="closeCustomerMenu()">FAME Data & Cable Prices</a>
   <a href="#ordersSection" onclick="closeCustomerMenu()">My Orders</a>
   <a href="#transactionsSection" onclick="closeCustomerMenu()">Transactions</a>
@@ -185,6 +186,20 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
     <p>Choose a service offered by an approved FAME vendor.</p>
     <div id="marketplaceMessage" class="notice">Loading available services...</div>
     <div id="marketplace" class="marketplace"></div>
+  </section>
+
+  <section class="panel" id="electricitySection">
+    <h2>Electricity Meter Check</h2>
+    <p>Select your electricity provider and meter type, then verify the meter details before proceeding. This is a verification-only step; bill payments are not enabled yet.</p>
+    <label for="electricityDisco">Electricity provider</label>
+    <select id="electricityDisco"><option value="">Loading providers...</option></select>
+    <label for="electricityMeterType">Meter type</label>
+    <select id="electricityMeterType"><option value="prepaid">Prepaid</option><option value="postpaid">Postpaid</option></select>
+    <label for="electricityMeterNumber">Meter number</label>
+    <input id="electricityMeterNumber" inputmode="numeric" maxlength="20" placeholder="Enter meter number">
+    <button class="gold-button" id="verifyElectricityMeterButton" type="button" onclick="verifyElectricityMeter()">Verify Meter</button>
+    <div id="electricityVerifyMessage" class="notice" role="status"></div>
+    <div id="electricityVerifyResult" class="notice" aria-live="polite"></div>
   </section>
 
   <section class="panel" id="fameDataPricesSection">
@@ -369,6 +384,40 @@ function updateOrderSummary(card) {
   totalElement.textContent = "Total: " + formatNaira(priceKobo * quantity);
 }
 
+
+async function loadElectricityProviders(){
+  const select=document.getElementById("electricityDisco");
+  try{
+    const data=await apiRequest("/api/marketplace/electricity-discos");
+    select.replaceChildren(new Option("Choose electricity provider",""));
+    (data.providers||[]).forEach(provider=>select.add(new Option(provider.name,provider.id)));
+  }catch(error){
+    select.replaceChildren(new Option("Provider list unavailable",""));
+    document.getElementById("electricityVerifyMessage").textContent=error.message||"Unable to load electricity providers.";
+  }
+}
+async function verifyElectricityMeter(){
+  const button=document.getElementById("verifyElectricityMeterButton");
+  const message=document.getElementById("electricityVerifyMessage");
+  const result=document.getElementById("electricityVerifyResult");
+  const payload={
+    disco:document.getElementById("electricityDisco").value,
+    meterType:document.getElementById("electricityMeterType").value,
+    meterNumber:document.getElementById("electricityMeterNumber").value.trim()
+  };
+  result.textContent="";
+  if(!payload.disco||!payload.meterNumber){message.textContent="Choose your electricity provider and enter your meter number.";return}
+  button.disabled=true;button.textContent="Verifying...";
+  message.textContent="Checking meter details with the provider...";
+  try{
+    const data=await apiRequest("/api/services/electricity/verify",{method:"POST",body:JSON.stringify(payload)});
+    const details=data.verification||{};
+    message.textContent="Meter verified. Please confirm the details belong to you.";
+    const lines=Object.entries(details).map(([key,value])=>key.replaceAll("_"," ")+": "+String(value));
+    result.textContent=lines.join("\n")||"The provider verified this meter.";
+  }catch(error){message.textContent=error.message||"Meter verification failed."}
+  finally{button.disabled=false;button.textContent="Verify Meter"}
+}
 
 async function loadFameCablePrices(){
   const message=document.getElementById("fameCablePricesMessage");
@@ -945,6 +994,7 @@ async function initializeDashboard() {
   await loadMarketplace();
   await loadFameDataPrices();
   await loadFameCablePrices();
+  await loadElectricityProviders();
   await loadOrders();
   await loadCashback();
 }
