@@ -618,7 +618,7 @@ async function loadDataPricing(){
       const id=esc(p.plan_id);
       const vendor=p.vendor_price_kobo===null?"":(Number(p.vendor_price_kobo)/100).toFixed(2);
       const customer=p.customer_price_kobo===null?"":(Number(p.customer_price_kobo)/100).toFixed(2);
-      return "<tr><td><strong>"+esc(p.network.toUpperCase())+"</strong><small>"+esc(p.plan_name)+" · "+esc(p.plan_id)+"</small></td><td>"+money(p.supplier_price_kobo)+"</td><td><input id=\"vendorPrice-"+id+"\" type=\"number\" min=\"0.01\" step=\"0.01\" value=\""+vendor+"\" placeholder=\"₦\"></td><td><input id=\"customerPrice-"+id+"\" type=\"number\" min=\"0.01\" step=\"0.01\" value=\""+customer+"\" placeholder=\"₦\"></td><td><button onclick=\"saveDataPlanPrice(\'"+id+"\')\">Save Prices</button></td></tr>";
+      return "<tr><td><strong>"+esc(p.network.toUpperCase())+"</strong><small>"+esc(p.plan_name)+" · "+esc(p.plan_id)+"</small></td><td>"+money(p.supplier_price_kobo)+"</td><td><input id=\"vendorPrice-"+id+"\" type=\"number\" min=\"0.01\" step=\"0.01\" value=\""+vendor+"\" placeholder=\"₦\"></td><td><input id=\"customerPrice-"+id+"\" type=\"number\" min=\"0.01\" step=\"0.01\" value=\""+customer+"\" placeholder=\"₦\"></td><td><button data-plan-id=\""+id+"\" onclick=\"saveDataPlanPrice(this.dataset.planId)\">Save Prices</button></td></tr>";
     }).join(""));
     message.textContent=(d.total||0)+" active supplier plans loaded. Supplier costs are shown only here.";
   }catch(e){message.textContent=e.message;showMessage(e.message,"error")}
