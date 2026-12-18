@@ -83,7 +83,7 @@ main{padding:15px 12px 40px}
 <nav class="dashboard-nav" id="dashboardNav" aria-label="Vendor dashboard navigation">
 <a href="#overviewSection" onclick="closeDashboardMenu()">Overview</a>
 <a href="#servicesSection" onclick="closeDashboardMenu()">My Services</a>
-<a href="#fameDataPricesSection" onclick="closeDashboardMenu()">FAME Data Prices</a>
+<a href="#fameDataPricesSection" onclick="closeDashboardMenu()">FAME Data & Cable Prices</a>
 <a href="#ordersSection" onclick="closeDashboardMenu()">My Orders</a>
 <a href="#transactionsSection" onclick="closeDashboardMenu()">Transactions</a>
 <a href="#walletSection" onclick="closeDashboardMenu()">Wallet & Withdrawals</a>
@@ -227,6 +227,10 @@ main{padding:15px 12px 40px}
 <p>See your FAME buying price and the recommended customer selling price. You can set your own resale price when offering data to your customers.</p>
 <div id="fameDataPricesMessage" class="message" role="status">Loading FAME data prices...</div>
 <div id="fameDataPrices"></div>
+<h2>Cable TV Price List</h2>
+<p>See the FAME vendor price and recommended customer selling price for each bouquet.</p>
+<div id="fameCablePricesMessage" class="message" role="status">Loading cable TV prices...</div>
+<div id="fameCablePrices"></div>
 </section>
 <section class="section panel" id="profileSection">
 <h2>Business Profile</h2>
@@ -583,6 +587,26 @@ $("serviceFormArea").style.display="none";
 }
 }
 
+
+async function loadFameCablePrices(){
+ const message=$("fameCablePricesMessage"),container=$("fameCablePrices");
+ message.textContent="Loading FAME cable TV prices...";container.replaceChildren();
+ try{
+  const data=await apiRequest("/api/marketplace/cable-prices");
+  const packages=Array.isArray(data.packages)?data.packages:[];
+  if(!packages.length){message.textContent="FAME cable TV prices are being prepared. Please check again soon.";return}
+  message.textContent=packages.length+" cable TV packages available. Supplier wholesale prices are hidden.";
+  packages.forEach(item=>{
+   const vendor=Number(item.vendor_price_kobo||0),customer=Number(item.customer_price_kobo||0);
+   const card=document.createElement("div");card.className="product-card";
+   const title=document.createElement("h3");title.textContent=String(item.provider||"").toUpperCase()+" · "+(item.package_name||"Package");card.appendChild(title);
+   const buy=document.createElement("p");buy.textContent="Your FAME vendor price: "+formatKobo(vendor);card.appendChild(buy);
+   const sell=document.createElement("p");sell.textContent="Recommended customer price: "+formatKobo(customer);card.appendChild(sell);
+   const spread=document.createElement("p");spread.textContent="Potential difference: "+formatKobo(Math.max(0,customer-vendor))+" per sale, before your own costs.";card.appendChild(spread);
+   container.appendChild(card);
+  });
+ }catch(error){message.textContent=error.message||"Unable to load FAME cable TV prices."}
+}
 async function loadFameDataPrices(){
  const message=$("fameDataPricesMessage");
  const container=$("fameDataPrices");
@@ -845,6 +869,7 @@ await Promise.all([
 loadSummary(),
 loadProducts(),
   loadFameDataPrices(),
+  loadFameCablePrices(),
 loadOrders(),
 loadVendorWallet(),
 loadVendorApiKeys()
