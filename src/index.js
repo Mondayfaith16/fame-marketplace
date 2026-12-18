@@ -156,6 +156,58 @@ export default {
       return Response.json({ success: true, message: "FAME backend is running" });
     }
 
+    // ADMIN-ONLY, READ-ONLY VTUAGENT DATA CATALOGUE CHECK.
+    // This retrieves account-tier wholesale prices without making purchases or exposing the API key.
+    if (path === "/api/admin/vtuagent/data-plans" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!env.VTUAGENT_API_KEY) return jsonError("VTUAgent API key is not configured.", 503);
+
+        const supplierResponse = await fetch("https://api.vtuagent.com/v1/data/plans", {
+          method: "GET",
+          headers: {
+            "Authorization": `Bearer ${env.VTUAGENT_API_KEY}`,
+            "Accept": "application/json"
+          }
+        });
+        const supplierData = await supplierResponse.json().catch(() => ({}));
+
+        if (!supplierResponse.ok || supplierData?.status !== "success" || !Array.isArray(supplierData?.data)) {
+          console.error("FAME VTUAgent catalogue request failed:", supplierResponse.status);
+          return jsonError(
+            supplierResponse.status === 401
+              ? "VTUAgent rejected the API key. Check the Cloudflare secret."
+              : "VTUAgent could not return the data catalogue. Please try again later.",
+            supplierResponse.status === 401 ? 502 : 503
+          );
+        }
+
+        const plans = supplierData.data
+          .filter(plan => plan && plan.is_active === true && typeof plan.plan_id === "string" && plan.plan_id)
+          .map(plan => ({
+            planId: plan.plan_id,
+            network: String(plan.network || "").trim(),
+            name: String(plan.name || "").trim(),
+            planName: String(plan.plan_name || "").trim(),
+            priceNaira: Number(plan.price),
+            validity: String(plan.validity || "").trim(),
+            active: plan.is_active === true
+          }))
+          .filter(plan => plan.network && plan.planName && Number.isFinite(plan.priceNaira) && plan.priceNaira > 0);
+
+        return Response.json({
+          success: true,
+          supplier: "VTUAgent",
+          total: plans.length,
+          plans
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME VTUAgent catalogue connection error:", error);
+        return jsonError("Unable to connect to the VTUAgent catalogue. Please try again.", 502);
+      }
+    }
+
     // ADMIN-ONLY PAYMENT CONFIGURATION CHECK. Never return secret values.
     if (path === "/api/admin/payment-config-check" && method === "GET") {
       const admin = await requireAdmin(request, env);
