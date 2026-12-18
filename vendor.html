@@ -83,6 +83,7 @@ main{padding:15px 12px 40px}
 <nav class="dashboard-nav" id="dashboardNav" aria-label="Vendor dashboard navigation">
 <a href="#overviewSection" onclick="closeDashboardMenu()">Overview</a>
 <a href="#servicesSection" onclick="closeDashboardMenu()">My Services</a>
+<a href="#fameDataPricesSection" onclick="closeDashboardMenu()">FAME Data Prices</a>
 <a href="#ordersSection" onclick="closeDashboardMenu()">My Orders</a>
 <a href="#transactionsSection" onclick="closeDashboardMenu()">Transactions</a>
 <a href="#walletSection" onclick="closeDashboardMenu()">Wallet & Withdrawals</a>
@@ -221,6 +222,12 @@ main{padding:15px 12px 40px}
 <div id="productsList"><p>Loading your services...</p></div>
 </section>
 
+<section class="section panel" id="fameDataPricesSection">
+<h2>FAME Data Price List</h2>
+<p>See your FAME buying price and the recommended customer selling price. You can set your own resale price when offering data to your customers.</p>
+<div id="fameDataPricesMessage" class="message" role="status">Loading FAME data prices...</div>
+<div id="fameDataPrices"></div>
+</section>
 <section class="section panel" id="profileSection">
 <h2>Business Profile</h2>
 <p>Manage the information associated with your vendor account.</p>
@@ -576,6 +583,26 @@ $("serviceFormArea").style.display="none";
 }
 }
 
+async function loadFameDataPrices(){
+ const message=$("fameDataPricesMessage");
+ const container=$("fameDataPrices");
+ message.textContent="Loading FAME data prices...";container.replaceChildren();
+ try{
+  const data=await apiRequest("/api/marketplace/data-prices");
+  const plans=Array.isArray(data.plans)?data.plans:[];
+  if(!plans.length){message.textContent="FAME data prices are being prepared. Please check again soon.";return}
+  message.textContent=plans.length+" data plans available. Supplier wholesale prices are not displayed in vendor accounts.";
+  plans.forEach(plan=>{
+   const vendor=Number(plan.vendor_price_kobo||0),customer=Number(plan.customer_price_kobo||0);
+   const card=document.createElement("div");card.className="product-card";
+   const title=document.createElement("h3");title.textContent=String(plan.network||"").toUpperCase()+" · "+(plan.plan_name||"Data plan");card.appendChild(title);
+   const buy=document.createElement("p");buy.textContent="Your FAME vendor price: "+formatKobo(vendor);card.appendChild(buy);
+   const sell=document.createElement("p");sell.textContent="Recommended customer price: "+formatKobo(customer);card.appendChild(sell);
+   const spread=document.createElement("p");spread.textContent="Potential difference: "+formatKobo(Math.max(0,customer-vendor))+" per sale, before your own costs.";card.appendChild(spread);
+   container.appendChild(card);
+  });
+ }catch(error){message.textContent=error.message||"Unable to load FAME data prices."}
+}
 async function loadProducts(){
 const container=$("productsList");
 try{
@@ -817,6 +844,7 @@ await loadNigerianBanks();
 await Promise.all([
 loadSummary(),
 loadProducts(),
+  loadFameDataPrices(),
 loadOrders(),
 loadVendorWallet(),
 loadVendorApiKeys()
