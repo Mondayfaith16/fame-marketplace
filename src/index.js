@@ -258,7 +258,7 @@ export default {
         if (!current) return jsonError("This plan is no longer active. Refresh the live catalogue.", 409);
         if (vendorPriceKobo < Number(current.supplier_price_kobo)) return jsonError("Vendor price cannot be below the current supplier cost.");
         await env.DB.prepare("UPDATE fame_data_plan_prices SET vendor_price_kobo=?,customer_price_kobo=?,updated_at=CURRENT_TIMESTAMP WHERE plan_id=? AND is_active=1").bind(vendorPriceKobo,customerPriceKobo,planId).run();
-        await auditInsert(env, admin.id, "data_plan_price_updated", "data_plan", planId, { network:current.network, planName:current.plan_name, vendorPriceKobo, customerPriceKobo });.run();
+        await auditInsert(env, admin.id, "data_plan_price_updated", "data_plan", planId, { network:current.network, planName:current.plan_name, vendorPriceKobo, customerPriceKobo }).run();
         return Response.json({ success:true, message:"FAME data prices saved. Supplier cost remains private." }, { headers:privateHeaders() });
       } catch (error) { console.error("FAME save data pricing error:", error); return jsonError("Unable to save this data plan price.", 500); }
     }
