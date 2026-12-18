@@ -116,6 +116,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     <button data-section="productRates">Service Rates</button>
     <button data-section="vendorRates">Vendor Rates</button>
     <button data-section="catalog">Service Catalogue</button>
+    <button data-section="dataPricing">Data Prices</button>
     <button data-section="withdrawals">Withdrawals</button>
     <button data-section="platformWallet">FAME Revenue Wallet</button>
     <button data-section="tickets">Support Tickets</button>
@@ -267,6 +268,16 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     </div>
   </section>
 
+  <section id="dataPricing" class="section">
+    <div class="panel">
+      <h2>FAME Data Pricing</h2>
+      <p class="notice">Supplier wholesale cost is private to Admin. Customers and vendors will see both FAME selling prices. Saving prices does not purchase or deliver data.</p>
+      <div class="toolbar"><button onclick="loadDataPricing()">Refresh Live Supplier Plans</button></div>
+      <div class="table-wrap"><table id="dataPricingTable"><thead><tr><th>Network / Plan</th><th>Supplier Cost (Admin Only)</th><th>Vendor Price</th><th>Customer Price</th><th>Save</th></tr></thead><tbody><tr><td colspan="5">Refresh to load live plans.</td></tr></tbody></table></div>
+      <p id="dataPricingMessage" class="muted" role="status"></p>
+    </div>
+  </section>
+
   <section id="withdrawals" class="section">
     <div class="panel">
       <h2>Withdrawal Requests</h2>
@@ -408,6 +419,7 @@ function nav(section){
     productRates:loadCommissionRates,
     vendorRates:loadCommissionRates,
     catalog:loadCatalog,
+    dataPricing:loadDataPricing,
     withdrawals:loadWithdrawals,
     platformWallet:loadPlatformWallet,
     tickets:loadTickets,
@@ -597,6 +609,32 @@ async function saveRate(scope,keySource,rateSource){
   }catch(e){showMessage(e.message,"error")}
 }
 
+async function loadDataPricing(){
+  const message=$("dataPricingMessage");
+  message.textContent="Loading live supplier plans and saved FAME prices...";
+  try{
+    const d=await api("/api/admin/vtuagent/data-pricing");
+    setRows("dataPricingTable",(d.plans||[]).map(p=>{
+      const id=esc(p.plan_id);
+      const vendor=p.vendor_price_kobo===null?"":(Number(p.vendor_price_kobo)/100).toFixed(2);
+      const customer=p.customer_price_kobo===null?"":(Number(p.customer_price_kobo)/100).toFixed(2);
+      return "<tr><td><strong>"+esc(p.network.toUpperCase())+"</strong><small>"+esc(p.plan_name)+" · "+esc(p.plan_id)+"</small></td><td>"+money(p.supplier_price_kobo)+"</td><td><input id=\"vendorPrice-"+id+"\" type=\"number\" min=\"0.01\" step=\"0.01\" value=\""+vendor+"\" placeholder=\"₦\"></td><td><input id=\"customerPrice-"+id+"\" type=\"number\" min=\"0.01\" step=\"0.01\" value=\""+customer+"\" placeholder=\"₦\"></td><td><button onclick=\"saveDataPlanPrice(\'"+id+"\')\">Save Prices</button></td></tr>";
+    }).join(""));
+    message.textContent=(d.total||0)+" active supplier plans loaded. Supplier costs are shown only here.";
+  }catch(e){message.textContent=e.message;showMessage(e.message,"error")}
+}
+
+async function saveDataPlanPrice(planId){
+  const vendor=Number($("vendorPrice-"+planId).value);
+  const customer=Number($("customerPrice-"+planId).value);
+  if(!Number.isFinite(vendor)||!Number.isFinite(customer)||vendor<=0||customer<vendor){showMessage("Enter valid prices. Customer price must be at least the vendor price.","error");return}
+  try{
+    const d=await api("/api/admin/vtuagent/data-pricing/save",{method:"POST",body:JSON.stringify({planId,vendorPriceKobo:Math.round(vendor*100),customerPriceKobo:Math.round(customer*100)})});
+    $("dataPricingMessage").textContent=d.message||"Prices saved.";
+    showMessage(d.message||"Data prices saved.");
+    await loadDataPricing();
+  }catch(e){showMessage(e.message,"error")}
+}
 async function loadCatalog(){
   try{
     const d=await api("/api/admin/service-catalog");
