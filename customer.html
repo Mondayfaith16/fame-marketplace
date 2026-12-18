@@ -109,6 +109,7 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
   <a href="#cashbackSection" onclick="closeCustomerMenu()">My Cashback</a>
   <a href="#servicesSection" onclick="closeCustomerMenu()">Explore Services</a>
   <a href="#marketplaceSection" onclick="closeCustomerMenu()">Available Services</a>
+  <a href="#fameDataPricesSection" onclick="closeCustomerMenu()">FAME Data Prices</a>
   <a href="#ordersSection" onclick="closeCustomerMenu()">My Orders</a>
   <a href="#transactionsSection" onclick="closeCustomerMenu()">Transactions</a>
   <a href="#supportSection" onclick="closeCustomerMenu()">Support</a>
@@ -186,6 +187,12 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
     <div id="marketplace" class="marketplace"></div>
   </section>
 
+  <section class="panel" id="fameDataPricesSection">
+    <h2>FAME Data Price List</h2>
+    <p>Compare both FAME prices. Become a FAME vendor to access the lower vendor price.</p>
+    <div id="fameDataPricesMessage" class="notice">Loading data prices...</div>
+    <div id="fameDataPrices" class="marketplace"></div>
+  </section>
   <section class="panel" id="ordersSection">
     <h2>My Orders</h2>
     <p>View, pay for and track the orders you have placed through FAME.</p>
@@ -358,6 +365,26 @@ function updateOrderSummary(card) {
   totalElement.textContent = "Total: " + formatNaira(priceKobo * quantity);
 }
 
+async function loadFameDataPrices(){
+  const message=document.getElementById("fameDataPricesMessage");
+  const container=document.getElementById("fameDataPrices");
+  message.textContent="Loading FAME data prices...";
+  container.replaceChildren();
+  try{
+    const result=await apiRequest("/api/marketplace/data-prices");
+    const plans=Array.isArray(result.plans)?result.plans:[];
+    if(!plans.length){message.textContent="FAME data prices are being prepared. Please check again soon.";return}
+    message.textContent=plans.length+" data plans available. Purchases will be enabled after automatic delivery is ready.";
+    plans.forEach(plan=>{
+      const card=document.createElement("article");card.className="product-card";
+      const title=document.createElement("h3");title.textContent=String(plan.network||"").toUpperCase()+" · "+(plan.plan_name||"Data plan");card.appendChild(title);
+      const vendor=document.createElement("p");vendor.textContent="Vendor price: ₦"+(Number(plan.vendor_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(vendor);
+      const customer=document.createElement("p");customer.textContent="Customer price: ₦"+(Number(plan.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(customer);
+      const note=document.createElement("p");note.textContent="Become a FAME vendor to buy at the lower vendor price.";card.appendChild(note);
+      container.appendChild(card);
+    });
+  }catch(error){message.textContent=error.message||"Unable to load FAME data prices."}
+}
 function renderServices(services) {
   marketplace.innerHTML = "";
 
@@ -892,6 +919,7 @@ async function initializeDashboard() {
   await verifyReturnedWalletFunding();
   await loadWallet();
   await loadMarketplace();
+  await loadFameDataPrices();
   await loadOrders();
   await loadCashback();
 }
