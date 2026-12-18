@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin.html
+Disallow: /customer.html
+Disallow: /vendor.html
+Disallow: /admin-setup.html
+Disallow: /login.html
+Disallow: /register.html
+
+Sitemap: https://fame-marketplace.cashmonarch.workers.dev/sitemap.xml
