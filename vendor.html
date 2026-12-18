@@ -480,6 +480,45 @@ add("p","Vendor earnings: Not recorded until payment is verified.");
 add("p","Date: "+formatDate(order.created_at),"order-meta");
 add("p","Order ID: "+(order.id||"Unavailable"),"order-meta");
 
+const fulfilmentMessage=document.createElement("p");
+fulfilmentMessage.className="message";
+fulfilmentMessage.setAttribute("role","status");
+card.appendChild(fulfilmentMessage);
+
+const canFulfil =
+  String(order.status||"").toLowerCase()==="paid" &&
+  String(order.payment_status||"").toLowerCase()==="successful" &&
+  String(order.service_transaction_status||"").toLowerCase()==="processing";
+
+if(canFulfil){
+  const fulfilButton=document.createElement("button");
+  fulfilButton.type="button";
+  fulfilButton.className="gold-btn";
+  fulfilButton.textContent="Confirm Service Delivered";
+  fulfilButton.style.marginTop="10px";
+  fulfilButton.addEventListener("click",async function(){
+    if(!window.confirm("Only continue if you have actually delivered this service to the customer. Confirm fulfilment and release the pending vendor earnings and FAME commission?")) return;
+    fulfilButton.disabled=true;
+    fulfilButton.textContent="Confirming...";
+    fulfilmentMessage.textContent="Verifying fulfilment records...";
+    try{
+      const result=await apiRequest("/api/vendor/orders/fulfil",{
+        method:"POST",
+        body:JSON.stringify({orderId:order.id})
+      });
+      fulfilmentMessage.textContent=result.message||"Order fulfilment confirmed.";
+      await Promise.all([loadOrders(),loadSummary(),loadVendorWallet()]);
+    }catch(error){
+      fulfilmentMessage.textContent=error.message||"Unable to confirm fulfilment.";
+      fulfilButton.disabled=false;
+      fulfilButton.textContent="Confirm Service Delivered";
+    }
+  });
+  card.appendChild(fulfilButton);
+}else if(String(order.status||"").toLowerCase()==="completed"){
+  fulfilmentMessage.textContent="Service fulfilment has been confirmed.";
+}
+
 container.appendChild(card);
 });
 }catch(error){
