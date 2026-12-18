@@ -78,6 +78,23 @@ function auditInsert(env, adminId, action, targetType, targetId, details) {
   `).bind(crypto.randomUUID(), adminId, action, targetType, targetId, JSON.stringify(details));
 }
 
+async function ensureVendorApiKeyTable(env) {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS vendor_api_keys (
+      id TEXT PRIMARY KEY,
+      vendor_user_id TEXT NOT NULL,
+      label TEXT NOT NULL DEFAULT 'FAME API key',
+      key_prefix TEXT NOT NULL,
+      key_hash TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_used_at TEXT,
+      revoked_at TEXT
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_vendor_api_keys_owner ON vendor_api_keys(vendor_user_id, status, created_at)").run();
+}
+
 async function ensurePayoutBankTables(env) {
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vendor_payout_bank_accounts (id TEXT PRIMARY KEY, vendor_user_id TEXT NOT NULL, bank_name TEXT NOT NULL, bank_code TEXT NOT NULL, account_name TEXT NOT NULL, account_number_encrypted TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
@@ -205,6 +222,84 @@ export default {
       } catch (error) {
         console.error("FAME VTUAgent catalogue connection error:", error);
         return jsonError("Unable to connect to the VTUAgent catalogue. Please try again.", 502);
+      }
+    }
+
+    // VENDOR API KEY MANAGEMENT. Raw keys are shown once and only their hashes are stored.
+    if (path === "/api/vendor/api-keys" && ["GET", "POST", "DELETE"].includes(method)) {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.", 403);
+        if (method !== "GET" && !validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        await ensureVendorApiKeyTable(env);
+        const vendor = await env.DB.prepare(`
+          SELECT v.id, v.verification_status
+          FROM vendors v
+          INNER JOIN users u ON u.id = v.user_id
+          WHERE v.user_id = ? AND u.status = 'active'
+          LIMIT 1
+        `).bind(user.id).first();
+        if (!vendor) return jsonError("Your vendor profile was not found.", 404);
+
+        if (method === "GET") {
+          const result = await env.DB.prepare(`
+            SELECT id, label, key_prefix, status, created_at, last_used_at, revoked_at
+            FROM vendor_api_keys
+            WHERE vendor_user_id = ?
+            ORDER BY created_at DESC
+            LIMIT 20
+          `).bind(user.id).all();
+          return Response.json({
+            success: true,
+            verified: vendor.verification_status === "verified",
+            keys: result.results
+          }, { headers: privateHeaders() });
+        }
+
+        if (vendor.verification_status !== "verified") {
+          return jsonError("API access is available after your vendor account is verified.", 403);
+        }
+
+        if (method === "POST") {
+          const data = await request.json().catch(() => ({}));
+          const label = String(data.label || "FAME API key").trim().slice(0, 60) || "FAME API key";
+          const active = await env.DB.prepare(
+            "SELECT COUNT(*) AS total FROM vendor_api_keys WHERE vendor_user_id = ? AND status = 'active'"
+          ).bind(user.id).first();
+          if (Number(active?.total || 0) >= 3) return jsonError("You can have up to 3 active API keys. Revoke an old key before creating another.", 409);
+
+          const bytes = crypto.getRandomValues(new Uint8Array(32));
+          const raw = Array.from(bytes).map(byte => byte.toString(16).padStart(2, "0")).join("");
+          const apiKey = "FAME_" + raw;
+          const keyHash = await hashToken(apiKey);
+          const id = crypto.randomUUID();
+          const prefix = apiKey.slice(0, 13);
+          await env.DB.prepare(`
+            INSERT INTO vendor_api_keys (id, vendor_user_id, label, key_prefix, key_hash, status)
+            VALUES (?, ?, ?, ?, ?, 'active')
+          `).bind(id, user.id, label, prefix, keyHash).run();
+
+          return Response.json({
+            success: true,
+            message: "API key created. Copy it now; FAME will not display the full key again.",
+            apiKey,
+            key: { id, label, key_prefix: prefix, status: "active" }
+          }, { status: 201, headers: privateHeaders() });
+        }
+
+        const data = await request.json().catch(() => ({}));
+        const keyId = String(data.keyId || "").trim();
+        if (!keyId || keyId.length > 100) return jsonError("A valid API key ID is required.");
+        const result = await env.DB.prepare(`
+          UPDATE vendor_api_keys
+          SET status = 'revoked', revoked_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND vendor_user_id = ? AND status = 'active'
+        `).bind(keyId, user.id).run();
+        if (Number(result.meta?.changes || 0) !== 1) return jsonError("This API key was not found or has already been revoked.", 404);
+        return Response.json({ success: true, message: "API key revoked. It can no longer be used." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME vendor API key management error:", error);
+        return jsonError("Unable to manage your FAME API keys. Please try again.", 500);
       }
     }
 
