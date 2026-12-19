@@ -28,17 +28,10 @@ type FameUser = {
 };
 
 type CustomerWallet = { balanceNaira: number; transactions: Array<{ transaction_type: string; amount_kobo: number; status: string; description: string; created_at: string }> };
+type MarketplaceService = { id: string; name: string; category: string; description?: string | null; price_kobo: number; business_name: string };
 type VendorSummary = { totalSalesNaira: number; transactionCount: number; serviceCount: number; availableBalanceNaira: number; pendingEarningsNaira: number; totalCommissionNaira: number };
 type ThemeMode = "light" | "dark" | "system";
 
-const services = [
-  { title: "Airtime", detail: "Top up supported networks", mark: "A" },
-  { title: "Data", detail: "Browse available data plans", mark: "D" },
-  { title: "Electricity", detail: "Pay supported power bills", mark: "E" },
-  { title: "Cable TV", detail: "Manage TV subscriptions", mark: "TV" },
-  { title: "Gift Cards", detail: "Digital cards and vouchers", mark: "G" },
-  { title: "Exam PINs", detail: "Education PIN services", mark: "P" },
-];
 
 async function readUser(token: string): Promise<FameUser | null> {
   const response = await fetch(`${API_BASE_URL}/api/me`, {
@@ -63,6 +56,7 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [connection, setConnection] = useState<"idle" | "checking" | "online" | "offline">("idle");
   const [wallet, setWallet] = useState<CustomerWallet | null>(null);
+  const [marketplaceServices, setMarketplaceServices] = useState<MarketplaceService[]>([]);
   const [vendorSummary, setVendorSummary] = useState<VendorSummary | null>(null);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardMessage, setDashboardMessage] = useState("");
@@ -120,7 +114,10 @@ export default function App() {
             setDashboardMessage(walletData?.message || "Your wallet could not be loaded.");
           }
           if (servicesResponse.ok && servicesData?.success) {
+            setMarketplaceServices(Array.isArray(servicesData.services) ? servicesData.services : []);
             setDashboardMessage(servicesData.total === 0 ? "Your account is connected. Approved marketplace services will appear here when available." : `${servicesData.total} approved marketplace service(s) are available.`);
+          } else {
+            setDashboardMessage(servicesData?.message || "Your marketplace services could not be loaded.");
           }
         } else if (user.accountType === "vendor") {
           const response = await fetch(`${API_BASE_URL}/api/vendor/summary`, { headers });
@@ -341,19 +338,34 @@ export default function App() {
 
         {!!dashboardMessage && <Text style={styles.dashboardMessage}>{dashboardMessage}</Text>}
 
-        <View style={styles.sectionHeading}>
-          <Text style={styles.sectionTitle}>Explore services</Text>
-          <Text style={styles.sectionHint}>Your FAME marketplace categories</Text>
-        </View>
-        <View style={styles.serviceGrid}>
-          {services.map((service) => (
-            <View key={service.title} style={styles.serviceCard}>
-              <View style={styles.serviceMark}><Text style={styles.serviceMarkText}>{service.mark}</Text></View>
-              <Text style={styles.serviceTitle}>{service.title}</Text>
-              <Text style={styles.serviceDetail}>{service.detail}</Text>
+        {user.accountType === "customer" && (
+          <>
+            <View style={styles.sectionHeading}>
+              <Text style={styles.sectionTitle}>Marketplace services</Text>
+              <Text style={styles.sectionHint}>Live services approved on your FAME website</Text>
             </View>
-          ))}
-        </View>
+            {dashboardLoading && marketplaceServices.length === 0 ? (
+              <ActivityIndicator color={palette.gold} style={{ marginVertical: 22 }} />
+            ) : marketplaceServices.length > 0 ? (
+              <View style={styles.serviceGrid}>
+                {marketplaceServices.map((service) => (
+                  <View key={service.id} style={styles.serviceCard}>
+                    <View style={styles.serviceMark}><Text style={styles.serviceMarkText}>{String(service.category || "S").slice(0, 2).toUpperCase()}</Text></View>
+                    <Text style={styles.serviceTitle}>{service.name}</Text>
+                    <Text style={styles.serviceDetail}>{service.category} · {service.business_name}</Text>
+                    {!!service.description && <Text style={styles.serviceDetail} numberOfLines={2}>{service.description}</Text>}
+                    <Text style={styles.servicePrice}>{formatNaira(Number(service.price_kobo || 0) / 100)}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <View style={styles.emptyServices}>
+                <Text style={styles.serviceTitle}>No approved services yet</Text>
+                <Text style={styles.serviceDetail}>When a vendor adds a service and FAME approves it, it will appear here automatically.</Text>
+              </View>
+            )}
+          </>
+        )}
 
         <View style={styles.connectionCard}>
           <View style={styles.connectionCopy}>
@@ -449,6 +461,8 @@ function createStyles(COLORS: typeof DARK_COLORS) {
     serviceMarkText: { color: "#F1DFA5", fontSize: 12, fontWeight: "900" },
     serviceTitle: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
     serviceDetail: { color: COLORS.muted, fontSize: 11, lineHeight: 16, marginTop: 5 },
+    servicePrice: { color: COLORS.gold, fontSize: 15, fontWeight: "900", marginTop: 10 },
+    emptyServices: { backgroundColor: COLORS.panel, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, padding: 16 },
     connectionCard: { marginTop: 24, padding: 15, borderRadius: 12, backgroundColor: COLORS.secondaryPanel, borderWidth: 1, borderColor: COLORS.border, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
     connectionCopy: { flex: 1 },
     connectionTitle: { color: COLORS.gold, fontSize: 13, fontWeight: "800" },
