@@ -1,17 +1,29 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
+import * as SecureStore from "expo-secure-store";
 
 const API_BASE_URL = "https://fame-marketplace.cashmonarch.workers.dev";
-const WEBSITE_URL = "https://fame-marketplace.cashmonarch.workers.dev";
+const WEBSITE_URL = API_BASE_URL;
+const TOKEN_KEY = "fame_mobile_session";
+
+type FameUser = {
+  id: string;
+  fullName: string;
+  email: string;
+  accountType: "customer" | "vendor" | "admin" | string;
+};
 
 const services = [
   { title: "Airtime", detail: "Top up supported networks", mark: "A" },
@@ -22,8 +34,97 @@ const services = [
   { title: "Exam PINs", detail: "Education PIN services", mark: "P" },
 ];
 
+async function readUser(token: string): Promise<FameUser | null> {
+  const response = await fetch(`${API_BASE_URL}/api/me`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+  });
+  const data = await response.json();
+  if (!response.ok || !data?.success || !data?.user) return null;
+  return data.user as FameUser;
+}
+
 export default function App() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [user, setUser] = useState<FameUser | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [working, setWorking] = useState(false);
+  const [message, setMessage] = useState("");
   const [connection, setConnection] = useState<"idle" | "checking" | "online" | "offline">("idle");
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const savedToken = await SecureStore.getItemAsync(TOKEN_KEY);
+        if (savedToken) {
+          const savedUser = await readUser(savedToken);
+          if (active && savedUser) {
+            setToken(savedToken);
+            setUser(savedUser);
+          } else if (active) {
+            await SecureStore.deleteItemAsync(TOKEN_KEY);
+          }
+        }
+      } catch {
+        if (active) setMessage("Unable to restore your saved sign-in. Please sign in again.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  const signIn = useCallback(async () => {
+    if (!email.trim() || !password) {
+      setMessage("Enter your email address and password.");
+      return;
+    }
+    setWorking(true);
+    setMessage("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password, client: "mobile" }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data?.success || !data?.token) {
+        setMessage(data?.message || "Sign-in failed. Please try again.");
+        return;
+      }
+      await SecureStore.setItemAsync(TOKEN_KEY, data.token);
+      setToken(data.token);
+      setUser(data.user as FameUser);
+      setPassword("");
+    } catch {
+      setMessage("Could not connect to FAME. Check your internet connection and try again.");
+    } finally {
+      setWorking(false);
+    }
+  }, [email, password]);
+
+  const signOut = useCallback(async () => {
+    setWorking(true);
+    try {
+      if (token) {
+        await fetch(`${API_BASE_URL}/api/logout`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        });
+      }
+    } catch {
+      // The local credential is still removed if the network is unavailable.
+    } finally {
+      await SecureStore.deleteItemAsync(TOKEN_KEY);
+      setToken(null);
+      setUser(null);
+      setPassword("");
+      setMessage("");
+      setWorking(false);
+    }
+  }, [token]);
 
   const checkConnection = useCallback(async () => {
     setConnection("checking");
@@ -40,12 +141,69 @@ export default function App() {
     await Linking.openURL(WEBSITE_URL);
   }, []);
 
-  const connectionLabel = {
-    idle: "Not checked yet",
-    checking: "Checking FAME services…",
-    online: "FAME services are reachable",
-    offline: "Could not reach FAME services",
-  }[connection];
+  if (loading) {
+    return (
+      <View style={styles.loadingScreen}>
+        <StatusBar barStyle="light-content" backgroundColor={COLORS.black} />
+        <Text style={styles.brand}><Text style={styles.crown}>♛</Text> FAME</Text>
+        <ActivityIndicator color={COLORS.gold} style={{ marginTop: 20 }} />
+      </View>
+    );
+  }
+
+  if (!user) {
+    return (
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <StatusBar barStyle="light-content" backgroundColor={COLORS.black} />
+        <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled">
+          <Text style={styles.brand}><Text style={styles.crown}>♛</Text> FAME</Text>
+          <Text style={styles.tagline}>EXCELLENCE WITHOUT LIMITS</Text>
+          <View style={styles.authCard}>
+            <Text style={styles.eyebrow}>WELCOME BACK</Text>
+            <Text style={styles.authTitle}>Sign in to FAME</Text>
+            <Text style={styles.authBody}>Use the same email address and password you use on the FAME website.</Text>
+            <Text style={styles.fieldLabel}>EMAIL ADDRESS</Text>
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              placeholder="Enter your email"
+              placeholderTextColor="#82798B"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="emailAddress"
+              style={styles.input}
+            />
+            <Text style={styles.fieldLabel}>PASSWORD</Text>
+            <TextInput
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Enter your password"
+              placeholderTextColor="#82798B"
+              secureTextEntry
+              textContentType="password"
+              style={styles.input}
+              onSubmitEditing={signIn}
+              returnKeyType="go"
+            />
+            {!!message && <Text accessibilityLiveRegion="polite" style={styles.errorText}>{message}</Text>}
+            <Pressable
+              accessibilityRole="button"
+              disabled={working}
+              style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, working && styles.disabled]}
+              onPress={signIn}
+            >
+              {working ? <ActivityIndicator color={COLORS.black} /> : <Text style={styles.primaryButtonText}>SIGN IN</Text>}
+            </Pressable>
+            <Pressable style={styles.websiteButton} onPress={openWebsite}>
+              <Text style={styles.websiteButtonText}>CREATE AN ACCOUNT ON FAME WEBSITE</Text>
+            </Pressable>
+          </View>
+          <Text style={styles.secureNote}>Your sign-in token is stored securely on this device.</Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    );
+  }
 
   return (
     <View style={styles.screen}>
@@ -56,33 +214,26 @@ export default function App() {
             <Text style={styles.brand}><Text style={styles.crown}>♛</Text> FAME</Text>
             <Text style={styles.tagline}>EXCELLENCE WITHOUT LIMITS</Text>
           </View>
-          <View style={styles.livePill}>
-            <View style={[styles.liveDot, connection === "online" && styles.liveDotOn]} />
-            <Text style={styles.liveText}>{connection === "online" ? "CONNECTED" : "MOBILE"}</Text>
-          </View>
+          <Pressable style={styles.signOutButton} onPress={signOut} disabled={working}>
+            <Text style={styles.signOutText}>{working ? "..." : "SIGN OUT"}</Text>
+          </Pressable>
         </View>
 
         <View style={styles.hero}>
-          <Text style={styles.eyebrow}>WELCOME TO FAME</Text>
-          <Text style={styles.heroTitle}>Everyday services.{ "\n" }One marketplace.</Text>
-          <Text style={styles.heroBody}>
-            Your digital services and business marketplace, designed to make everyday transactions simpler.
-          </Text>
-          <Pressable style={styles.primaryButton} onPress={openWebsite}>
-            <Text style={styles.primaryButtonText}>VISIT FAME</Text>
-          </Pressable>
+          <Text style={styles.eyebrow}>YOUR FAME ACCOUNT</Text>
+          <Text style={styles.heroTitle}>Welcome, {user.fullName.split(" ")[0]}.</Text>
+          <Text style={styles.heroBody}>{user.email}</Text>
+          <View style={styles.accountPill}><Text style={styles.accountPillText}>{user.accountType.toUpperCase()} ACCOUNT</Text></View>
         </View>
 
         <View style={styles.sectionHeading}>
           <Text style={styles.sectionTitle}>Explore services</Text>
-          <Text style={styles.sectionHint}>Available categories</Text>
+          <Text style={styles.sectionHint}>Your FAME marketplace categories</Text>
         </View>
         <View style={styles.serviceGrid}>
           {services.map((service) => (
             <View key={service.title} style={styles.serviceCard}>
-              <View style={styles.serviceMark}>
-                <Text style={styles.serviceMarkText}>{service.mark}</Text>
-              </View>
+              <View style={styles.serviceMark}><Text style={styles.serviceMarkText}>{service.mark}</Text></View>
               <Text style={styles.serviceTitle}>{service.title}</Text>
               <Text style={styles.serviceDetail}>{service.detail}</Text>
             </View>
@@ -92,24 +243,27 @@ export default function App() {
         <View style={styles.connectionCard}>
           <View style={styles.connectionCopy}>
             <Text style={styles.connectionTitle}>Platform connection</Text>
-            <Text style={styles.connectionBody}>{connectionLabel}</Text>
+            <Text style={styles.connectionBody}>
+              {connection === "online" ? "FAME services are reachable" : connection === "offline" ? "Could not reach FAME services" : connection === "checking" ? "Checking FAME services…" : "Your account is signed in"}
+            </Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            disabled={connection === "checking"}
-            style={({ pressed }) => [styles.checkButton, pressed && styles.pressed, connection === "checking" && styles.disabled]}
-            onPress={checkConnection}
-          >
-            {connection === "checking"
-              ? <ActivityIndicator color={COLORS.gold} />
-              : <Text style={styles.checkButtonText}>CHECK</Text>}
+          <Pressable style={styles.checkButton} onPress={checkConnection} disabled={connection === "checking"}>
+            {connection === "checking" ? <ActivityIndicator color={COLORS.gold} /> : <Text style={styles.checkButtonText}>CHECK</Text>}
           </Pressable>
         </View>
+
+        <View style={styles.nextStepCard}>
+          <Text style={styles.connectionTitle}>Mobile services setup</Text>
+          <Text style={styles.connectionBody}>Your website account is now recognised by the app. The next development stage connects live wallet balances, service prices, orders and vendor tools.</Text>
+        </View>
+
+        <Pressable style={styles.websiteButton} onPress={openWebsite}>
+          <Text style={styles.websiteButtonText}>OPEN FAME WEBSITE</Text>
+        </Pressable>
 
         <View style={styles.footer}>
           <Text style={styles.footerBrand}>♛ FAME</Text>
           <Text style={styles.footerText}>EXCELLENCE WITHOUT LIMITS.</Text>
-          <Text style={styles.footerNote}>One account across the FAME website and mobile app.</Text>
         </View>
       </ScrollView>
     </View>
@@ -127,25 +281,36 @@ const COLORS = {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.black },
+  loadingScreen: { flex: 1, backgroundColor: COLORS.black, alignItems: "center", justifyContent: "center" },
+  authContent: { flexGrow: 1, justifyContent: "center", padding: 22, paddingTop: (StatusBar.currentHeight || 0) + 28, paddingBottom: 36 },
   content: { paddingHorizontal: 20, paddingTop: (StatusBar.currentHeight || 0) + 18, paddingBottom: 34 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 26 },
-  brand: { color: COLORS.gold, fontSize: 27, fontWeight: "900", letterSpacing: 2 },
+  brand: { color: COLORS.gold, fontSize: 29, fontWeight: "900", letterSpacing: 2 },
   crown: { color: COLORS.gold },
   tagline: { color: COLORS.muted, fontSize: 9, letterSpacing: 2, marginTop: 3 },
-  livePill: { flexDirection: "row", alignItems: "center", gap: 7, borderWidth: 1, borderColor: "#51432A", borderRadius: 20, paddingHorizontal: 11, paddingVertical: 7 },
-  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.gold },
-  liveDotOn: { backgroundColor: "#64C98B" },
-  liveText: { color: COLORS.gold, fontSize: 9, fontWeight: "800", letterSpacing: 1 },
-  hero: { backgroundColor: COLORS.purple, borderRadius: 18, padding: 22, borderWidth: 1, borderColor: COLORS.gold, marginBottom: 30 },
-  eyebrow: { color: "#F1DFA5", fontSize: 10, fontWeight: "800", letterSpacing: 2, marginBottom: 12 },
-  heroTitle: { color: COLORS.white, fontSize: 31, lineHeight: 38, fontWeight: "900" },
-  heroBody: { color: "#F0EAF5", fontSize: 14, lineHeight: 22, marginTop: 12, marginBottom: 20 },
-  primaryButton: { alignSelf: "flex-start", backgroundColor: COLORS.gold, borderRadius: 8, paddingHorizontal: 18, paddingVertical: 13 },
+  authCard: { backgroundColor: COLORS.panel, borderRadius: 16, borderWidth: 1, borderColor: "#51432A", padding: 21, marginTop: 34 },
+  eyebrow: { color: "#F1DFA5", fontSize: 10, fontWeight: "800", letterSpacing: 2, marginBottom: 11 },
+  authTitle: { color: COLORS.white, fontSize: 25, fontWeight: "900" },
+  authBody: { color: COLORS.muted, fontSize: 13, lineHeight: 20, marginTop: 9, marginBottom: 22 },
+  fieldLabel: { color: COLORS.gold, fontSize: 10, fontWeight: "800", letterSpacing: 1, marginBottom: 8, marginTop: 13 },
+  input: { backgroundColor: "#0D0A11", borderWidth: 1, borderColor: "#51432A", borderRadius: 8, color: COLORS.white, paddingHorizontal: 13, paddingVertical: 13, fontSize: 14 },
+  errorText: { color: "#FF9C9C", fontSize: 12, lineHeight: 18, marginTop: 12 },
+  primaryButton: { minHeight: 48, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.gold, borderRadius: 8, marginTop: 22, padding: 13 },
   primaryButtonText: { color: COLORS.black, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
+  websiteButton: { minHeight: 44, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: COLORS.gold, borderRadius: 8, marginTop: 12, padding: 12 },
+  websiteButtonText: { color: COLORS.gold, fontSize: 10, fontWeight: "800", letterSpacing: 0.5, textAlign: "center" },
+  secureNote: { color: COLORS.muted, fontSize: 10, textAlign: "center", marginTop: 18 },
+  signOutButton: { borderWidth: 1, borderColor: COLORS.gold, borderRadius: 7, paddingHorizontal: 12, paddingVertical: 9 },
+  signOutText: { color: COLORS.gold, fontSize: 10, fontWeight: "800", letterSpacing: 1 },
+  hero: { backgroundColor: COLORS.purple, borderRadius: 18, padding: 22, borderWidth: 1, borderColor: COLORS.gold, marginBottom: 30 },
+  heroTitle: { color: COLORS.white, fontSize: 29, lineHeight: 36, fontWeight: "900" },
+  heroBody: { color: "#F0EAF5", fontSize: 13, marginTop: 8 },
+  accountPill: { alignSelf: "flex-start", backgroundColor: "#35175B", borderRadius: 20, borderWidth: 1, borderColor: COLORS.gold, paddingHorizontal: 11, paddingVertical: 6, marginTop: 15 },
+  accountPillText: { color: COLORS.gold, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
   sectionHeading: { marginBottom: 14 },
   sectionTitle: { color: COLORS.white, fontSize: 20, fontWeight: "800" },
   sectionHint: { color: COLORS.muted, fontSize: 12, marginTop: 4 },
-  serviceGrid: { flexDirection: "row", flexWrap: "wrap", gap: 11 },
+  serviceGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 11 },
   serviceCard: { width: "48%", minHeight: 135, backgroundColor: COLORS.panel, borderWidth: 1, borderColor: "#403449", borderRadius: 12, padding: 14 },
   serviceMark: { width: 31, height: 31, borderRadius: 9, backgroundColor: COLORS.purple, borderWidth: 1, borderColor: COLORS.gold, alignItems: "center", justifyContent: "center", marginBottom: 12 },
   serviceMarkText: { color: COLORS.gold, fontSize: 12, fontWeight: "900" },
@@ -154,13 +319,13 @@ const styles = StyleSheet.create({
   connectionCard: { marginTop: 24, padding: 15, borderRadius: 12, backgroundColor: "#130F18", borderWidth: 1, borderColor: "#403449", flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   connectionCopy: { flex: 1 },
   connectionTitle: { color: COLORS.gold, fontSize: 13, fontWeight: "800" },
-  connectionBody: { color: COLORS.muted, fontSize: 11, marginTop: 5 },
+  connectionBody: { color: COLORS.muted, fontSize: 11, lineHeight: 17, marginTop: 5 },
   checkButton: { minWidth: 75, minHeight: 38, borderRadius: 7, borderWidth: 1, borderColor: COLORS.gold, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
   checkButtonText: { color: COLORS.gold, fontSize: 10, fontWeight: "900", letterSpacing: 1 },
-  pressed: { opacity: 0.75 },
-  disabled: { opacity: 0.5 },
+  nextStepCard: { marginTop: 12, padding: 15, borderRadius: 12, backgroundColor: COLORS.panel, borderWidth: 1, borderColor: "#403449" },
   footer: { alignItems: "center", marginTop: 34, paddingTop: 22, borderTopWidth: 1, borderTopColor: "#403449" },
   footerBrand: { color: COLORS.gold, fontSize: 20, fontWeight: "900", letterSpacing: 2 },
   footerText: { color: COLORS.gold, fontSize: 9, letterSpacing: 2, marginTop: 5 },
-  footerNote: { color: COLORS.muted, fontSize: 10, marginTop: 12, textAlign: "center" },
+  pressed: { opacity: 0.75 },
+  disabled: { opacity: 0.5 },
 });
