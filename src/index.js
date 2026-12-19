@@ -31,6 +31,10 @@ function constantTimeEqual(a, b) {
   return difference === 0;
 }
 function getSessionToken(request) {
+  const authorization = request.headers.get("Authorization") || "";
+  const bearer = authorization.match(/^Bearer ([a-f0-9]{64})$/i);
+  if (bearer) return bearer[1];
+
   const cookie = (request.headers.get("Cookie") || "").split(";").map(x => x.trim()).find(x => x.startsWith("fame_session="));
   if (!cookie) return null;
   const token = cookie.substring("fame_session=".length);
@@ -171,6 +175,24 @@ export default {
     }
     if (path === "/api/health" && method === "GET") {
       return Response.json({ success: true, message: "FAME backend is running" });
+    }
+    if (path === "/api/me" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user) return jsonError("Please sign in to continue.", 401);
+        return Response.json({
+          success: true,
+          user: {
+            id: user.id,
+            fullName: user.full_name,
+            email: user.email,
+            accountType: user.account_type
+          }
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME mobile session check error:", error);
+        return jsonError("Unable to verify your session. Please try again.", 500);
+      }
     }
 
     // ADMIN-ONLY, READ-ONLY VTUAGENT DATA CATALOGUE CHECK.
@@ -3788,7 +3810,17 @@ export default {
           INSERT INTO user_sessions (id, user_id, token_hash, expires_at)
           VALUES (?, ?, ?, ?)
         `).bind(sessionId, user.id, tokenHash, expiresAt).run();
-        return Response.json({ success: true, message: "Login successful.", redirectTo }, {
+        const responseBody = { success: true, message: "Login successful.", redirectTo };
+        if (data.client === "mobile") {
+          responseBody.token = token;
+          responseBody.user = {
+            id: user.id,
+            fullName: user.full_name,
+            email: user.email,
+            accountType: user.account_type
+          };
+        }
+        return Response.json(responseBody, {
           headers: {
             "Set-Cookie": `fame_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`,
             "Cache-Control": "no-store"
