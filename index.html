@@ -4,7 +4,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#080808">
+<meta name="theme-color" content="#54208B">
+<link rel="manifest" href="/manifest.json">
 
 <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
 <link rel="apple-touch-icon" sizes="192x192" href="/favicon.png">
@@ -281,6 +282,7 @@ footer p{line-height:1.7}
   </p>
   <a class="button" href="#services">EXPLORE OUR SERVICES</a>
   <a class="button outline" href="register.html">CREATE AN ACCOUNT</a>
+  <button class="button outline" id="installApp" type="button">INSTALL FAME APP</button>
 </section>
 
 <section class="section" id="about">
@@ -417,6 +419,29 @@ mainNav.querySelectorAll("a").forEach(link=>{
     menuToggle.textContent="☰";
   });
 });
+
+let deferredInstallPrompt=null;
+const installAppButton=document.getElementById("installApp");
+window.addEventListener("beforeinstallprompt",event=>{
+  event.preventDefault();
+  deferredInstallPrompt=event;
+  installAppButton.textContent="INSTALL FAME APP";
+});
+installAppButton.addEventListener("click",async()=>{
+  if(!deferredInstallPrompt){
+    alert("To install FAME, open this website in Chrome, tap the three dots menu, then choose Install app or Add to Home screen.");
+    return;
+  }
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt=null;
+});
+window.addEventListener("appinstalled",()=>{
+  installAppButton.hidden=true;
+});
+if("serviceWorker" in navigator){
+  window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(error=>console.error("FAME offline support:",error)));
+}
 </script>
 
 </body>
