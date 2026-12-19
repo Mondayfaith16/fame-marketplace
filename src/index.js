@@ -225,6 +225,44 @@ export default {
       }
     }
 
+    // ADMIN AIRTIME PRICING. Airtime face value is the supplier debit; VTUAgent credits API commission separately after successful delivery.
+    if (path === "/api/admin/vtuagent/airtime-pricing" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS fame_airtime_prices (network TEXT NOT NULL, amount_naira INTEGER NOT NULL, supplier_cost_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER, customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(network, amount_naira))").run();
+        const networks = ["mtn","airtel","glo","etisalat"], amounts = [50,100,200,500,1000,2000,5000,10000], seed=[];
+        for (const network of networks) for (const amount of amounts) seed.push(env.DB.prepare("INSERT OR IGNORE INTO fame_airtime_prices (network,amount_naira,supplier_cost_kobo,is_active) VALUES (?,?,?,1)").bind(network,amount,amount*100));
+        await env.DB.batch(seed);
+        const rows=await env.DB.prepare("SELECT network,amount_naira,supplier_cost_kobo,vendor_price_kobo,customer_price_kobo,is_active,updated_at FROM fame_airtime_prices WHERE is_active=1 ORDER BY CASE network WHEN 'mtn' THEN 1 WHEN 'airtel' THEN 2 WHEN 'glo' THEN 3 ELSE 4 END,amount_naira").all();
+        return Response.json({success:true,prices:rows.results},{headers:privateHeaders()});
+      } catch(error) { console.error("FAME airtime pricing load:",error); return jsonError("Unable to load airtime prices.",500); }
+    }
+    if (path === "/api/admin/vtuagent/airtime-pricing/save" && method === "POST") {
+      try {
+        const admin=await requireAdmin(request,env);
+        if (!admin) return jsonError("Administrator access required.",403);
+        if (!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
+        const data=await request.json().catch(()=>({}));
+        const network=String(data.network||"").toLowerCase(), amount=Number(data.amountNaira), vendor=Number(data.vendorPriceKobo), customer=Number(data.customerPriceKobo);
+        if (!["mtn","airtel","glo","etisalat"].includes(network)||!Number.isSafeInteger(amount)||amount<50||amount>100000||!Number.isSafeInteger(vendor)||!Number.isSafeInteger(customer)||vendor<=0||customer<vendor) return jsonError("Enter valid airtime prices. Customer price must be at least the vendor price.");
+        const current=await env.DB.prepare("SELECT supplier_cost_kobo FROM fame_airtime_prices WHERE network=? AND amount_naira=? AND is_active=1").bind(network,amount).first();
+        if (!current) return jsonError("Airtime denomination not found. Refresh the list.",404);
+        if (vendor<Number(current.supplier_cost_kobo)) return jsonError("Vendor price cannot be below the airtime face value.");
+        await env.DB.prepare("UPDATE fame_airtime_prices SET vendor_price_kobo=?,customer_price_kobo=?,updated_at=CURRENT_TIMESTAMP WHERE network=? AND amount_naira=?").bind(vendor,customer,network,amount).run();
+        await auditInsert(env,admin.id,"airtime_price_updated","airtime",network+":"+amount,{vendorPriceKobo:vendor,customerPriceKobo:customer}).run();
+        return Response.json({success:true,message:"Airtime prices saved. Supplier face value remains Admin-only."},{headers:privateHeaders()});
+      } catch(error) { console.error("FAME airtime pricing save:",error); return jsonError("Unable to save airtime prices.",500); }
+    }
+    if (path === "/api/marketplace/airtime-prices" && method === "GET") {
+      try {
+        const user=await getSessionUser(request,env);
+        if (!user||!["customer","vendor"].includes(user.account_type)) return jsonError("Please sign in to view FAME airtime prices.",403);
+        const rows=await env.DB.prepare("SELECT network,amount_naira,vendor_price_kobo,customer_price_kobo FROM fame_airtime_prices WHERE is_active=1 AND vendor_price_kobo IS NOT NULL AND customer_price_kobo IS NOT NULL ORDER BY CASE network WHEN 'mtn' THEN 1 WHEN 'airtel' THEN 2 WHEN 'glo' THEN 3 ELSE 4 END,amount_naira").all();
+        return Response.json({success:true,prices:rows.results},{headers:privateHeaders()});
+      } catch(error) { console.error("FAME marketplace airtime prices:",error); return jsonError("Unable to load FAME airtime prices.",500); }
+    }
+
     // ADMIN-ONLY FAME DATA PRICING. Wholesale supplier costs never leave admin endpoints.
     if (path === "/api/admin/vtuagent/data-pricing" && method === "GET") {
       try {
