@@ -241,7 +241,7 @@ export default function App() {
   if (!user) {
     return (
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <StatusBar barStyle="light-content" backgroundColor={palette.buttonText} />
+        <StatusBar barStyle={resolvedTheme === "dark" ? "light-content" : "dark-content"} backgroundColor={palette.background} />
         <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled">
           <Text style={styles.brand}><Text style={styles.crown}>♛</Text> FAME</Text>
           <Text style={styles.tagline}>EXCELLENCE WITHOUT LIMITS</Text>
@@ -281,7 +281,7 @@ export default function App() {
               style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, working && styles.disabled]}
               onPress={signIn}
             >
-              {working ? <ActivityIndicator color={COLORS.black} /> : <Text style={styles.primaryButtonText}>SIGN IN</Text>}
+              {working ? <ActivityIndicator color={palette.buttonText} /> : <Text style={styles.primaryButtonText}>SIGN IN</Text>}
             </Pressable>
             <Pressable style={styles.websiteButton} onPress={openWebsite}>
               <Text style={styles.websiteButtonText}>CREATE AN ACCOUNT ON FAME WEBSITE</Text>
@@ -295,7 +295,7 @@ export default function App() {
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.black} />
+      <StatusBar barStyle="light-content" backgroundColor={palette.buttonText} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <View>
@@ -328,7 +328,7 @@ export default function App() {
         {user.accountType === "vendor" && (
           <View style={styles.statsCard}>
             <Text style={styles.statsLabel}>VENDOR OVERVIEW</Text>
-            {dashboardLoading && !vendorSummary ? <ActivityIndicator color={COLORS.gold} /> : vendorSummary ? (
+            {dashboardLoading && !vendorSummary ? <ActivityIndicator color={palette.gold} /> : vendorSummary ? (
               <View style={styles.metricGrid}>
                 <View style={styles.metric}><Text style={styles.metricLabel}>AVAILABLE BALANCE</Text><Text style={styles.metricValue}>{formatNaira(vendorSummary.availableBalanceNaira)}</Text></View>
                 <View style={styles.metric}><Text style={styles.metricLabel}>TOTAL SALES</Text><Text style={styles.metricValue}>{formatNaira(vendorSummary.totalSalesNaira)}</Text></View>
@@ -363,7 +363,7 @@ export default function App() {
             </Text>
           </View>
           <Pressable style={styles.checkButton} onPress={checkConnection} disabled={connection === "checking"}>
-            {connection === "checking" ? <ActivityIndicator color={COLORS.gold} /> : <Text style={styles.checkButtonText}>CHECK</Text>}
+            {connection === "checking" ? <ActivityIndicator color={palette.gold} /> : <Text style={styles.checkButtonText}>CHECK</Text>}
           </Pressable>
         </View>
 
