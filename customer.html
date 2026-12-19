@@ -59,6 +59,9 @@ p{color:#d2cbd9;line-height:1.5}
 .order-total{color:var(--gold);font-weight:bold;margin:12px 0}
 .order-button{width:100%}
 .order-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:12px}
+.order-status-summary{margin-top:14px;padding:13px;background:#100b16;border:1px solid var(--border);border-radius:8px}
+.order-status-label{color:var(--gold);font-size:12px;font-weight:700;letter-spacing:1px}
+.order-status-pills{margin-top:5px}
 .order-detail{background:#100b16;border:1px solid var(--border);border-radius:7px;padding:10px;min-width:0}
 .detail-label{color:var(--muted);font-size:11px;margin-bottom:6px}
 .detail-value{color:white;font-size:13px;overflow-wrap:anywhere}
@@ -629,20 +632,39 @@ function renderOrder(order) {
   item.className = "order-card";
 
   const serviceName = order.service_name || order.product_name || "FAME Service";
+  const category = order.service_category || order.category || "Digital service";
   const vendorName = order.business_name || order.vendor_name || "FAME Vendor";
-  const total = order.total_amount_kobo || 0;
-  const quantity = order.quantity || 1;
-  const status = order.status || "pending_payment";
+  const total = Number(order.total_amount_kobo || 0);
+  const unitPrice = Number(order.unit_price_kobo || 0);
+  const quantity = Number(order.quantity || 1);
+  const status = String(order.status || "pending_payment").toLowerCase();
   const paymentStatus = formatPaymentStatus(order);
   const orderDate = formatOrderDate(order);
-
   const isPaid = ["successful","paid"].includes(
     String(order.payment_status || order.paymentStatus || "").toLowerCase()
-  ) || ["paid","processing","completed"].includes(status);
+  ) || ["paid","processing","completed","successful"].includes(status);
+
+  const statusMessages = {
+    pending_payment: "Your order has been created. Payment is still required before fulfilment can begin.",
+    unpaid: "Payment has not been confirmed yet. Complete payment to continue.",
+    pending: "Your order is pending an update from FAME.",
+    paid: "Payment is confirmed. Your order is awaiting fulfilment.",
+    processing: "Payment is confirmed and your order is being processed.",
+    successful: "Your order has been marked successful.",
+    completed: "Your order has been completed.",
+    failed: "This order is marked as failed. Please contact FAME support before placing it again.",
+    cancelled: "This order has been cancelled.",
+    refunded: "This order is marked as refunded."
+  };
+  const statusMessage = statusMessages[status] || "FAME will update this order when its status changes.";
 
   item.innerHTML = `
     <strong>${escapeHTML(serviceName)}</strong>
     <div class="order-details">
+      <div class="order-detail">
+        <div class="detail-label">CATEGORY</div>
+        <div class="detail-value">${escapeHTML(category)}</div>
+      </div>
       <div class="order-detail">
         <div class="detail-label">VENDOR</div>
         <div class="detail-value">${escapeHTML(vendorName)}</div>
@@ -650,6 +672,10 @@ function renderOrder(order) {
       <div class="order-detail">
         <div class="detail-label">QUANTITY</div>
         <div class="detail-value">${escapeHTML(quantity)}</div>
+      </div>
+      <div class="order-detail">
+        <div class="detail-label">UNIT PRICE</div>
+        <div class="detail-value">${formatNaira(unitPrice)}</div>
       </div>
       <div class="order-detail">
         <div class="detail-label">TOTAL AMOUNT</div>
@@ -664,9 +690,13 @@ function renderOrder(order) {
         <div class="detail-value">${escapeHTML(order.id || "Unavailable")}</div>
       </div>
     </div>
-    <div style="margin-top:12px">
-      <span class="status">Order: ${escapeHTML(formatStatus(status))}</span>
-      <span class="status">Payment: ${escapeHTML(paymentStatus)}</span>
+    <div class="order-status-summary">
+      <div class="order-status-label">ORDER TRACKING</div>
+      <div class="order-status-pills">
+        <span class="status">Order: ${escapeHTML(formatStatus(status))}</span>
+        <span class="status">Payment: ${escapeHTML(paymentStatus)}</span>
+      </div>
+      <p class="notice">${escapeHTML(statusMessage)}</p>
     </div>
     <div class="order-payment-action"></div>
   `;
@@ -691,13 +721,8 @@ function renderOrder(order) {
   } else if (isPaid) {
     const confirmation = document.createElement("p");
     confirmation.className = "success notice";
-    confirmation.textContent = "Payment has been confirmed by FAME.";
+    confirmation.textContent = "FAME has confirmed payment for this order.";
     actionArea.appendChild(confirmation);
-  } else {
-    const note = document.createElement("p");
-    note.className = "notice";
-    note.textContent = "Your order status will update when processing begins.";
-    actionArea.appendChild(note);
   }
 
   return item;
