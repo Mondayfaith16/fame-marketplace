@@ -294,9 +294,9 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
   <section id="cablePricing" class="section">
     <div class="panel">
       <h2>FAME Cable TV Pricing</h2>
-      <p class="notice">Live DStv, GOtv and StarTimes packages are retrieved from VTUAgent. Supplier costs are Admin-only. Customers and vendors will see both FAME selling prices. This catalogue does not make purchases.</p>
+      <p class="notice">Live DStv, GOtv and StarTimes packages are retrieved from VTUAgent. Supplier costs and estimated commission are Admin-only. VTUAgent advertises up to 1% cable cashback; the estimate below uses 1% of supplier cost and is not guaranteed. Actual credits must be confirmed in your VTUAgent wallet. Customers and vendors will see only FAME selling prices. This catalogue does not make purchases.</p>
       <div class="toolbar"><button onclick="loadCablePricing()">Refresh Live Cable Packages</button></div>
-      <div class="table-wrap"><table id="cablePricingTable"><thead><tr><th>Provider / Package</th><th>Supplier Cost (Admin Only)</th><th>Vendor Price</th><th>Customer Price</th><th>Save</th></tr></thead><tbody><tr><td colspan="5">Refresh to load live packages.</td></tr></tbody></table></div>
+      <div class="table-wrap"><table id="cablePricingTable"><thead><tr><th>Provider / Package</th><th>Supplier Cost (Admin Only)</th><th>Estimated VTUAgent Commission (up to 1%)</th><th>Vendor Price</th><th>Customer Price</th><th>Save</th></tr></thead><tbody><tr><td colspan="6">Refresh to load live packages.</td></tr></tbody></table></div>
       <p id="cablePricingMessage" class="muted" role="status"></p>
     </div>
     <div class="panel">
@@ -709,7 +709,8 @@ async function loadCablePricing(){
       const key=encodeURIComponent(p.provider+"|"+p.package_code);
       const vendor=p.vendor_price_kobo===null?"":(Number(p.vendor_price_kobo)/100).toFixed(2);
       const customer=p.customer_price_kobo===null?"":(Number(p.customer_price_kobo)/100).toFixed(2);
-      return "<tr><td><strong>"+esc(p.provider.toUpperCase())+"</strong><small>"+esc(p.package_name)+" · "+esc(p.package_code)+"</small></td><td>"+money(p.supplier_price_kobo)+"</td><td><input id='cableVendor-"+key+"' type='number' min='0.01' step='0.01' value='"+vendor+"' placeholder='₦'></td><td><input id='cableCustomer-"+key+"' type='number' min='0.01' step='0.01' value='"+customer+"' placeholder='₦'></td><td><button data-key='"+key+"' onclick='saveCablePlanPrice(this.dataset.key)'>Save Prices</button></td></tr>";
+      const estimatedCommissionKobo=Math.round(Number(p.supplier_price_kobo||0)*0.01);
+      return "<tr><td><strong>"+esc(p.provider.toUpperCase())+"</strong><small>"+esc(p.package_name)+" · "+esc(p.package_code)+"</small></td><td>"+money(p.supplier_price_kobo)+"</td><td>"+money(estimatedCommissionKobo)+"<small>Estimated at up to 1%</small></td><td><input id='cableVendor-"+key+"' type='number' min='0.01' step='0.01' value='"+vendor+"' placeholder='₦'></td><td><input id='cableCustomer-"+key+"' type='number' min='0.01' step='0.01' value='"+customer+"' placeholder='₦'></td><td><button data-key='"+key+"' onclick='saveCablePlanPrice(this.dataset.key)'>Save Prices</button></td></tr>";
     }).join(""));
     message.textContent=(d.total||0)+" live packages loaded."+(d.failedProviders&&d.failedProviders.length?" Providers unavailable: "+d.failedProviders.join(", "):" All three providers responded.");
   }catch(e){message.textContent=e.message;showMessage(e.message,"error")}
