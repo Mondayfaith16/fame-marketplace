@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "FAME",
+    "slug": "fame",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#080808",
+    "splash": {
+      "backgroundColor": "#080808",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.fame.marketplace"
+    },
+    "android": {
+      "package": "com.fame.marketplace",
+      "adaptiveIcon": {
+        "backgroundColor": "#080808"
+      }
+    },
+    "extra": {
+      "apiBaseUrl": "https://fame-marketplace.cashmonarch.workers.dev"
+    }
+  }
+}
