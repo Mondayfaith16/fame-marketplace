@@ -1,4 +1,4 @@
-const CACHE_NAME = "fame-app-shell-v1";
+const CACHE_NAME = "fame-app-shell-v2";
 const APP_SHELL = ["/", "/manifest.json", "/app-icon.svg"];
 
 self.addEventListener("install", event => {
