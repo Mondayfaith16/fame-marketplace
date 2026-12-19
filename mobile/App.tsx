@@ -459,8 +459,8 @@ export default function App() {
               style={styles.input}
               editable={!fundingWorking}
             />
-            <Pressable style={styles.orderButton} disabled={fundingWorking} onPress={startWalletFunding}>
-              {fundingWorking ? <ActivityIndicator color={palette.buttonText} /> : <Text style={styles.orderButtonText}>CONTINUE TO FLUTTERWAVE</Text>}
+            <Pressable style={styles.orderButton} disabled={fundingWorking || !!pendingWalletReference} onPress={startWalletFunding}>
+              {fundingWorking ? <ActivityIndicator color={palette.buttonText} /> : <Text style={styles.orderButtonText}>{pendingWalletReference ? "VERIFY YOUR PENDING DEPOSIT BELOW" : "CONTINUE TO FLUTTERWAVE"}</Text>}
             </Pressable>
             {!!pendingWalletReference && (
               <View style={styles.pendingFunding}>
@@ -553,8 +553,8 @@ export default function App() {
         </View>
 
         <View style={styles.nextStepCard}>
-          <Text style={styles.connectionTitle}>Mobile services setup</Text>
-          <Text style={styles.connectionBody}>Your website account is now recognised by the app. The next development stage connects live wallet balances, service prices, orders and vendor tools.</Text>
+          <Text style={styles.connectionTitle}>FAME mobile account</Text>
+          <Text style={styles.connectionBody}>Your FAME website account is shared with this app. Customer wallet deposits are started through Flutterwave and credited only after server-side payment verification.</Text>
         </View>
 
         <Pressable style={styles.websiteButton} onPress={openWebsite}>
