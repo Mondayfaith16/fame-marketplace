@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -11,12 +11,14 @@ import {
   Text,
   TextInput,
   View,
+  useColorScheme,
 } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
 const API_BASE_URL = "https://fame-marketplace.cashmonarch.workers.dev";
 const WEBSITE_URL = API_BASE_URL;
 const TOKEN_KEY = "fame_mobile_session";
+const THEME_KEY = "fame_mobile_theme";
 
 type FameUser = {
   id: string;
@@ -27,6 +29,7 @@ type FameUser = {
 
 type CustomerWallet = { balanceNaira: number; transactions: Array<{ transaction_type: string; amount_kobo: number; status: string; description: string; created_at: string }> };
 type VendorSummary = { totalSalesNaira: number; transactionCount: number; serviceCount: number; availableBalanceNaira: number; pendingEarningsNaira: number; totalCommissionNaira: number };
+type ThemeMode = "light" | "dark" | "system";
 
 const services = [
   { title: "Airtime", detail: "Top up supported networks", mark: "A" },
@@ -63,11 +66,18 @@ export default function App() {
   const [vendorSummary, setVendorSummary] = useState<VendorSummary | null>(null);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardMessage, setDashboardMessage] = useState("");
+  const [themeMode, setThemeMode] = useState<ThemeMode>("system");
+  const systemScheme = useColorScheme();
+  const resolvedTheme = themeMode === "system" ? (systemScheme === "light" ? "light" : "dark") : themeMode;
+  const palette = resolvedTheme === "dark" ? DARK_COLORS : LIGHT_COLORS;
+  const styles = useMemo(() => createStyles(palette), [palette]);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
+        const savedTheme = await SecureStore.getItemAsync(THEME_KEY);
+        if (active && (savedTheme === "light" || savedTheme === "dark" || savedTheme === "system")) setThemeMode(savedTheme);
         const savedToken = await SecureStore.getItemAsync(TOKEN_KEY);
         if (savedToken) {
           const savedUser = await readUser(savedToken);
@@ -125,6 +135,30 @@ export default function App() {
     })();
     return () => { active = false; };
   }, [token, user]);
+
+  useEffect(() => {
+    SecureStore.setItemAsync(THEME_KEY, themeMode).catch(() => {
+      setMessage("Your theme choice could not be saved on this device.");
+    });
+  }, [themeMode]);
+
+  const renderThemePicker = () => (
+    <View style={styles.themeSection}>
+      <Text style={styles.themeLabel}>APPEARANCE</Text>
+      <View style={styles.themePicker}>
+        {(["light", "dark", "system"] as ThemeMode[]).map((mode) => (
+          <Pressable key={mode} accessibilityRole="button"
+            accessibilityState={{ selected: themeMode === mode }}
+            onPress={() => setThemeMode(mode)}
+            style={[styles.themeOption, themeMode === mode && styles.themeOptionSelected]}>
+            <Text style={[styles.themeOptionText, themeMode === mode && styles.themeOptionTextSelected]}>
+              {mode === "system" ? "Automatic" : mode === "light" ? "Light" : "Dark"}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
 
   const signIn = useCallback(async () => {
     if (!email.trim() || !password) {
@@ -194,9 +228,9 @@ export default function App() {
   if (loading) {
     return (
       <View style={styles.loadingScreen}>
-        <StatusBar barStyle="light-content" backgroundColor={COLORS.black} />
+        <StatusBar barStyle={resolvedTheme === "dark" ? "light-content" : "dark-content"} backgroundColor={palette.background} />
         <Text style={styles.brand}><Text style={styles.crown}>♛</Text> FAME</Text>
-        <ActivityIndicator color={COLORS.gold} style={{ marginTop: 20 }} />
+        <ActivityIndicator color={palette.gold} style={{ marginTop: 20 }} />
       </View>
     );
   }
@@ -204,10 +238,11 @@ export default function App() {
   if (!user) {
     return (
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <StatusBar barStyle="light-content" backgroundColor={COLORS.black} />
+        <StatusBar barStyle="light-content" backgroundColor={palette.buttonText} />
         <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled">
           <Text style={styles.brand}><Text style={styles.crown}>♛</Text> FAME</Text>
           <Text style={styles.tagline}>EXCELLENCE WITHOUT LIMITS</Text>
+          {renderThemePicker()}
           <View style={styles.authCard}>
             <Text style={styles.eyebrow}>WELCOME BACK</Text>
             <Text style={styles.authTitle}>Sign in to FAME</Text>
@@ -268,6 +303,8 @@ export default function App() {
             <Text style={styles.signOutText}>{working ? "..." : "SIGN OUT"}</Text>
           </Pressable>
         </View>
+
+        {renderThemePicker()}
 
         <View style={styles.hero}>
           <Text style={styles.eyebrow}>YOUR FAME ACCOUNT</Text>
@@ -345,71 +382,81 @@ export default function App() {
   );
 }
 
-const COLORS = {
-  purple: "#54208B",
-  gold: "#D4AF37",
-  black: "#080808",
-  panel: "#17121E",
-  muted: "#BDB5C8",
-  white: "#FFFFFF",
+const DARK_COLORS = {
+  purple: "#54208B", gold: "#D4AF37", background: "#080808", panel: "#17121E",
+  muted: "#BDB5C8", text: "#FFFFFF", input: "#0D0A11", border: "#403449",
+  heroText: "#F0EAF5", buttonText: "#080808", secondaryPanel: "#130F18",
 };
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: COLORS.black },
-  loadingScreen: { flex: 1, backgroundColor: COLORS.black, alignItems: "center", justifyContent: "center" },
-  authContent: { flexGrow: 1, justifyContent: "center", padding: 22, paddingTop: (StatusBar.currentHeight || 0) + 28, paddingBottom: 36 },
-  content: { paddingHorizontal: 20, paddingTop: (StatusBar.currentHeight || 0) + 18, paddingBottom: 34 },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 26 },
-  brand: { color: COLORS.gold, fontSize: 29, fontWeight: "900", letterSpacing: 2 },
-  crown: { color: COLORS.gold },
-  tagline: { color: COLORS.muted, fontSize: 9, letterSpacing: 2, marginTop: 3 },
-  authCard: { backgroundColor: COLORS.panel, borderRadius: 16, borderWidth: 1, borderColor: "#51432A", padding: 21, marginTop: 34 },
-  eyebrow: { color: "#F1DFA5", fontSize: 10, fontWeight: "800", letterSpacing: 2, marginBottom: 11 },
-  authTitle: { color: COLORS.white, fontSize: 25, fontWeight: "900" },
-  authBody: { color: COLORS.muted, fontSize: 13, lineHeight: 20, marginTop: 9, marginBottom: 22 },
-  fieldLabel: { color: COLORS.gold, fontSize: 10, fontWeight: "800", letterSpacing: 1, marginBottom: 8, marginTop: 13 },
-  input: { backgroundColor: "#0D0A11", borderWidth: 1, borderColor: "#51432A", borderRadius: 8, color: COLORS.white, paddingHorizontal: 13, paddingVertical: 13, fontSize: 14 },
-  errorText: { color: "#FF9C9C", fontSize: 12, lineHeight: 18, marginTop: 12 },
-  primaryButton: { minHeight: 48, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.gold, borderRadius: 8, marginTop: 22, padding: 13 },
-  primaryButtonText: { color: COLORS.black, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
-  websiteButton: { minHeight: 44, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: COLORS.gold, borderRadius: 8, marginTop: 12, padding: 12 },
-  websiteButtonText: { color: COLORS.gold, fontSize: 10, fontWeight: "800", letterSpacing: 0.5, textAlign: "center" },
-  secureNote: { color: COLORS.muted, fontSize: 10, textAlign: "center", marginTop: 18 },
-  signOutButton: { borderWidth: 1, borderColor: COLORS.gold, borderRadius: 7, paddingHorizontal: 12, paddingVertical: 9 },
-  signOutText: { color: COLORS.gold, fontSize: 10, fontWeight: "800", letterSpacing: 1 },
-  statsCard: { backgroundColor: COLORS.panel, borderWidth: 1, borderColor: "#51432A", borderRadius: 13, padding: 17, marginBottom: 24 },
-  statsLabel: { color: COLORS.gold, fontSize: 10, fontWeight: "900", letterSpacing: 1.5 },
-  statsValue: { color: COLORS.white, fontSize: 27, fontWeight: "900", marginTop: 8 },
-  statsHint: { color: COLORS.muted, fontSize: 11, marginTop: 7 },
-  metricGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 14, marginTop: 15 },
-  metric: { width: "48%" },
-  metricLabel: { color: COLORS.muted, fontSize: 9, fontWeight: "800", letterSpacing: 0.6 },
-  metricValue: { color: COLORS.white, fontSize: 16, fontWeight: "800", marginTop: 5 },
-  dashboardMessage: { color: COLORS.muted, fontSize: 11, lineHeight: 17, marginBottom: 15 },
-  hero: { backgroundColor: COLORS.purple, borderRadius: 18, padding: 22, borderWidth: 1, borderColor: COLORS.gold, marginBottom: 30 },
-  heroTitle: { color: COLORS.white, fontSize: 29, lineHeight: 36, fontWeight: "900" },
-  heroBody: { color: "#F0EAF5", fontSize: 13, marginTop: 8 },
-  accountPill: { alignSelf: "flex-start", backgroundColor: "#35175B", borderRadius: 20, borderWidth: 1, borderColor: COLORS.gold, paddingHorizontal: 11, paddingVertical: 6, marginTop: 15 },
-  accountPillText: { color: COLORS.gold, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
-  sectionHeading: { marginBottom: 14 },
-  sectionTitle: { color: COLORS.white, fontSize: 20, fontWeight: "800" },
-  sectionHint: { color: COLORS.muted, fontSize: 12, marginTop: 4 },
-  serviceGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 11 },
-  serviceCard: { width: "48%", minHeight: 135, backgroundColor: COLORS.panel, borderWidth: 1, borderColor: "#403449", borderRadius: 12, padding: 14 },
-  serviceMark: { width: 31, height: 31, borderRadius: 9, backgroundColor: COLORS.purple, borderWidth: 1, borderColor: COLORS.gold, alignItems: "center", justifyContent: "center", marginBottom: 12 },
-  serviceMarkText: { color: COLORS.gold, fontSize: 12, fontWeight: "900" },
-  serviceTitle: { color: COLORS.white, fontSize: 14, fontWeight: "800" },
-  serviceDetail: { color: COLORS.muted, fontSize: 11, lineHeight: 16, marginTop: 5 },
-  connectionCard: { marginTop: 24, padding: 15, borderRadius: 12, backgroundColor: "#130F18", borderWidth: 1, borderColor: "#403449", flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  connectionCopy: { flex: 1 },
-  connectionTitle: { color: COLORS.gold, fontSize: 13, fontWeight: "800" },
-  connectionBody: { color: COLORS.muted, fontSize: 11, lineHeight: 17, marginTop: 5 },
-  checkButton: { minWidth: 75, minHeight: 38, borderRadius: 7, borderWidth: 1, borderColor: COLORS.gold, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
-  checkButtonText: { color: COLORS.gold, fontSize: 10, fontWeight: "900", letterSpacing: 1 },
-  nextStepCard: { marginTop: 12, padding: 15, borderRadius: 12, backgroundColor: COLORS.panel, borderWidth: 1, borderColor: "#403449" },
-  footer: { alignItems: "center", marginTop: 34, paddingTop: 22, borderTopWidth: 1, borderTopColor: "#403449" },
-  footerBrand: { color: COLORS.gold, fontSize: 20, fontWeight: "900", letterSpacing: 2 },
-  footerText: { color: COLORS.gold, fontSize: 9, letterSpacing: 2, marginTop: 5 },
-  pressed: { opacity: 0.75 },
-  disabled: { opacity: 0.5 },
-});
+const LIGHT_COLORS = {
+  purple: "#54208B", gold: "#A77C12", background: "#F7F5FA", panel: "#FFFFFF",
+  muted: "#655D70", text: "#21182B", input: "#FFFFFF", border: "#DED5E8",
+  heroText: "#F0EAF5", buttonText: "#080808", secondaryPanel: "#F0EBF5",
+};
+function createStyles(COLORS: typeof DARK_COLORS) {
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: COLORS.background },
+    loadingScreen: { flex: 1, backgroundColor: COLORS.background, alignItems: "center", justifyContent: "center" },
+    authContent: { flexGrow: 1, justifyContent: "center", padding: 22, paddingTop: (StatusBar.currentHeight || 0) + 28, paddingBottom: 36 },
+    content: { paddingHorizontal: 20, paddingTop: (StatusBar.currentHeight || 0) + 18, paddingBottom: 34 },
+    header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20 },
+    brand: { color: COLORS.gold, fontSize: 29, fontWeight: "900", letterSpacing: 2 },
+    crown: { color: COLORS.gold },
+    tagline: { color: COLORS.muted, fontSize: 9, letterSpacing: 2, marginTop: 3 },
+    themeSection: { marginTop: 18, marginBottom: 10 },
+    themeLabel: { color: COLORS.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1.4, marginBottom: 8 },
+    themePicker: { flexDirection: "row", backgroundColor: COLORS.panel, borderColor: COLORS.border, borderWidth: 1, borderRadius: 9, padding: 4, gap: 4 },
+    themeOption: { flex: 1, minHeight: 36, alignItems: "center", justifyContent: "center", borderRadius: 6, paddingHorizontal: 4 },
+    themeOptionSelected: { backgroundColor: COLORS.purple },
+    themeOptionText: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
+    themeOptionTextSelected: { color: "#FFFFFF" },
+    authCard: { backgroundColor: COLORS.panel, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, padding: 21, marginTop: 18 },
+    eyebrow: { color: COLORS.gold, fontSize: 10, fontWeight: "800", letterSpacing: 2, marginBottom: 11 },
+    authTitle: { color: COLORS.text, fontSize: 25, fontWeight: "900" },
+    authBody: { color: COLORS.muted, fontSize: 13, lineHeight: 20, marginTop: 9, marginBottom: 22 },
+    fieldLabel: { color: COLORS.gold, fontSize: 10, fontWeight: "800", letterSpacing: 1, marginBottom: 8, marginTop: 13 },
+    input: { backgroundColor: COLORS.input, borderWidth: 1, borderColor: COLORS.border, borderRadius: 8, color: COLORS.text, paddingHorizontal: 13, paddingVertical: 13, fontSize: 14 },
+    errorText: { color: "#D04444", fontSize: 12, lineHeight: 18, marginTop: 12 },
+    primaryButton: { minHeight: 48, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.gold, borderRadius: 8, marginTop: 22, padding: 13 },
+    primaryButtonText: { color: COLORS.buttonText, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
+    websiteButton: { minHeight: 44, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: COLORS.gold, borderRadius: 8, marginTop: 12, padding: 12 },
+    websiteButtonText: { color: COLORS.gold, fontSize: 10, fontWeight: "800", letterSpacing: 0.5, textAlign: "center" },
+    secureNote: { color: COLORS.muted, fontSize: 10, textAlign: "center", marginTop: 18 },
+    signOutButton: { borderWidth: 1, borderColor: COLORS.gold, borderRadius: 7, paddingHorizontal: 12, paddingVertical: 9 },
+    signOutText: { color: COLORS.gold, fontSize: 10, fontWeight: "800", letterSpacing: 1 },
+    statsCard: { backgroundColor: COLORS.panel, borderWidth: 1, borderColor: COLORS.border, borderRadius: 13, padding: 17, marginBottom: 24 },
+    statsLabel: { color: COLORS.gold, fontSize: 10, fontWeight: "900", letterSpacing: 1.5 },
+    statsValue: { color: COLORS.text, fontSize: 27, fontWeight: "900", marginTop: 8 },
+    statsHint: { color: COLORS.muted, fontSize: 11, marginTop: 7 },
+    metricGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 14, marginTop: 15 },
+    metric: { width: "48%" },
+    metricLabel: { color: COLORS.muted, fontSize: 9, fontWeight: "800", letterSpacing: 0.6 },
+    metricValue: { color: COLORS.text, fontSize: 16, fontWeight: "800", marginTop: 5 },
+    dashboardMessage: { color: COLORS.muted, fontSize: 11, lineHeight: 17, marginBottom: 15 },
+    hero: { backgroundColor: COLORS.purple, borderRadius: 18, padding: 22, borderWidth: 1, borderColor: COLORS.gold, marginBottom: 25 },
+    heroTitle: { color: "#FFFFFF", fontSize: 29, lineHeight: 36, fontWeight: "900" },
+    heroBody: { color: COLORS.heroText, fontSize: 13, marginTop: 8 },
+    accountPill: { alignSelf: "flex-start", backgroundColor: "#35175B", borderRadius: 20, borderWidth: 1, borderColor: COLORS.gold, paddingHorizontal: 11, paddingVertical: 6, marginTop: 15 },
+    accountPillText: { color: "#F1DFA5", fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+    sectionHeading: { marginBottom: 14 },
+    sectionTitle: { color: COLORS.text, fontSize: 20, fontWeight: "800" },
+    sectionHint: { color: COLORS.muted, fontSize: 12, marginTop: 4 },
+    serviceGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 11 },
+    serviceCard: { width: "48%", minHeight: 135, backgroundColor: COLORS.panel, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, padding: 14 },
+    serviceMark: { width: 31, height: 31, borderRadius: 9, backgroundColor: COLORS.purple, borderWidth: 1, borderColor: COLORS.gold, alignItems: "center", justifyContent: "center", marginBottom: 12 },
+    serviceMarkText: { color: "#F1DFA5", fontSize: 12, fontWeight: "900" },
+    serviceTitle: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
+    serviceDetail: { color: COLORS.muted, fontSize: 11, lineHeight: 16, marginTop: 5 },
+    connectionCard: { marginTop: 24, padding: 15, borderRadius: 12, backgroundColor: COLORS.secondaryPanel, borderWidth: 1, borderColor: COLORS.border, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+    connectionCopy: { flex: 1 },
+    connectionTitle: { color: COLORS.gold, fontSize: 13, fontWeight: "800" },
+    connectionBody: { color: COLORS.muted, fontSize: 11, lineHeight: 17, marginTop: 5 },
+    checkButton: { minWidth: 75, minHeight: 38, borderRadius: 7, borderWidth: 1, borderColor: COLORS.gold, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
+    checkButtonText: { color: COLORS.gold, fontSize: 10, fontWeight: "900", letterSpacing: 1 },
+    nextStepCard: { marginTop: 12, padding: 15, borderRadius: 12, backgroundColor: COLORS.panel, borderWidth: 1, borderColor: COLORS.border },
+    footer: { alignItems: "center", marginTop: 34, paddingTop: 22, borderTopWidth: 1, borderTopColor: COLORS.border },
+    footerBrand: { color: COLORS.gold, fontSize: 20, fontWeight: "900", letterSpacing: 2 },
+    footerText: { color: COLORS.gold, fontSize: 9, letterSpacing: 2, marginTop: 5 },
+    pressed: { opacity: 0.75 },
+    disabled: { opacity: 0.5 },
+  });
+}
