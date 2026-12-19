@@ -25,6 +25,9 @@ type FameUser = {
   accountType: "customer" | "vendor" | "admin" | string;
 };
 
+type CustomerWallet = { balanceNaira: number; transactions: Array<{ transaction_type: string; amount_kobo: number; status: string; description: string; created_at: string }> };
+type VendorSummary = { totalSalesNaira: number; transactionCount: number; serviceCount: number; availableBalanceNaira: number; pendingEarningsNaira: number; totalCommissionNaira: number };
+
 const services = [
   { title: "Airtime", detail: "Top up supported networks", mark: "A" },
   { title: "Data", detail: "Browse available data plans", mark: "D" },
@@ -43,6 +46,10 @@ async function readUser(token: string): Promise<FameUser | null> {
   return data.user as FameUser;
 }
 
+function formatNaira(amount: number): string {
+  return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 }).format(amount || 0);
+}
+
 export default function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -52,6 +59,10 @@ export default function App() {
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
   const [connection, setConnection] = useState<"idle" | "checking" | "online" | "offline">("idle");
+  const [wallet, setWallet] = useState<CustomerWallet | null>(null);
+  const [vendorSummary, setVendorSummary] = useState<VendorSummary | null>(null);
+  const [dashboardLoading, setDashboardLoading] = useState(false);
+  const [dashboardMessage, setDashboardMessage] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -75,6 +86,45 @@ export default function App() {
     })();
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!token || !user) return;
+    let active = true;
+    setDashboardLoading(true);
+    setDashboardMessage("");
+    const headers = { Authorization: `Bearer ${token}`, Accept: "application/json" };
+    (async () => {
+      try {
+        if (user.accountType === "customer") {
+          const [walletResponse, servicesResponse] = await Promise.all([
+            fetch(`${API_BASE_URL}/api/customer/wallet`, { headers }),
+            fetch(`${API_BASE_URL}/api/customer/services`, { headers }),
+          ]);
+          const [walletData, servicesData] = await Promise.all([walletResponse.json(), servicesResponse.json()]);
+          if (!active) return;
+          if (walletResponse.ok && walletData?.success) {
+            setWallet({ balanceNaira: Number(walletData.balanceNaira || 0), transactions: Array.isArray(walletData.transactions) ? walletData.transactions : [] });
+          } else {
+            setDashboardMessage(walletData?.message || "Your wallet could not be loaded.");
+          }
+          if (servicesResponse.ok && servicesData?.success) {
+            setDashboardMessage(servicesData.total === 0 ? "Your account is connected. Approved marketplace services will appear here when available." : `${servicesData.total} approved marketplace service(s) are available.`);
+          }
+        } else if (user.accountType === "vendor") {
+          const response = await fetch(`${API_BASE_URL}/api/vendor/summary`, { headers });
+          const data = await response.json();
+          if (!active) return;
+          if (response.ok && data?.success) setVendorSummary(data as VendorSummary);
+          else setDashboardMessage(data?.message || "Your vendor summary could not be loaded.");
+        }
+      } catch {
+        if (active) setDashboardMessage("We could not load your account information. Please check your connection.");
+      } finally {
+        if (active) setDashboardLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [token, user]);
 
   const signIn = useCallback(async () => {
     if (!email.trim() || !password) {
@@ -226,6 +276,31 @@ export default function App() {
           <View style={styles.accountPill}><Text style={styles.accountPillText}>{user.accountType.toUpperCase()} ACCOUNT</Text></View>
         </View>
 
+        {user.accountType === "customer" && (
+          <View style={styles.statsCard}>
+            <Text style={styles.statsLabel}>WALLET BALANCE</Text>
+            <Text style={styles.statsValue}>{dashboardLoading && !wallet ? "Loading…" : formatNaira(wallet?.balanceNaira || 0)}</Text>
+            <Text style={styles.statsHint}>Shared with your FAME website account</Text>
+            {!!wallet && <Text style={styles.statsHint}>{wallet.transactions.length} wallet transaction(s) in your history</Text>}
+          </View>
+        )}
+
+        {user.accountType === "vendor" && (
+          <View style={styles.statsCard}>
+            <Text style={styles.statsLabel}>VENDOR OVERVIEW</Text>
+            {dashboardLoading && !vendorSummary ? <ActivityIndicator color={COLORS.gold} /> : vendorSummary ? (
+              <View style={styles.metricGrid}>
+                <View style={styles.metric}><Text style={styles.metricLabel}>AVAILABLE BALANCE</Text><Text style={styles.metricValue}>{formatNaira(vendorSummary.availableBalanceNaira)}</Text></View>
+                <View style={styles.metric}><Text style={styles.metricLabel}>TOTAL SALES</Text><Text style={styles.metricValue}>{formatNaira(vendorSummary.totalSalesNaira)}</Text></View>
+                <View style={styles.metric}><Text style={styles.metricLabel}>SERVICES</Text><Text style={styles.metricValue}>{vendorSummary.serviceCount}</Text></View>
+                <View style={styles.metric}><Text style={styles.metricLabel}>TRANSACTIONS</Text><Text style={styles.metricValue}>{vendorSummary.transactionCount}</Text></View>
+              </View>
+            ) : <Text style={styles.statsHint}>Vendor figures will appear when your profile is available.</Text>}
+          </View>
+        )}
+
+        {!!dashboardMessage && <Text style={styles.dashboardMessage}>{dashboardMessage}</Text>}
+
         <View style={styles.sectionHeading}>
           <Text style={styles.sectionTitle}>Explore services</Text>
           <Text style={styles.sectionHint}>Your FAME marketplace categories</Text>
@@ -302,6 +377,15 @@ const styles = StyleSheet.create({
   secureNote: { color: COLORS.muted, fontSize: 10, textAlign: "center", marginTop: 18 },
   signOutButton: { borderWidth: 1, borderColor: COLORS.gold, borderRadius: 7, paddingHorizontal: 12, paddingVertical: 9 },
   signOutText: { color: COLORS.gold, fontSize: 10, fontWeight: "800", letterSpacing: 1 },
+  statsCard: { backgroundColor: COLORS.panel, borderWidth: 1, borderColor: "#51432A", borderRadius: 13, padding: 17, marginBottom: 24 },
+  statsLabel: { color: COLORS.gold, fontSize: 10, fontWeight: "900", letterSpacing: 1.5 },
+  statsValue: { color: COLORS.white, fontSize: 27, fontWeight: "900", marginTop: 8 },
+  statsHint: { color: COLORS.muted, fontSize: 11, marginTop: 7 },
+  metricGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 14, marginTop: 15 },
+  metric: { width: "48%" },
+  metricLabel: { color: COLORS.muted, fontSize: 9, fontWeight: "800", letterSpacing: 0.6 },
+  metricValue: { color: COLORS.white, fontSize: 16, fontWeight: "800", marginTop: 5 },
+  dashboardMessage: { color: COLORS.muted, fontSize: 11, lineHeight: 17, marginBottom: 15 },
   hero: { backgroundColor: COLORS.purple, borderRadius: 18, padding: 22, borderWidth: 1, borderColor: COLORS.gold, marginBottom: 30 },
   heroTitle: { color: COLORS.white, fontSize: 29, lineHeight: 36, fontWeight: "900" },
   heroBody: { color: "#F0EAF5", fontSize: 13, marginTop: 8 },
