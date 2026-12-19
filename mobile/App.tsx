@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -29,6 +30,7 @@ type FameUser = {
 
 type CustomerWallet = { balanceNaira: number; transactions: Array<{ transaction_type: string; amount_kobo: number; status: string; description: string; created_at: string }> };
 type MarketplaceService = { id: string; name: string; category: string; description?: string | null; price_kobo: number; business_name: string };
+type CustomerOrder = { id: string; total_amount_kobo: number; status: string; payment_status?: string | null; service_name?: string | null; service_category?: string | null; business_name?: string | null; created_at: string };
 type VendorSummary = { totalSalesNaira: number; transactionCount: number; serviceCount: number; availableBalanceNaira: number; pendingEarningsNaira: number; totalCommissionNaira: number };
 type ThemeMode = "light" | "dark" | "system";
 
@@ -57,6 +59,8 @@ export default function App() {
   const [connection, setConnection] = useState<"idle" | "checking" | "online" | "offline">("idle");
   const [wallet, setWallet] = useState<CustomerWallet | null>(null);
   const [marketplaceServices, setMarketplaceServices] = useState<MarketplaceService[]>([]);
+  const [customerOrders, setCustomerOrders] = useState<CustomerOrder[]>([]);
+  const [orderWorking, setOrderWorking] = useState<string | null>(null);
   const [vendorSummary, setVendorSummary] = useState<VendorSummary | null>(null);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardMessage, setDashboardMessage] = useState("");
@@ -105,14 +109,16 @@ export default function App() {
           const [walletResponse, servicesResponse] = await Promise.all([
             fetch(`${API_BASE_URL}/api/customer/wallet`, { headers }),
             fetch(`${API_BASE_URL}/api/customer/services`, { headers }),
+            fetch(`${API_BASE_URL}/api/customer/orders`, { headers }),
           ]);
-          const [walletData, servicesData] = await Promise.all([walletResponse.json(), servicesResponse.json()]);
+          const [walletData, servicesData, ordersData] = await Promise.all([walletResponse.json(), servicesResponse.json(), ordersResponse.json()]);
           if (!active) return;
           if (walletResponse.ok && walletData?.success) {
             setWallet({ balanceNaira: Number(walletData.balanceNaira || 0), transactions: Array.isArray(walletData.transactions) ? walletData.transactions : [] });
           } else {
             setDashboardMessage(walletData?.message || "Your wallet could not be loaded.");
           }
+          if (ordersResponse.ok && ordersData?.success) setCustomerOrders(Array.isArray(ordersData.orders) ? ordersData.orders : []);
           if (servicesResponse.ok && servicesData?.success) {
             setMarketplaceServices(Array.isArray(servicesData.services) ? servicesData.services : []);
             setDashboardMessage(servicesData.total === 0 ? "Your account is connected. Approved marketplace services will appear here when available." : `${servicesData.total} approved marketplace service(s) are available.`);
@@ -209,6 +215,70 @@ export default function App() {
       setWorking(false);
     }
   }, [token]);
+
+  const refreshCustomerData = useCallback(async () => {
+    if (!token) return;
+    const headers = { Authorization: `Bearer ${token}`, Accept: "application/json" };
+    const [walletResponse, ordersResponse] = await Promise.all([
+      fetch(`${API_BASE_URL}/api/customer/wallet`, { headers }),
+      fetch(`${API_BASE_URL}/api/customer/orders`, { headers }),
+    ]);
+    const [walletData, ordersData] = await Promise.all([walletResponse.json(), ordersResponse.json()]);
+    if (walletResponse.ok && walletData?.success) setWallet({ balanceNaira: Number(walletData.balanceNaira || 0), transactions: Array.isArray(walletData.transactions) ? walletData.transactions : [] });
+    if (ordersResponse.ok && ordersData?.success) setCustomerOrders(Array.isArray(ordersData.orders) ? ordersData.orders : []);
+  }, [token]);
+
+  const placeCustomerOrder = useCallback((service: MarketplaceService) => {
+    Alert.alert("Place order", `Create an order for ${service.name} from ${service.business_name} at ${formatNaira(Number(service.price_kobo) / 100)}? You will not be charged until you choose to pay.`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Continue", onPress: async () => {
+        if (!token) return;
+        setOrderWorking(service.id);
+        try {
+          const response = await fetch(`${API_BASE_URL}/api/customer/orders`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ productId: service.id, quantity: 1 }),
+          });
+          const data = await response.json();
+          if (!response.ok || !data?.success) {
+            Alert.alert("Order not created", data?.message || "Please try again.");
+            return;
+          }
+          await refreshCustomerData();
+          Alert.alert("Order created", "Your order is awaiting payment. Open My Orders when you are ready to pay.");
+        } catch {
+          Alert.alert("Connection problem", "We could not create your order. Please check your internet and try again.");
+        } finally {
+          setOrderWorking(null);
+        }
+      } },
+    ]);
+  }, [token, refreshCustomerData]);
+
+  const payCustomerOrder = useCallback(async (order: CustomerOrder) => {
+    if (!token) return;
+    Alert.alert("Pay from FAME wallet", `Pay ${formatNaira(Number(order.total_amount_kobo) / 100)} for ${order.service_name || "this order"}? This will debit your wallet.`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Pay now", onPress: async () => {
+        setOrderWorking(order.id);
+        try {
+          const response = await fetch(`${API_BASE_URL}/api/customer/payments/wallet`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ orderId: order.id }),
+          });
+          const data = await response.json();
+          Alert.alert(response.ok && data?.success ? "Payment successful" : "Payment not completed", data?.message || "Please refresh your orders and wallet.");
+          await refreshCustomerData();
+        } catch {
+          Alert.alert("Connection problem", "We could not confirm the payment. Refresh My Orders and your wallet before trying again.");
+        } finally {
+          setOrderWorking(null);
+        }
+      } },
+    ]);
+  }, [token, refreshCustomerData]);
 
   const checkConnection = useCallback(async () => {
     setConnection("checking");
@@ -355,6 +425,9 @@ export default function App() {
                     <Text style={styles.serviceDetail}>{service.category} · {service.business_name}</Text>
                     {!!service.description && <Text style={styles.serviceDetail} numberOfLines={2}>{service.description}</Text>}
                     <Text style={styles.servicePrice}>{formatNaira(Number(service.price_kobo || 0) / 100)}</Text>
+                    <Pressable style={styles.orderButton} disabled={orderWorking === service.id} onPress={() => placeCustomerOrder(service)}>
+                      {orderWorking === service.id ? <ActivityIndicator color={palette.buttonText} /> : <Text style={styles.orderButtonText}>PLACE ORDER</Text>}
+                    </Pressable>
                   </View>
                 ))}
               </View>
@@ -364,6 +437,25 @@ export default function App() {
                 <Text style={styles.serviceDetail}>When a vendor adds a service and FAME approves it, it will appear here automatically.</Text>
               </View>
             )}
+            <View style={[styles.sectionHeading, { marginTop: 26 }]}>
+              <Text style={styles.sectionTitle}>My Orders</Text>
+              <Text style={styles.sectionHint}>Orders and payment status from your FAME account</Text>
+            </View>
+            {customerOrders.length === 0 ? (
+              <View style={styles.emptyServices}><Text style={styles.serviceDetail}>Your orders will appear here after you place one.</Text></View>
+            ) : customerOrders.map((order) => (
+              <View key={order.id} style={styles.orderCard}>
+                <Text style={styles.serviceTitle}>{order.service_name || "FAME service"}</Text>
+                <Text style={styles.serviceDetail}>{order.business_name || "FAME vendor"} · {formatNaira(Number(order.total_amount_kobo || 0) / 100)}</Text>
+                <Text style={styles.orderStatus}>Order: {String(order.status || "unknown").replaceAll("_", " ").toUpperCase()}</Text>
+                <Text style={styles.serviceDetail}>Payment: {String(order.payment_status || (order.status === "pending_payment" ? "unpaid" : "not available")).toUpperCase()}</Text>
+                {order.status === "pending_payment" && (
+                  <Pressable style={styles.orderButton} disabled={orderWorking === order.id} onPress={() => payCustomerOrder(order)}>
+                    {orderWorking === order.id ? <ActivityIndicator color={palette.buttonText} /> : <Text style={styles.orderButtonText}>PAY FROM WALLET</Text>}
+                  </Pressable>
+                )}
+              </View>
+            ))}
           </>
         )}
 
@@ -462,6 +554,10 @@ function createStyles(COLORS: typeof DARK_COLORS) {
     serviceTitle: { color: COLORS.text, fontSize: 14, fontWeight: "800" },
     serviceDetail: { color: COLORS.muted, fontSize: 11, lineHeight: 16, marginTop: 5 },
     servicePrice: { color: COLORS.gold, fontSize: 15, fontWeight: "900", marginTop: 10 },
+    orderButton: { marginTop: 12, minHeight: 38, borderRadius: 8, backgroundColor: COLORS.purple, borderWidth: 1, borderColor: COLORS.gold, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
+    orderButtonText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900", letterSpacing: 0.7 },
+    orderCard: { backgroundColor: COLORS.panel, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, padding: 14, marginBottom: 10 },
+    orderStatus: { color: COLORS.gold, fontSize: 10, fontWeight: "900", marginTop: 8 },
     emptyServices: { backgroundColor: COLORS.panel, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, padding: 16 },
     connectionCard: { marginTop: 24, padding: 15, borderRadius: 12, backgroundColor: COLORS.secondaryPanel, borderWidth: 1, borderColor: COLORS.border, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
     connectionCopy: { flex: 1 },
