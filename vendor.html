@@ -242,6 +242,10 @@ main{padding:15px 12px 40px}
 <p>See your FAME buying price and the recommended customer selling price. You can set your own resale price when offering data to your customers.</p>
 <div id="fameDataPricesMessage" class="message" role="status">Loading FAME data prices...</div>
 <div id="fameDataPrices"></div>
+<h2>FAME Airtime Price List</h2>
+<p>See your vendor buying price and recommended customer selling price for each airtime amount.</p>
+<div id="fameAirtimePricesMessage" class="message" role="status">Loading airtime prices...</div>
+<div id="fameAirtimePrices"></div>
 <h2>Cable TV Price List</h2>
 <p>See the FAME vendor price and recommended customer selling price for each bouquet.</p>
 <div id="fameCablePricesMessage" class="message" role="status">Loading cable TV prices...</div>
@@ -649,6 +653,23 @@ async function loadFameCablePrices(){
   });
  }catch(error){message.textContent=error.message||"Unable to load FAME cable TV prices."}
 }
+async function loadFameAirtimePrices(){
+ const message=$("fameAirtimePricesMessage"),container=$("fameAirtimePrices");message.textContent="Loading FAME airtime prices...";container.replaceChildren();
+ try{
+  const data=await apiRequest("/api/marketplace/airtime-prices"),prices=Array.isArray(data.prices)?data.prices:[];
+  if(!prices.length){message.textContent="FAME airtime prices are being prepared. Please check again soon.";return}
+  message.textContent=prices.length+" airtime options available. Supplier face value is not displayed.";
+  prices.forEach(item=>{
+   const vendor=Number(item.vendor_price_kobo||0),customer=Number(item.customer_price_kobo||0);
+   const network=String(item.network||"").toLowerCase()==="etisalat"?"9MOBILE":String(item.network||"").toUpperCase();
+   const card=document.createElement("div");card.className="product-card";
+   const title=document.createElement("h3");title.textContent=network+" · ₦"+Number(item.amount_naira).toLocaleString("en-NG")+" Airtime";card.appendChild(title);
+   const buy=document.createElement("p");buy.textContent="Your FAME vendor price: "+formatKobo(vendor);card.appendChild(buy);
+   const sell=document.createElement("p");sell.textContent="Recommended customer price: "+formatKobo(customer);card.appendChild(sell);
+   const spread=document.createElement("p");spread.textContent="Potential difference: "+formatKobo(Math.max(0,customer-vendor))+" per sale, before your own costs.";card.appendChild(spread);container.appendChild(card);
+  });
+ }catch(error){message.textContent=error.message||"Unable to load FAME airtime prices."}
+}
 async function loadFameDataPrices(){
  const message=$("fameDataPricesMessage");
  const container=$("fameDataPrices");
@@ -910,6 +931,7 @@ await loadNigerianBanks();
 await Promise.all([
 loadSummary(),
 loadProducts(),
+  loadFameAirtimePrices(),
   loadFameDataPrices(),
   loadFameCablePrices(),
   loadElectricityProviders(),
