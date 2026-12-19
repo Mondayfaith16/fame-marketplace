@@ -284,9 +284,9 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
   <section id="airtimePricing" class="section">
     <div class="panel">
       <h2>FAME Airtime Pricing</h2>
-      <p class="notice">Preset denominations for MTN, Airtel, Glo and 9mobile. Supplier face value is Admin-only. Set vendor and customer prices before a denomination appears on customer and vendor dashboards. VTUAgent's 3% API commission is credited separately after successful airtime delivery; it is not deducted from this face value.</p>
+      <p class="notice">Preset denominations for MTN, Airtel, Glo and 9mobile. Supplier face value is Admin-only. The VTUAgent commission column shows an estimate at the published 3% rate, calculated on the airtime amount. It is separate from FAME’s selling margin and is only credited if VTUAgent confirms an eligible successful recharge. Set vendor and customer prices before a denomination appears on customer and vendor dashboards.</p>
       <div class="toolbar"><button onclick="loadAirtimePricing()">Load Airtime Prices</button></div>
-      <div class="table-wrap"><table id="airtimePricingTable"><thead><tr><th>Network / Amount</th><th>Supplier Face Value (Admin Only)</th><th>Vendor Price</th><th>Customer Price</th><th>Save</th></tr></thead><tbody><tr><td colspan="5">Load to view airtime denominations.</td></tr></tbody></table></div>
+      <div class="table-wrap"><table id="airtimePricingTable"><thead><tr><th>Network / Amount</th><th>Supplier Face Value (Admin Only)</th><th>Estimated VTUAgent Commission (3%)</th><th>Vendor Price</th><th>Customer Price</th><th>Save</th></tr></thead><tbody><tr><td colspan="6">Load to view airtime denominations.</td></tr></tbody></table></div>
       <p id="airtimePricingMessage" class="muted" role="status"></p>
     </div>
   </section>
@@ -685,8 +685,8 @@ async function loadAirtimePricing(){
       const vendor=p.vendor_price_kobo===null?"":(Number(p.vendor_price_kobo)/100).toFixed(2);
       const customer=p.customer_price_kobo===null?"":(Number(p.customer_price_kobo)/100).toFixed(2);
       const network=p.network==="etisalat"?"9MOBILE":p.network.toUpperCase();
-      return "<tr><td><strong>"+esc(network)+"</strong><small>₦"+Number(p.amount_naira).toLocaleString("en-NG")+" airtime</small></td><td>"+money(p.supplier_cost_kobo)+"</td><td><input id=\"airVendor-"+key+"\" type=\"number\" min=\"0.01\" step=\"0.01\" value=\""+vendor+"\" placeholder=\"₦\"></td><td><input id=\"airCustomer-"+key+"\" type=\"number\" min=\"0.01\" step=\"0.01\" value=\""+customer+"\" placeholder=\"₦\"></td><td><button onclick=\"saveAirtimePrice('"+p.network+"',"+Number(p.amount_naira)+")\">Save Prices</button></td></tr>";
-    }).join(""));
+      const estimatedCommission=(Number(p.amount_naira)*0.03).toFixed(2);
+      return "<tr><td><strong>"+esc(network)+"</strong><small>₦"+Number(p.amount_naira).toLocaleString("en-NG")+" airtime</small></td><td>"+money(p.supplier_cost_kobo)+"</td><td>₦"+Number(estimatedCommission).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2})+"<small>Estimated at 3%</small></td><td><input id=\"airVendor-"+key+"\" type=\"number\" min=\"0.01\" step=\"0.01\" value=\""+vendor+"\" placeholder=\"₦\"></td><td><input id=\"airCustomer-"+key+"\" type=\"number\" min=\"0.01\" step=\"0.01\" value=\""+customer+"\" placeholder=\"₦\"></td><td><button onclick=\"saveAirtimePrice('"+p.network+"',"+Number(p.amount_naira)+")\">Save Prices</button></td></tr>";
     message.textContent=(d.prices||[]).length+" airtime denominations loaded. Unpriced denominations stay hidden from customers and vendors.";
   }catch(e){message.textContent=e.message;showMessage(e.message,"error")}
 }
