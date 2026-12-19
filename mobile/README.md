@@ -1,31 +1,36 @@
 # FAME mobile app
 
-Cross-platform Android and iOS app built with Expo and React Native.
+Cross-platform Android and iOS app built with Expo SDK 58 and React Native 0.88.
 
 ## Current foundation
 
 - FAME purple, gold and black visual identity.
-- Native home screen and service-category cards.
-- Connection check against the existing FAME Worker health endpoint.
-- Existing FAME website link.
-- Android and iOS app identifiers reserved as `com.fame.marketplace`.
+- Native sign-in screen using the existing FAME email and password.
+- Mobile session token stored with Expo SecureStore (Android Keystore / iOS Keychain).
+- Bearer-token authentication shares the existing FAME user sessions and database.
+- Session restore, sign-out, and an authenticated session check.
+- Existing FAME website link and backend health check.
+- Android and iOS app identifiers: `com.fame.marketplace`.
 
 ## Run locally
 
-Install Node.js 22.13 or newer, then:
+Use Node.js 22.13 or newer:
 
 ```bash
 cd mobile
 npm install
+npx expo install --fix
 npx expo start
 ```
 
-Use an Expo development build compatible with SDK 58 to run the app on a physical device. An iOS production build and App Store submission require access to Apple's developer services; Android production builds require Google Play Console access.
+Use an SDK 58-compatible development build on a physical device. Production Android and iOS builds and store submissions are separate release steps.
 
 ## Existing platform
 
-The app points to the existing FAME Worker:
+The app uses the existing FAME Worker:
 
 `https://fame-marketplace.cashmonarch.workers.dev`
 
-The health check is connected. Native sign-in, secure token/session handling, customer and vendor dashboards, and payment flows are not enabled yet. They must be integrated with the existing Worker API before the app is used for real customer transactions. Do not put payment-provider secret keys in this app.
+The mobile authentication changes in the current branch add bearer-token support to the existing session system. The same user accounts and session table are used; mobile credentials are stored securely on the device. Live wallet, order, pricing, vendor and payment screens still need to be connected and tested before release.
+
+Never put Flutterwave, VTUAgent, or other provider secret keys in the mobile app.
