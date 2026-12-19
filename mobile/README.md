@@ -5,6 +5,7 @@ Cross-platform Android and iOS app built with Expo SDK 58 and React Native 0.88.
 ## Current foundation
 
 - FAME purple, gold and black visual identity.
+- Light, dark, and automatic appearance options; the selection is saved on the device and automatic follows the phone's system appearance.
 - Native sign-in screen using the existing FAME email and password.
 - Mobile session token stored with Expo SecureStore (Android Keystore / iOS Keychain).
 - Bearer-token authentication shares the existing FAME user sessions and database.
