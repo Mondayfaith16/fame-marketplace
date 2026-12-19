@@ -67,6 +67,7 @@ export default function App() {
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardMessage, setDashboardMessage] = useState("");
   const [themeMode, setThemeMode] = useState<ThemeMode>("system");
+  const [themeLoaded, setThemeLoaded] = useState(false);
   const systemScheme = useColorScheme();
   const resolvedTheme = themeMode === "system" ? (systemScheme === "light" ? "light" : "dark") : themeMode;
   const palette = resolvedTheme === "dark" ? DARK_COLORS : LIGHT_COLORS;
@@ -78,6 +79,7 @@ export default function App() {
       try {
         const savedTheme = await SecureStore.getItemAsync(THEME_KEY);
         if (active && (savedTheme === "light" || savedTheme === "dark" || savedTheme === "system")) setThemeMode(savedTheme);
+        if (active) setThemeLoaded(true);
         const savedToken = await SecureStore.getItemAsync(TOKEN_KEY);
         if (savedToken) {
           const savedUser = await readUser(savedToken);
@@ -137,10 +139,11 @@ export default function App() {
   }, [token, user]);
 
   useEffect(() => {
+    if (!themeLoaded) return;
     SecureStore.setItemAsync(THEME_KEY, themeMode).catch(() => {
       setMessage("Your theme choice could not be saved on this device.");
     });
-  }, [themeMode]);
+  }, [themeMode, themeLoaded]);
 
   const renderThemePicker = () => (
     <View style={styles.themeSection}>
