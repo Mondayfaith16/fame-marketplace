@@ -207,6 +207,10 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
     <p>Compare both FAME prices. Become a FAME vendor to access the lower vendor price.</p>
     <div id="fameDataPricesMessage" class="notice">Loading data prices...</div>
     <div id="fameDataPrices" class="marketplace"></div>
+    <h2>FAME Airtime Price List</h2>
+    <p>See both FAME prices. Become a FAME vendor to access the lower vendor price.</p>
+    <div id="fameAirtimePricesMessage" class="notice">Loading airtime prices...</div>
+    <div id="fameAirtimePrices" class="marketplace"></div>
     <h2>Cable TV Price List</h2>
     <p>Compare FAME vendor and customer prices for DStv, GOtv and StarTimes.</p>
     <div id="fameCablePricesMessage" class="notice">Loading cable TV prices...</div>
@@ -419,6 +423,23 @@ async function verifyElectricityMeter(){
   finally{button.disabled=false;button.textContent="Verify Meter"}
 }
 
+async function loadFameAirtimePrices(){
+  const message=document.getElementById("fameAirtimePricesMessage"),container=document.getElementById("fameAirtimePrices");
+  message.textContent="Loading FAME airtime prices...";container.replaceChildren();
+  try{
+    const result=await apiRequest("/api/marketplace/airtime-prices"),prices=Array.isArray(result.prices)?result.prices:[];
+    if(!prices.length){message.textContent="FAME airtime prices are being prepared. Please check again soon.";return}
+    message.textContent=prices.length+" airtime options available.";
+    prices.forEach(item=>{
+      const card=document.createElement("article");card.className="product-card";
+      const network=String(item.network||"").toLowerCase()==="etisalat"?"9MOBILE":String(item.network||"").toUpperCase();
+      const title=document.createElement("h3");title.textContent=network+" · ₦"+Number(item.amount_naira).toLocaleString("en-NG")+" Airtime";card.appendChild(title);
+      const vendor=document.createElement("p");vendor.textContent="Vendor price: ₦"+(Number(item.vendor_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(vendor);
+      const customer=document.createElement("p");customer.textContent="Customer price: ₦"+(Number(item.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(customer);
+      const note=document.createElement("p");note.textContent="Become a FAME vendor to access the lower vendor price.";card.appendChild(note);container.appendChild(card);
+    });
+  }catch(error){message.textContent=error.message||"Unable to load FAME airtime prices."}
+}
 async function loadFameCablePrices(){
   const message=document.getElementById("fameCablePricesMessage");
   const container=document.getElementById("fameCablePrices");
@@ -993,6 +1014,7 @@ async function initializeDashboard() {
   await loadWallet();
   await loadMarketplace();
   await loadFameDataPrices();
+  await loadFameAirtimePrices();
   await loadFameCablePrices();
   await loadElectricityProviders();
   await loadOrders();
