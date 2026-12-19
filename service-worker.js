@@ -1,5 +1,5 @@
-const CACHE_NAME = "fame-app-shell-v2";
-const APP_SHELL = ["/", "/manifest.json", "/app-icon.svg"];
+const CACHE_NAME = "fame-app-shell-v3";
+const APP_SHELL = ["/", "/manifest.json", "/app-icon.svg", "/fame-theme.css", "/fame-theme.js"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)));
