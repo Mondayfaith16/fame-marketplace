@@ -20,6 +20,7 @@ const API_BASE_URL = "https://fame-marketplace.cashmonarch.workers.dev";
 const WEBSITE_URL = API_BASE_URL;
 const TOKEN_KEY = "fame_mobile_session";
 const THEME_KEY = "fame_mobile_theme";
+const PENDING_WALLET_REFERENCE_KEY = "fame_pending_wallet_reference";
 
 type FameUser = {
   id: string;
@@ -61,6 +62,9 @@ export default function App() {
   const [marketplaceServices, setMarketplaceServices] = useState<MarketplaceService[]>([]);
   const [customerOrders, setCustomerOrders] = useState<CustomerOrder[]>([]);
   const [orderWorking, setOrderWorking] = useState<string | null>(null);
+  const [fundingAmount, setFundingAmount] = useState("1000");
+  const [fundingWorking, setFundingWorking] = useState(false);
+  const [pendingWalletReference, setPendingWalletReference] = useState<string | null>(null);
   const [vendorSummary, setVendorSummary] = useState<VendorSummary | null>(null);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardMessage, setDashboardMessage] = useState("");
@@ -78,6 +82,8 @@ export default function App() {
         const savedTheme = await SecureStore.getItemAsync(THEME_KEY);
         if (active && (savedTheme === "light" || savedTheme === "dark" || savedTheme === "system")) setThemeMode(savedTheme);
         if (active) setThemeLoaded(true);
+        const savedWalletReference = await SecureStore.getItemAsync(PENDING_WALLET_REFERENCE_KEY);
+        if (active && savedWalletReference) setPendingWalletReference(savedWalletReference);
         const savedToken = await SecureStore.getItemAsync(TOKEN_KEY);
         if (savedToken) {
           const savedUser = await readUser(savedToken);
@@ -106,7 +112,7 @@ export default function App() {
     (async () => {
       try {
         if (user.accountType === "customer") {
-          const [walletResponse, servicesResponse] = await Promise.all([
+          const [walletResponse, servicesResponse, ordersResponse] = await Promise.all([
             fetch(`${API_BASE_URL}/api/customer/wallet`, { headers }),
             fetch(`${API_BASE_URL}/api/customer/services`, { headers }),
             fetch(`${API_BASE_URL}/api/customer/orders`, { headers }),
@@ -227,6 +233,60 @@ export default function App() {
     if (walletResponse.ok && walletData?.success) setWallet({ balanceNaira: Number(walletData.balanceNaira || 0), transactions: Array.isArray(walletData.transactions) ? walletData.transactions : [] });
     if (ordersResponse.ok && ordersData?.success) setCustomerOrders(Array.isArray(ordersData.orders) ? ordersData.orders : []);
   }, [token]);
+
+  const startWalletFunding = useCallback(async () => {
+    if (!token) return;
+    const amountNaira = Number(fundingAmount.replace(/,/g, "").trim());
+    if (!Number.isFinite(amountNaira) || !Number.isSafeInteger(Math.round(amountNaira * 100)) || amountNaira < 100 || amountNaira > 10000000) {
+      Alert.alert("Check the amount", "Enter an amount from ₦100 to ₦10,000,000.");
+      return;
+    }
+    setFundingWorking(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/customer/wallet/checkout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ amountNaira }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data?.success || typeof data.checkoutUrl !== "string" || typeof data.paymentReference !== "string") {
+        Alert.alert("Unable to start payment", data?.message || "Please try again.");
+        return;
+      }
+      await SecureStore.setItemAsync(PENDING_WALLET_REFERENCE_KEY, data.paymentReference);
+      setPendingWalletReference(data.paymentReference);
+      await Linking.openURL(data.checkoutUrl);
+    } catch {
+      Alert.alert("Payment could not open", "We could not open Flutterwave checkout. Your wallet has not been credited.");
+    } finally {
+      setFundingWorking(false);
+    }
+  }, [token, fundingAmount]);
+
+  const verifyWalletFunding = useCallback(async () => {
+    if (!token || !pendingWalletReference) return;
+    setFundingWorking(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/customer/wallet/verify`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ tx_ref: pendingWalletReference }),
+      });
+      const data = await response.json();
+      if (response.ok && data?.success && data.paymentStatus === "successful") {
+        await SecureStore.deleteItemAsync(PENDING_WALLET_REFERENCE_KEY);
+        setPendingWalletReference(null);
+        await refreshCustomerData();
+        Alert.alert("Wallet funded", data.message || "Your verified deposit has been added to your FAME wallet.");
+      } else {
+        Alert.alert("Payment not confirmed", data?.message || "Flutterwave has not confirmed this deposit yet. You can verify again shortly.");
+      }
+    } catch {
+      Alert.alert("Verification unavailable", "We could not verify the payment. Your wallet will only be credited after Flutterwave confirms it. Please try again.");
+    } finally {
+      setFundingWorking(false);
+    }
+  }, [token, pendingWalletReference, refreshCustomerData]);
 
   const placeCustomerOrder = useCallback((service: MarketplaceService) => {
     Alert.alert("Place order", `Create an order for ${service.name} from ${service.business_name} at ${formatNaira(Number(service.price_kobo) / 100)}? You will not be charged until you choose to pay.`, [
@@ -389,6 +449,27 @@ export default function App() {
             <Text style={styles.statsValue}>{dashboardLoading && !wallet ? "Loading…" : formatNaira(wallet?.balanceNaira || 0)}</Text>
             <Text style={styles.statsHint}>Shared with your FAME website account</Text>
             {!!wallet && <Text style={styles.statsHint}>{wallet.transactions.length} wallet transaction(s) in your history</Text>}
+            <Text style={styles.fieldLabel}>ADD MONEY TO WALLET (₦)</Text>
+            <TextInput
+              value={fundingAmount}
+              onChangeText={setFundingAmount}
+              placeholder="Enter amount (minimum ₦100)"
+              placeholderTextColor="#82798B"
+              keyboardType="decimal-pad"
+              style={styles.input}
+              editable={!fundingWorking}
+            />
+            <Pressable style={styles.orderButton} disabled={fundingWorking} onPress={startWalletFunding}>
+              {fundingWorking ? <ActivityIndicator color={palette.buttonText} /> : <Text style={styles.orderButtonText}>CONTINUE TO FLUTTERWAVE</Text>}
+            </Pressable>
+            {!!pendingWalletReference && (
+              <View style={styles.pendingFunding}>
+                <Text style={styles.serviceDetail}>A wallet payment is awaiting confirmation. Return here after checkout to verify it.</Text>
+                <Pressable style={styles.orderButton} disabled={fundingWorking} onPress={verifyWalletFunding}>
+                  {fundingWorking ? <ActivityIndicator color={palette.buttonText} /> : <Text style={styles.orderButtonText}>I HAVE PAID — VERIFY DEPOSIT</Text>}
+                </Pressable>
+              </View>
+            )}
           </View>
         )}
 
@@ -557,6 +638,7 @@ function createStyles(COLORS: typeof DARK_COLORS) {
     orderButton: { marginTop: 12, minHeight: 38, borderRadius: 8, backgroundColor: COLORS.purple, borderWidth: 1, borderColor: COLORS.gold, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
     orderButtonText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900", letterSpacing: 0.7 },
     orderCard: { backgroundColor: COLORS.panel, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, padding: 14, marginBottom: 10 },
+    pendingFunding: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: COLORS.border },
     orderStatus: { color: COLORS.gold, fontSize: 10, fontWeight: "900", marginTop: 8 },
     emptyServices: { backgroundColor: COLORS.panel, borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, padding: 16 },
     connectionCard: { marginTop: 24, padding: 15, borderRadius: 12, backgroundColor: COLORS.secondaryPanel, borderWidth: 1, borderColor: COLORS.border, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
