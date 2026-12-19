@@ -1,0 +1,19 @@
+{
+  "name": "FAME — Excellence Without Limits",
+  "short_name": "FAME",
+  "description": "FAME digital services marketplace",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#080808",
+  "theme_color": "#54208B",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
