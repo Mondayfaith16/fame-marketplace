@@ -22,6 +22,14 @@
     },
     "extra": {
       "apiBaseUrl": "https://fame-marketplace.cashmonarch.workers.dev"
-    }
+    },
+    "plugins": [
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": true
+        }
+      ]
+    ]
   }
 }
