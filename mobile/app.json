@@ -4,7 +4,7 @@
     "slug": "fame",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#080808",
     "splash": {
       "backgroundColor": "#080808",
