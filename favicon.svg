@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <rect width="96" height="96" rx="18" fill="#54208B"/>
+  <path d="M17 26 L30 39 L43 20 L56 39 L69 26 L64 53 L22 53 Z" fill="#D4AF37" stroke="#D4AF37" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M23 59 H73 V66 H23 Z" fill="#D4AF37"/>
+  <text x="48" y="84" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="900" letter-spacing="1" fill="#FFFFFF">FAME</text>
+</svg>
