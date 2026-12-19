@@ -33,6 +33,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .dashboard-nav a{color:#E8E0EF;text-decoration:none;font-size:13px;font-weight:bold;padding:11px 13px;border-radius:6px}
 .dashboard-nav a:hover,.dashboard-nav a:focus{background:var(--purple);color:white}
 main{width:92%;max-width:1100px;margin:25px auto 50px}
+.quick-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:18px 0 22px}
+.quick-actions a{display:flex;align-items:center;justify-content:center;min-height:48px;padding:12px;background:var(--purple);border:1px solid var(--gold);border-radius:8px;color:#fff;text-decoration:none;text-align:center;font-size:13px;font-weight:700}
+.quick-actions a:focus,.quick-actions a:hover{background:#6a32a5;outline:2px solid var(--gold);outline-offset:2px}
 h1,h2,h3{margin-top:0}
 h1{color:var(--gold);font-size:25px}
 h2{color:var(--gold);font-size:19px}
@@ -123,6 +126,12 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
   <section id="overviewSection">
     <h1>Customer Dashboard</h1>
     <p>Welcome to FAME. Discover digital services and manage your orders in one place.</p>
+    <div class="quick-actions" aria-label="Customer quick actions">
+      <a href="#marketplaceSection">Browse Services</a>
+      <a href="#fameDataPricesSection">View Prices</a>
+      <a href="#walletSection">Fund Wallet</a>
+      <a href="#ordersSection">Track My Orders</a>
+    </div>
   </section>
 
   <div id="paymentNotice" class="payment-notice" role="status"></div>
