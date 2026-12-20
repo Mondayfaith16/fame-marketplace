@@ -402,7 +402,20 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
       <p>Some services require an approved supplier, secure fulfilment connection and payment checks before they can be activated. A Coming Soon label means the service is not currently available for purchase.</p>
     </details>
 
-    <div class="notice">Official support contact and ticket submission will be added when the support channel is configured. Keep your account details secure. FAME will never need your password, card PIN or one-time verification code.</div>
+    <h3>Contact FAME Support</h3>
+    <p>Send a support request about your account, order, payment or another FAME service. Do not include passwords, card PINs or one-time verification codes.</p>
+    <form id="supportTicketForm" class="panel">
+      <label for="supportSubject">Subject</label>
+      <input id="supportSubject" name="subject" type="text" minlength="4" maxlength="120" required placeholder="What do you need help with?">
+      <label for="supportMessage">Tell us what happened</label>
+      <textarea id="supportMessage" name="message" minlength="10" maxlength="3000" rows="5" required placeholder="Include the order ID or payment reference if relevant. Do not include passwords or OTPs."></textarea>
+      <button type="submit" id="supportSubmitButton">Submit Support Request</button>
+      <div id="supportFormMessage" class="notice" role="status" aria-live="polite"></div>
+    </form>
+
+    <h3>My Support Requests</h3>
+    <div id="supportTicketsMessage" class="notice">Loading your support requests...</div>
+    <div id="supportTicketsList"></div>
   </section>
 </main>
 
@@ -1244,6 +1257,65 @@ document.getElementById("signOutButton").addEventListener("click", async functio
   }
 });
 
+function supportStatusLabel(status) {
+  return String(status || "open").replace(/_/g, " ").replace(/\\b\\w/g, c => c.toUpperCase());
+}
+
+async function loadSupportTickets() {
+  const message = document.getElementById("supportTicketsMessage");
+  const list = document.getElementById("supportTicketsList");
+  try {
+    const result = await apiRequest("/api/customer/support-tickets");
+    const tickets = Array.isArray(result.tickets) ? result.tickets : [];
+    if (!tickets.length) {
+      message.textContent = "You have not submitted any support requests yet.";
+      list.innerHTML = "";
+      return;
+    }
+    message.textContent = "Your latest support requests are shown below.";
+    list.innerHTML = tickets.map(ticket => `
+      <article class="panel">
+        <h4>${escapeHTML(ticket.subject)}</h4>
+        <p>${escapeHTML(ticket.message)}</p>
+        <p><strong>Status:</strong> ${escapeHTML(supportStatusLabel(ticket.status))}</p>
+        <small>Submitted: ${escapeHTML(formatCashbackDate(ticket.created_at))}</small>
+      </article>
+    `).join("");
+  } catch (error) {
+    message.textContent = error.message || "Unable to load your support requests.";
+  }
+}
+
+document.getElementById("supportTicketForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = document.getElementById("supportSubmitButton");
+  const notice = document.getElementById("supportFormMessage");
+  const subject = document.getElementById("supportSubject").value.trim();
+  const message = document.getElementById("supportMessage").value.trim();
+  if (subject.length < 4 || message.length < 10) {
+    notice.textContent = "Enter a subject of at least 4 characters and a message of at least 10 characters.";
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "Submitting...";
+  notice.textContent = "";
+  try {
+    const result = await apiRequest("/api/customer/support-tickets", {
+      method:"POST",
+      body:JSON.stringify({ subject, message })
+    });
+    notice.textContent = result.message || "Your support request has been submitted.";
+    form.reset();
+    await loadSupportTickets();
+  } catch (error) {
+    notice.textContent = error.message || "Unable to submit your support request.";
+  } finally {
+    button.disabled = false;
+    button.textContent = "Submit Support Request";
+  }
+});
+
 async function initializeDashboard() {
   await verifyReturnedPayment();
   await verifyReturnedWalletFunding();
@@ -1255,6 +1327,7 @@ async function initializeDashboard() {
   await loadElectricityProviders();
   await loadOrders();
   await loadCashback();
+  await loadSupportTickets();
 }
 
 initializeDashboard();
