@@ -602,7 +602,7 @@ export default {
     if (path === "/api/customer/services" && method === "GET") {
       try {
         const user = await getSessionUser(request, env);
-        if (!user || !["customer", "vendor"].includes(user.account_type)) return jsonError("Customer or vendor access required.", 403);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         const result = await env.DB.prepare(`
           SELECT p.id, p.name, p.category, p.description, p.price_kobo, v.business_name
           FROM vendor_products p
@@ -1064,7 +1064,7 @@ export default {
     if (path === "/api/customer/orders" && method === "POST") {
       try {
         const user = await getSessionUser(request, env);
-        if (!user || !["customer", "vendor"].includes(user.account_type)) return jsonError("Customer or vendor access required.", 403);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         const data = await request.json();
         const productId = String(data.productId || "").trim();
@@ -1459,7 +1459,7 @@ export default {
     if (path === "/api/customer/payments/checkout" && method === "POST") {
       try {
         const user = await getSessionUser(request, env);
-        if (!user || !["customer", "vendor"].includes(user.account_type)) return jsonError("Customer or vendor access required.", 403);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         if (!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured yet.", 503);
         const data = await request.json();
@@ -1561,7 +1561,7 @@ export default {
     if (path === "/api/customer/payments/verify" && method === "POST") {
       try {
         const user = await getSessionUser(request, env);
-        if (!user || !["customer", "vendor"].includes(user.account_type)) return jsonError("Customer or vendor access required.", 403);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         if (!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured yet.", 503);
 
