@@ -119,6 +119,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     <button data-section="productRates">Service Rates</button>
     <button data-section="vendorRates">Vendor Rates</button>
     <button data-section="catalog">Service Catalogue</button>
+    <button data-section="travel">Travel Services</button>
     <button data-section="dataPricing">Data Prices</button>
     <button data-section="airtimePricing">Airtime Prices</button>
     <button data-section="cablePricing">Cable TV Prices</button>
@@ -261,6 +262,33 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     <div class="panel">
       <h3>Saved Vendor Rates</h3>
       <div class="table-wrap"><table id="vendorRateTable"><thead><tr><th>Vendor</th><th>Vendor ID</th><th>Commission Rate</th><th>Status</th><th>Last Updated</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="travel" class="section">
+    <div class="panel">
+      <h2>FAME Travel Management</h2>
+      <p class="muted">Manage the preparation and future onboarding of approved travel partners. This section does not yet connect to a booking supplier or create reservations.</p>
+      <div class="table-wrap">
+        <table id="travelServicesTable">
+          <thead><tr><th>Service</th><th>Planned scope</th><th>Current status</th><th>Activation requirement</th></tr></thead>
+          <tbody>
+            <tr><td>Flight bookings</td><td>Domestic and international flight search, fares and ticketing</td><td><span class="badge pending">Partner pending</span></td><td>Approved flight inventory/API and ticketing agreement</td></tr>
+            <tr><td>Hotel reservations</td><td>Nigerian and international accommodation search and booking</td><td><span class="badge pending">Partner pending</span></td><td>Approved hotel inventory/API and booking terms</td></tr>
+            <tr><td>Bus tickets</td><td>Intercity routes, seat availability and passenger tickets</td><td><span class="badge pending">Partner pending</span></td><td>Approved transport operator/API and ticket fulfilment</td></tr>
+            <tr><td>Airport transfers</td><td>Airport pickup and drop-off reservations</td><td><span class="badge pending">Partner pending</span></td><td>Verified transfer operators and support process</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>Partner onboarding checklist</h3>
+      <ul class="muted">
+        <li>Confirm API access and any setup or transaction fees.</li>
+        <li>Review supplier terms, commission structure and settlement timing.</li>
+        <li>Confirm cancellation, refund, change and customer-support procedures.</li>
+        <li>Keep supplier credentials in Cloudflare Worker secrets, never in dashboard HTML.</li>
+        <li>Test booking search and sandbox flows before enabling customer payments.</li>
+      </ul>
+      <p class="notice">No travel partner is connected yet. Do not accept travel payments, issue tickets or promise reservations until an approved integration is completed and verified.</p>
     </div>
   </section>
 
