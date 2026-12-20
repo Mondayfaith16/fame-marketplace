@@ -39,7 +39,7 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  if (["/manifest.json", "/app-icon.svg", "/fame-crown.svg"].includes(url.pathname)) {
+  if (["/manifest.json", "/app-icon.svg", "/file_00000000e7648210aab9a6b38d605fe2.png"].includes(url.pathname)) {
     event.respondWith(caches.match(request).then(cached => cached || fetch(request)));
   }
 });
