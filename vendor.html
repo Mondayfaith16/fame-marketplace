@@ -239,6 +239,22 @@ main{padding:15px 12px 40px}
 <button class="gold-btn" id="verifyElectricityMeterButton" type="button" onclick="verifyElectricityMeter()">Verify Meter</button>
 <div id="electricityVerifyMessage" class="message" role="status"></div>
 <div id="electricityVerifyResult" class="message" aria-live="polite"></div>
+<div id="electricityPurchasePreparation" class="notice" style="margin-top:12px">After successful verification, confirm the registered name and address with the customer. Electricity purchases will be enabled after FAME's payment and supplier setup is complete.</div>
+<button class="gold-btn" type="button" disabled aria-disabled="true" style="margin-top:12px">Electricity Purchase — Coming Soon</button>
+</section>
+
+<section class="section panel" id="cableTvSection">
+<h2>Cable TV Smartcard Check</h2>
+<p>Verify the customer's smartcard or IUC number and confirm the subscriber details before any future subscription.</p>
+<label for="cableTvProvider">Cable TV provider</label>
+<select id="cableTvProvider"><option value="">Choose provider</option><option value="dstv">DStv</option><option value="gotv">GOtv</option><option value="startimes">StarTimes</option></select>
+<label for="cableTvSmartcard">Smartcard / IUC number</label>
+<input id="cableTvSmartcard" inputmode="numeric" maxlength="20" placeholder="Enter smartcard or IUC number">
+<button class="gold-btn" id="verifyCableTvButton" type="button" onclick="verifyCableTv()">Verify Smartcard</button>
+<div id="cableTvVerifyMessage" class="message" role="status"></div>
+<div id="cableTvVerifyResult" class="message" aria-live="polite"></div>
+<div class="notice" style="margin-top:12px">Cable TV subscriptions will be enabled after FAME's payment and supplier setup is complete.</div>
+<button class="gold-btn" type="button" disabled aria-disabled="true" style="margin-top:12px">Cable TV Subscription — Coming Soon</button>
 </section>
 
 <section class="section panel" id="fameDataPricesSection">
@@ -647,7 +663,7 @@ function showVerifiedDetails(container, details) {
  const list=document.createElement("dl");list.style.margin="10px 0 0";
  Object.entries(details||{}).forEach(([key,value])=>{
   if(value===null||value===undefined||typeof value==="object")return;
-  const term=document.createElement("dt");term.textContent=key.replaceAll("_"," ").replace(/\\b\\w/g,c=>c.toUpperCase());term.style.color="#D4AF37";term.style.marginTop="8px";
+  const term=document.createElement("dt");term.textContent=key.replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());term.style.color="#D4AF37";term.style.marginTop="8px";
   const description=document.createElement("dd");description.textContent=String(value);description.style.margin="3px 0 0";
   list.append(term,description);
  });
@@ -657,7 +673,7 @@ async function verifyCableTv(){
  const button=$("verifyCableTvButton"),message=$("cableTvVerifyMessage"),result=$("cableTvVerifyResult");
  const payload={provider:$("cableTvProvider").value,smartcardNumber:$("cableTvSmartcard").value.trim()};
  result.replaceChildren();
- if(!payload.provider||!/^\\d{6,20}$/.test(payload.smartcardNumber)){showMessage("cableTvVerifyMessage","Choose a provider and enter a valid 6–20 digit smartcard/IUC number.",true);return}
+ if(!payload.provider||!/^\d{6,20}$/.test(payload.smartcardNumber)){showMessage("cableTvVerifyMessage","Choose a provider and enter a valid 6–20 digit smartcard/IUC number.",true);return}
  button.disabled=true;button.textContent="Verifying...";
  showMessage("cableTvVerifyMessage","Checking subscriber details with the provider...");
  try{
