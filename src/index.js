@@ -95,6 +95,15 @@ async function ensureVendorApiKeyTable(env) {
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_vendor_api_keys_owner ON vendor_api_keys(vendor_user_id, status, created_at)").run();
 }
 
+async function ensureSupportTicketReplyColumns(env) {
+  await env.DB.prepare(\`CREATE TABLE IF NOT EXISTS support_tickets (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', priority TEXT NOT NULL DEFAULT 'normal', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)\`).run();
+  const columns = await env.DB.prepare("PRAGMA table_info(support_tickets)").all();
+  const names = new Set((columns.results || []).map(column => column.name));
+  if (!names.has("admin_reply")) await env.DB.prepare("ALTER TABLE support_tickets ADD COLUMN admin_reply TEXT").run();
+  if (!names.has("replied_at")) await env.DB.prepare("ALTER TABLE support_tickets ADD COLUMN replied_at TEXT").run();
+  if (!names.has("replied_by")) await env.DB.prepare("ALTER TABLE support_tickets ADD COLUMN replied_by TEXT").run();
+}
+
 async function ensurePayoutBankTables(env) {
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vendor_payout_bank_accounts (id TEXT PRIMARY KEY, vendor_user_id TEXT NOT NULL, bank_name TEXT NOT NULL, bank_code TEXT NOT NULL, account_name TEXT NOT NULL, account_number_encrypted TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
@@ -3495,20 +3504,9 @@ export default {
       try {
         const user = await getSessionUser(request, env);
         if (!user || !["customer", "vendor"].includes(user.account_type)) return jsonError("Customer or vendor access required.", 403);
-        await env.DB.prepare(`
-          CREATE TABLE IF NOT EXISTS support_tickets (
-            id TEXT PRIMARY KEY,
-            user_id TEXT NOT NULL,
-            subject TEXT NOT NULL,
-            message TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'open',
-            priority TEXT NOT NULL DEFAULT 'normal',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-          )
-        `).run();
+        await ensureSupportTicketReplyColumns(env);
         const result = await env.DB.prepare(`
-          SELECT id, subject, message, status, priority, created_at, updated_at
+          SELECT id, subject, message, status, priority, admin_reply, replied_at, created_at, updated_at
           FROM support_tickets WHERE user_id = ?
           ORDER BY created_at DESC LIMIT 50
         `).bind(user.id).all();
@@ -3528,18 +3526,7 @@ export default {
         const message = String(data.message || "").trim();
         if (subject.length < 4 || subject.length > 120) return jsonError("Subject must be between 4 and 120 characters.");
         if (message.length < 10 || message.length > 3000) return jsonError("Message must be between 10 and 3,000 characters.");
-        await env.DB.prepare(`
-          CREATE TABLE IF NOT EXISTS support_tickets (
-            id TEXT PRIMARY KEY,
-            user_id TEXT NOT NULL,
-            subject TEXT NOT NULL,
-            message TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'open',
-            priority TEXT NOT NULL DEFAULT 'normal',
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-          )
-        `).run();
+        await ensureSupportTicketReplyColumns(env);
         const id = crypto.randomUUID();
         await env.DB.prepare(`
           INSERT INTO support_tickets (id, user_id, subject, message, status, priority)
@@ -3556,8 +3543,10 @@ export default {
     if (path === "/api/admin/support-tickets" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await ensureSupportTicketReplyColumns(env);
         const result = await env.DB.prepare(`
           SELECT t.id, t.user_id, t.subject, t.message, t.status, t.priority,
+                 t.admin_reply, t.replied_at, t.replied_by,
                  t.created_at, t.updated_at, u.full_name AS customer_name,
                  u.email AS customer_email, u.account_type
           FROM support_tickets t
@@ -3580,18 +3569,22 @@ export default {
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         const data = await request.json();
         const id = String(data.ticketId || "").trim();
-        const status = String(data.status || "").trim().toLowerCase();
+        const status = data.status === undefined ? null : String(data.status || "").trim().toLowerCase();
+        const adminReply = data.adminReply === undefined ? null : String(data.adminReply || "").trim();
         if (!id || id.length > 100) return jsonError("A valid support ticket ID is required.");
-        if (!["open", "in_progress", "resolved", "closed"].includes(status)) return jsonError("Choose a valid ticket status.");
+        if (status !== null && !["open", "in_progress", "resolved", "closed"].includes(status)) return jsonError("Choose a valid ticket status.");
+        if (adminReply !== null && (!adminReply || adminReply.length > 3000)) return jsonError("A reply must contain between 1 and 3,000 characters.");
+        if (status === null && adminReply === null) return jsonError("Provide a status update or an administrator reply.");
+        await ensureSupportTicketReplyColumns(env);
         const ticket = await env.DB.prepare("SELECT id, status, subject FROM support_tickets WHERE id = ? LIMIT 1").bind(id).first();
-        if (!ticket) return jsonError("Support ticket not found.", 404);
-        const details = { subject: ticket.subject, previousStatus: ticket.status, newStatus: status };
+        if (!ticket) return jsonError("Support ticket not found.");
+        const details = { subject: ticket.subject, previousStatus: ticket.status, newStatus: status || ticket.status, replySent: adminReply !== null };
         const results = await env.DB.batch([
-          env.DB.prepare("UPDATE support_tickets SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(status, id),
-          auditInsert(env, user.id, "support_ticket_status_changed", "support_ticket", id, details)
+          env.DB.prepare("UPDATE support_tickets SET status = COALESCE(?, status), admin_reply = COALESCE(?, admin_reply), replied_at = CASE WHEN ? IS NOT NULL THEN CURRENT_TIMESTAMP ELSE replied_at END, replied_by = CASE WHEN ? IS NOT NULL THEN ? ELSE replied_by END, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(status, adminReply, adminReply, adminReply, user.id, id),
+          auditInsert(env, user.id, adminReply !== null ? "support_ticket_replied" : "support_ticket_status_changed", "support_ticket", id, details)
         ]);
-        if (Number(results[0]?.meta?.changes || 0) !== 1) return jsonError("The support ticket status could not be updated.", 409);
-        return Response.json({ success: true, message: "Support ticket status updated.", status }, { headers: privateHeaders() });
+        if (Number(results[0]?.meta?.changes || 0) !== 1) return jsonError("The support ticket could not be updated.", 409);
+        return Response.json({ success: true, message: adminReply !== null ? "Reply saved and visible to the account holder." : "Support ticket status updated.", status: status || ticket.status }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME support ticket status update error:", error);
         return jsonError("Unable to update support ticket status.", 500);
