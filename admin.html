@@ -429,7 +429,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     <div class="panel">
       <h2>Customer and Vendor Support Requests</h2>
       <div class="toolbar"><input placeholder="Search tickets..." oninput="filterTable('ticketTable',this.value)"><button onclick="loadTickets()">Refresh</button></div>
-      <div class="table-wrap"><table id="ticketTable"><thead><tr><th>Account</th><th>Subject</th><th>Message</th><th>Priority</th><th>Status</th><th>Update Status</th></tr></thead><tbody></tbody></table></div>
+      <div class="table-wrap"><table id="ticketTable"><thead><tr><th>Account</th><th>Subject</th><th>Message</th><th>Priority</th><th>Status</th><th>Update Status</th><th>Reply to Account</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
 
@@ -906,14 +906,15 @@ async function reviewWithdrawal(id,decision){
 async function loadTickets(){
   try{
     const d=await api("/api/admin/support-tickets");
-    setRows("ticketTable",d.tickets.map(x=>`<tr>
-      <td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td>
-      <td>${esc(x.subject)}</td><td class="detail">${esc(x.message)}</td><td>${statusBadge(x.priority)}</td>
-      <td>${statusBadge(x.status)}</td>
-      <td><select onchange="changeTicketStatus('${esc(x.id)}',this.value)">
-        ${["open","in_progress","resolved","closed"].map(s=>`<option value="${s}" ${s===x.status?"selected":""}>${s.replace("_"," ")}</option>`).join("")}
+    setRows("ticketTable",d.tickets.map(x=>\`<tr>
+      <td>\${esc(x.customer_name)}<small>\${esc(x.customer_email)}</small><small>\${esc(x.account_type)}</small></td>
+      <td>\${esc(x.subject)}</td><td class="detail">\${esc(x.message)}</td><td>\${statusBadge(x.priority)}</td>
+      <td>\${statusBadge(x.status)}\${x.admin_reply?\`<small>Latest reply: \${esc(x.replied_at||"")}</small>\`:""}</td>
+      <td><select onchange="changeTicketStatus('\${esc(x.id)}',this.value)">
+        \${["open","in_progress","resolved","closed"].map(s=>\`<option value="\${s}" \${s===x.status?"selected":""}>\${s.replace("_"," ")}</option>\`).join("")}
       </select></td>
-    </tr>`).join(""));
+      <td><textarea id="ticketReply_\${esc(x.id)}" rows="3" maxlength="3000" placeholder="Write a reply">\${esc(x.admin_reply||"")}</textarea><button type="button" onclick="sendTicketReply('\${esc(x.id)}')">Send Reply</button></td>
+    </tr>\`).join(""));
   }catch(e){showMessage(e.message,"error")}
 }
 
@@ -921,6 +922,16 @@ async function changeTicketStatus(id,status){
   try{
     await api("/api/admin/support-tickets/status",{method:"PATCH",body:JSON.stringify({ticketId:id,status})});
     showMessage("Support ticket status updated.");
+    await Promise.all([loadTickets(),loadAuditLogs()]);
+  }catch(e){showMessage(e.message,"error")}
+}
+
+async function sendTicketReply(id){
+  const field=$("ticketReply_"+id),reply=field.value.trim();
+  if(!reply){showMessage("Write a reply before sending.","error");return}
+  try{
+    const d=await api("/api/admin/support-tickets/status",{method:"PATCH",body:JSON.stringify({ticketId:id,adminReply:reply})});
+    showMessage(d.message||"Reply sent.");
     await Promise.all([loadTickets(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
 }
