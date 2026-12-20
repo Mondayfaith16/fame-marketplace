@@ -119,6 +119,7 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
   <a href="#servicesSection" onclick="closeCustomerMenu()">Explore Services</a>
   <a href="#marketplaceSection" onclick="closeCustomerMenu()">Available Services</a>
   <a href="#electricitySection" onclick="closeCustomerMenu()">Electricity Meter Check</a>
+  <a href="#cableTvSection" onclick="closeCustomerMenu()">Cable TV Verification</a>
   <a href="#fameDataPricesSection" onclick="closeCustomerMenu()">FAME Data & Cable Prices</a>
   <a href="#ordersSection" onclick="closeCustomerMenu()">My Orders</a>
   <a href="#transactionsSection" onclick="closeCustomerMenu()">Transactions</a>
@@ -215,7 +216,22 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
     <button class="gold-button" id="verifyElectricityMeterButton" type="button" onclick="verifyElectricityMeter()">Verify Meter</button>
     <div id="electricityVerifyMessage" class="notice" role="status"></div>
     <div id="electricityVerifyResult" class="notice" aria-live="polite"></div>
+    <div id="electricityPurchasePreparation" class="notice" style="margin-top:12px">After successful verification, confirm the registered name and address. Electricity purchases will be enabled after FAME's payment and supplier setup is complete.</div>
+    <button class="gold-button" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%">Electricity Purchase — Coming Soon</button>
   </section>
+
+  <section class="panel" id="cableTvSection">
+    <h2>Cable TV Smartcard Check</h2>
+    <p>Choose your TV provider and verify the smartcard or IUC number. Confirm the subscriber details before any future subscription.</p>
+    <label for="cableTvProvider">Cable TV provider</label>
+    <select id="cableTvProvider"><option value="">Choose provider</option><option value="dstv">DStv</option><option value="gotv">GOtv</option><option value="startimes">StarTimes</option></select>
+    <label for="cableTvSmartcard">Smartcard / IUC number</label>
+    <input id="cableTvSmartcard" inputmode="numeric" maxlength="20" placeholder="Enter smartcard or IUC number">
+    <button class="gold-button" id="verifyCableTvButton" type="button" onclick="verifyCableTv()">Verify Smartcard</button>
+    <div id="cableTvVerifyMessage" class="notice" role="status"></div>
+    <div id="cableTvVerifyResult" class="notice" aria-live="polite"></div>
+    <div class="notice" style="margin-top:12px">Cable TV subscriptions will be enabled after FAME's payment and supplier setup is complete.</div>
+    <button class="gold-button" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%">Cable TV Subscription — Coming Soon</button>
 
   <section class="panel" id="fameDataPricesSection">
     <h2>FAME Data Price List</h2>
@@ -436,6 +452,42 @@ async function verifyElectricityMeter(){
     result.textContent=lines.join("\n")||"The provider verified this meter.";
   }catch(error){message.textContent=error.message||"Meter verification failed."}
   finally{button.disabled=false;button.textContent="Verify Meter"}
+}
+
+
+function showVerifiedDetails(container, details) {
+  container.replaceChildren();
+  const heading=document.createElement("strong");
+  heading.textContent="Verified subscriber details — please confirm before proceeding:";
+  container.appendChild(heading);
+  const list=document.createElement("dl");
+  list.style.margin="10px 0 0";
+  Object.entries(details||{}).forEach(([key,value])=>{
+    if(value===null||value===undefined||typeof value==="object") return;
+    const term=document.createElement("dt");
+    term.textContent=key.replaceAll("_"," ").replace(/\\b\\w/g,c=>c.toUpperCase());
+    term.style.color="#D4AF37";term.style.marginTop="8px";
+    const description=document.createElement("dd");
+    description.textContent=String(value);description.style.margin="3px 0 0";
+    list.append(term,description);
+  });
+  container.appendChild(list);
+}
+async function verifyCableTv(){
+  const button=document.getElementById("verifyCableTvButton");
+  const message=document.getElementById("cableTvVerifyMessage");
+  const result=document.getElementById("cableTvVerifyResult");
+  const payload={provider:document.getElementById("cableTvProvider").value,smartcardNumber:document.getElementById("cableTvSmartcard").value.trim()};
+  result.replaceChildren();
+  if(!payload.provider||!/^\\d{6,20}$/.test(payload.smartcardNumber)){message.textContent="Choose a provider and enter a valid 6–20 digit smartcard/IUC number.";return}
+  button.disabled=true;button.textContent="Verifying...";
+  message.textContent="Checking subscriber details with the provider...";
+  try{
+    const data=await apiRequest("/api/services/cabletv/verify",{method:"POST",body:JSON.stringify(payload)});
+    showVerifiedDetails(result,data.verification||{});
+    message.textContent="Smartcard verified. Confirm the subscriber details above.";
+  }catch(error){message.textContent=error.message||"Smartcard verification failed."}
+  finally{button.disabled=false;button.textContent="Verify Smartcard"}
 }
 
 async function loadFameAirtimePrices(){
