@@ -3490,6 +3490,68 @@ export default {
       }
     }
 
+    // CUSTOMER SUPPORT TICKETS
+    if (path === "/api/customer/support-tickets" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS support_tickets (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            message TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open',
+            priority TEXT NOT NULL DEFAULT 'normal',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        const result = await env.DB.prepare(`
+          SELECT id, subject, message, status, priority, created_at, updated_at
+          FROM support_tickets WHERE user_id = ?
+          ORDER BY created_at DESC LIMIT 50
+        `).bind(user.id).all();
+        return Response.json({ success: true, tickets: result.results }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME customer support ticket list error:", error);
+        return jsonError("Unable to load your support requests.", 500);
+      }
+    }
+    if (path === "/api/customer/support-tickets" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json();
+        const subject = String(data.subject || "").trim();
+        const message = String(data.message || "").trim();
+        if (subject.length < 4 || subject.length > 120) return jsonError("Subject must be between 4 and 120 characters.");
+        if (message.length < 10 || message.length > 3000) return jsonError("Message must be between 10 and 3,000 characters.");
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS support_tickets (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            message TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open',
+            priority TEXT NOT NULL DEFAULT 'normal',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        const id = crypto.randomUUID();
+        await env.DB.prepare(`
+          INSERT INTO support_tickets (id, user_id, subject, message, status, priority)
+          VALUES (?, ?, ?, ?, 'open', 'normal')
+        `).bind(id, user.id, subject, message).run();
+        return Response.json({ success: true, message: "Your support request has been submitted.", ticketId: id }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME customer support ticket create error:", error);
+        return jsonError("Unable to submit your support request. Please try again.", 500);
+      }
+    }
+
     // ADMIN SUPPORT TICKETS
     if (path === "/api/admin/support-tickets" && method === "GET") {
       try {
