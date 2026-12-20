@@ -1258,7 +1258,7 @@ document.getElementById("signOutButton").addEventListener("click", async functio
 });
 
 function supportStatusLabel(status) {
-  return String(status || "open").replace(/_/g, " ").replace(/\\b\\w/g, c => c.toUpperCase());
+  return String(status || "open").replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
 }
 
 async function loadSupportTickets() {
