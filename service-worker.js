@@ -1,5 +1,5 @@
-const CACHE_NAME = "fame-app-shell-v3";
-const APP_SHELL = ["/", "/manifest.json", "/app-icon.svg", "/fame-theme.css", "/fame-theme.js"];
+const CACHE_NAME = "fame-app-shell-v4";
+const APP_SHELL = ["/", "/manifest.json", "/app-icon.svg", "/fame-crown.svg", "/fame-theme.css", "/fame-theme.js"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)));
@@ -39,7 +39,7 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  if (["/manifest.json", "/app-icon.svg"].includes(url.pathname)) {
+  if (["/manifest.json", "/app-icon.svg", "/fame-crown.svg"].includes(url.pathname)) {
     event.respondWith(caches.match(request).then(cached => cached || fetch(request)));
   }
 });
