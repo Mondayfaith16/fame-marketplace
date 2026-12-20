@@ -120,6 +120,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     <button data-section="vendorRates">Vendor Rates</button>
     <button data-section="catalog">Service Catalogue</button>
     <button data-section="travel">Travel Services</button>
+    <button data-section="additionalServices">Additional Services</button>
     <button data-section="dataPricing">Data Prices</button>
     <button data-section="airtimePricing">Airtime Prices</button>
     <button data-section="cablePricing">Cable TV Prices</button>
@@ -289,6 +290,34 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
         <li>Test booking search and sandbox flows before enabling customer payments.</li>
       </ul>
       <p class="notice">No travel partner is connected yet. Do not accept travel payments, issue tickets or promise reservations until an approved integration is completed and verified.</p>
+    </div>
+  </section>
+
+  <section id="additionalServices" class="section">
+    <div class="panel">
+      <h2>Additional Service Management</h2>
+      <p class="muted">Administration readiness overview for services that need an approved supplier or secure fulfilment workflow. These entries do not activate purchases or collect customer payments.</p>
+      <div class="table-wrap">
+        <table id="additionalServicesTable">
+          <thead><tr><th>Service</th><th>Included options</th><th>Current status</th><th>What must be completed</th></tr></thead>
+          <tbody>
+            <tr><td>Exam PINs</td><td>WAEC, NECO, NABTEB and JAMB PINs</td><td><span class="badge pending">Supplier pending</span></td><td>Verify an authorised supplier, PIN type, delivery response, reversals and support process.</td></tr>
+            <tr><td>WAEC registration</td><td>Candidate registration PIN / access code</td><td><span class="badge pending">Supplier pending</span></td><td>Confirm whether the supplier provides only a registration PIN or also supports candidate registration. Do not describe PIN purchase as completed candidate registration.</td></tr>
+            <tr><td>Recharge PIN printing</td><td>MTN, Airtel, Glo and 9mobile; digital and printable delivery</td><td><span class="badge pending">Stock partner pending</span></td><td>Confirm authorised PIN stock, denomination coverage, secure code delivery and print format.</td></tr>
+            <tr><td>Gift card purchase</td><td>Amazon, Apple, Google Play, Steam, PlayStation, Xbox and other approved brands</td><td><span class="badge pending">Supplier pending</span></td><td>Verify brand and region inventory, code validity, delivery, refund and dispute terms.</td></tr>
+            <tr><td>Gift card selling</td><td>Customer-to-FAME card submission and payout</td><td><span class="badge pending">Review workflow pending</span></td><td>Build secure intake, fraud checks, manual review, valuation, approval and payout controls. Never request codes through ordinary support messages.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>Activation safeguards</h3>
+      <ul class="muted">
+        <li>Confirm supplier authorisation and live API access before enabling a service.</li>
+        <li>Keep API credentials in Cloudflare Worker secrets, not in dashboard files.</li>
+        <li>Use test credentials or sandbox transactions before live activation.</li>
+        <li>Record supplier references and handle pending, failed and reversed transactions safely.</li>
+        <li>Enable customer payments only after supplier fulfilment and refund handling are verified.</li>
+      </ul>
+      <p class="notice">These services remain preparation-only. No customer charge, PIN issue, gift card delivery or payout is available from this administration section.</p>
     </div>
   </section>
 
