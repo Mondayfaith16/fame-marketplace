@@ -87,6 +87,7 @@ main{padding:15px 12px 40px}
 <a href="#overviewSection" onclick="closeDashboardMenu()">Overview</a>
 <a href="#servicesSection" onclick="closeDashboardMenu()">My Services</a>
 <a href="#electricitySection" onclick="closeDashboardMenu()">Electricity Meter Check</a>
+<a href="#cableTvSection" onclick="closeDashboardMenu()">Cable TV Verification</a>
 <a href="#fameDataPricesSection" onclick="closeDashboardMenu()">FAME Data & Cable Prices</a>
 <a href="#ordersSection" onclick="closeDashboardMenu()">My Orders</a>
 <a href="#transactionsSection" onclick="closeDashboardMenu()">Transactions</a>
@@ -635,6 +636,36 @@ async function verifyElectricityMeter(){
   result.textContent=Object.entries(details).map(([key,value])=>key.replaceAll("_"," ")+": "+String(value)).join("\n")||"The provider verified this meter.";
  }catch(error){showMessage("electricityVerifyMessage",error.message||"Meter verification failed.",true)}
  finally{button.disabled=false;button.textContent="Verify Meter"}
+}
+
+
+function showVerifiedDetails(container, details) {
+ container.replaceChildren();
+ const heading=document.createElement("strong");
+ heading.textContent="Verified subscriber details — confirm these with your customer:";
+ container.appendChild(heading);
+ const list=document.createElement("dl");list.style.margin="10px 0 0";
+ Object.entries(details||{}).forEach(([key,value])=>{
+  if(value===null||value===undefined||typeof value==="object")return;
+  const term=document.createElement("dt");term.textContent=key.replaceAll("_"," ").replace(/\\b\\w/g,c=>c.toUpperCase());term.style.color="#D4AF37";term.style.marginTop="8px";
+  const description=document.createElement("dd");description.textContent=String(value);description.style.margin="3px 0 0";
+  list.append(term,description);
+ });
+ container.appendChild(list);
+}
+async function verifyCableTv(){
+ const button=$("verifyCableTvButton"),message=$("cableTvVerifyMessage"),result=$("cableTvVerifyResult");
+ const payload={provider:$("cableTvProvider").value,smartcardNumber:$("cableTvSmartcard").value.trim()};
+ result.replaceChildren();
+ if(!payload.provider||!/^\\d{6,20}$/.test(payload.smartcardNumber)){showMessage("cableTvVerifyMessage","Choose a provider and enter a valid 6–20 digit smartcard/IUC number.",true);return}
+ button.disabled=true;button.textContent="Verifying...";
+ showMessage("cableTvVerifyMessage","Checking subscriber details with the provider...");
+ try{
+  const data=await apiRequest("/api/services/cabletv/verify",{method:"POST",body:JSON.stringify(payload)});
+  showVerifiedDetails(result,data.verification||{});
+  showMessage("cableTvVerifyMessage","Smartcard verified. Confirm the subscriber details above.");
+ }catch(error){showMessage("cableTvVerifyMessage",error.message||"Smartcard verification failed.",true)}
+ finally{button.disabled=false;button.textContent="Verify Smartcard"}
 }
 
 async function loadFameCablePrices(){
