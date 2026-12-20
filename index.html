@@ -54,7 +54,7 @@ header{
   background:#100c15;
   border-bottom:1px solid var(--gold);
 }
-.logo{
+.logo{display:flex;align-items:center;gap:9px;
   color:var(--gold);
   font-size:27px;
   font-weight:900;
@@ -62,7 +62,7 @@ header{
   white-space:nowrap;
   text-decoration:none;
 }
-.crown{font-size:24px}
+.crown{font-size:24px}\n.fame-crown-inline{width:37px;height:31px;object-fit:contain}\n.hero-crown{display:block;width:90px;height:72px;object-fit:contain;margin:0 auto 8px}\nfooter .fame-crown-inline{width:30px;height:25px;vertical-align:middle}
 .menu-toggle{
   display:none;
   background:var(--purple);
@@ -267,7 +267,7 @@ footer p{line-height:1.7}
 <body>
 
 <header>
-  <a class="logo" href="#home"><span class="crown">♛</span> FAME</a>
+  <a class="logo" href="#home"><img class="fame-crown-inline" src="/fame-crown.svg" alt=""> FAME</a>
 
   <button class="menu-toggle" id="menuToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mainNav">☰</button>
 
@@ -287,7 +287,7 @@ footer p{line-height:1.7}
 </header>
 
 <section class="hero" id="home">
-  <div class="crown">♛</div>
+  <img class="hero-crown" src="/fame-crown.svg" alt="FAME metallic crown">
   <h1>WELCOME TO <span>FAME</span></h1>
   <p>
     <strong>EXCELLENCE WITHOUT LIMITS.</strong><br>
@@ -399,7 +399,7 @@ footer p{line-height:1.7}
 </section>
 
 <footer>
-  <p><strong>♛ FAME</strong></p>
+  <p><strong><img class="fame-crown-inline" src="/fame-crown.svg" alt=""> FAME</strong></p>
   <p>EXCELLENCE WITHOUT LIMITS.</p>
   <div class="footer-links">
     <a href="#home">Home</a>
