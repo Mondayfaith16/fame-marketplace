@@ -427,9 +427,9 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
 
   <section id="tickets" class="section">
     <div class="panel">
-      <h2>Customer Support Tickets</h2>
+      <h2>Customer and Vendor Support Requests</h2>
       <div class="toolbar"><input placeholder="Search tickets..." oninput="filterTable('ticketTable',this.value)"><button onclick="loadTickets()">Refresh</button></div>
-      <div class="table-wrap"><table id="ticketTable"><thead><tr><th>Customer</th><th>Subject</th><th>Message</th><th>Priority</th><th>Status</th><th>Update Status</th></tr></thead><tbody></tbody></table></div>
+      <div class="table-wrap"><table id="ticketTable"><thead><tr><th>Account</th><th>Subject</th><th>Message</th><th>Priority</th><th>Status</th><th>Update Status</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
 
@@ -600,7 +600,7 @@ async function reviewProduct(id,decision){
 async function loadTransactions(){
   try{
     const d=await api("/api/admin/transactions");
-    setRows("paymentTable",(d.payments||[]).map(x=>`<tr><td>${esc(x.provider_reference)}<small>${esc(x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.provider)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
+    setRows("paymentTable",(d.payments||[]).map(x=>`<tr><td>${esc(x.provider_reference)}<small>${esc(x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)} · ${esc(x.account_type||'account')}</small></td><td>${esc(x.provider)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
     setRows("marketplacePaymentTable",(d.marketplacePayments||[]).map(x=>`<tr><td>${esc(x.provider_reference)}<small>${esc(x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.provider)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
     setRows("serviceTransactionTable",(d.serviceTransactions||[]).map(x=>`<tr><td>${esc(x.provider_reference||x.id)}</td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.service_name||x.service_id)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
     setRows("marketplaceServiceTable",(d.marketplaceServiceTransactions||[]).map(x=>`<tr><td>${esc(x.payment_reference||x.id)}</td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.business_name)}</td><td>${esc(x.service_name||x.product_id)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
