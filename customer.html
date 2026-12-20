@@ -122,6 +122,7 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
   <a href="#cableTvSection" onclick="closeCustomerMenu()">Cable TV Verification</a>
   <a href="#examPinsSection" onclick="closeCustomerMenu()">Exam PINs</a>
   <a href="#rechargePinsSection" onclick="closeCustomerMenu()">Recharge PIN Printing</a>
+  <a href="#giftCardsSection" onclick="closeCustomerMenu()">Gift Cards</a>
   <a href="#fameDataPricesSection" onclick="closeCustomerMenu()">FAME Data & Cable Prices</a>
   <a href="#ordersSection" onclick="closeCustomerMenu()">My Orders</a>
   <a href="#transactionsSection" onclick="closeCustomerMenu()">Transactions</a>
@@ -282,6 +283,26 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
     <button class="gold-button" type="button" disabled aria-disabled="true" style="width:100%">Prepare PIN Order — Coming Soon</button>
   </section>
 
+  <section class="panel" id="giftCardsSection">
+    <h2>Gift Cards</h2>
+    <p>Choose a gift card to buy, or prepare a request to sell an unused gift card to FAME.</p>
+    <label for="giftCardAction">What would you like to do?</label>
+    <select id="giftCardAction"><option value="buy">Buy a gift card</option><option value="sell">Sell a gift card to FAME</option></select>
+    <label for="giftCardBrand">Gift card brand</label>
+    <select id="giftCardBrand">
+      <option value="">Choose gift card brand</option><option value="amazon">Amazon</option><option value="apple">Apple</option><option value="google-play">Google Play</option><option value="steam">Steam</option><option value="playstation">PlayStation</option><option value="xbox">Xbox</option><option value="itunes">iTunes</option><option value="other">Other</option>
+    </select>
+    <label for="giftCardRegion">Card region / currency</label>
+    <select id="giftCardRegion">
+      <option value="">Choose region</option><option value="us">United States (USD)</option><option value="uk">United Kingdom (GBP)</option><option value="eu">Europe (EUR)</option><option value="ng">Nigeria (NGN)</option><option value="other">Other / Not sure</option>
+    </select>
+    <label for="giftCardQuantity">Quantity</label>
+    <input id="giftCardQuantity" type="number" min="1" max="20" step="1" inputmode="numeric" placeholder="Enter quantity">
+    <div id="giftCardBuyNote" class="notice">Gift card purchasing will be available when FAME connects an approved gift card supplier and completes payment setup.</div>
+    <div id="giftCardSellNote" class="notice" hidden>Selling requests will open when FAME has a secure card review and payout process. Do not enter or send gift card codes through this page.</div>
+    <button class="gold-button" id="giftCardContinueButton" type="button" disabled aria-disabled="true" style="width:100%;margin-top:12px">Gift Cards — Coming Soon</button>
+  </section>
+
   <section class="panel" id="fameDataPricesSection">
     <h2>FAME Data Price List</h2>
     <p>Compare both FAME prices. Become a FAME vendor to access the lower vendor price.</p>
@@ -318,6 +339,13 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
 <footer>YOUR SERVICE. YOUR CHOICE. YOUR FAME.</footer>
 
 <script>
+function updateGiftCardAction() {
+  const selling = document.getElementById("giftCardAction").value === "sell";
+  document.getElementById("giftCardBuyNote").hidden = selling;
+  document.getElementById("giftCardSellNote").hidden = !selling;
+}
+document.getElementById("giftCardAction").addEventListener("change", updateGiftCardAction);
+
 function toggleCustomerMenu() {
   const nav = document.getElementById("customerNav");
   const button = document.getElementById("menuToggle");
