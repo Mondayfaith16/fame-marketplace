@@ -232,6 +232,7 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
     <div id="cableTvVerifyResult" class="notice" aria-live="polite"></div>
     <div class="notice" style="margin-top:12px">Cable TV subscriptions will be enabled after FAME's payment and supplier setup is complete.</div>
     <button class="gold-button" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%">Cable TV Subscription — Coming Soon</button>
+  </section>
 
   <section class="panel" id="fameDataPricesSection">
     <h2>FAME Data Price List</h2>
@@ -465,7 +466,7 @@ function showVerifiedDetails(container, details) {
   Object.entries(details||{}).forEach(([key,value])=>{
     if(value===null||value===undefined||typeof value==="object") return;
     const term=document.createElement("dt");
-    term.textContent=key.replaceAll("_"," ").replace(/\\b\\w/g,c=>c.toUpperCase());
+    term.textContent=key.replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
     term.style.color="#D4AF37";term.style.marginTop="8px";
     const description=document.createElement("dd");
     description.textContent=String(value);description.style.margin="3px 0 0";
@@ -479,7 +480,7 @@ async function verifyCableTv(){
   const result=document.getElementById("cableTvVerifyResult");
   const payload={provider:document.getElementById("cableTvProvider").value,smartcardNumber:document.getElementById("cableTvSmartcard").value.trim()};
   result.replaceChildren();
-  if(!payload.provider||!/^\\d{6,20}$/.test(payload.smartcardNumber)){message.textContent="Choose a provider and enter a valid 6–20 digit smartcard/IUC number.";return}
+  if(!payload.provider||!/^\d{6,20}$/.test(payload.smartcardNumber)){message.textContent="Choose a provider and enter a valid 6–20 digit smartcard/IUC number.";return}
   button.disabled=true;button.textContent="Verifying...";
   message.textContent="Checking subscriber details with the provider...";
   try{
