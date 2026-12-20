@@ -120,6 +120,8 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
   <a href="#marketplaceSection" onclick="closeCustomerMenu()">Available Services</a>
   <a href="#electricitySection" onclick="closeCustomerMenu()">Electricity Meter Check</a>
   <a href="#cableTvSection" onclick="closeCustomerMenu()">Cable TV Verification</a>
+  <a href="#examPinsSection" onclick="closeCustomerMenu()">Exam PINs</a>
+  <a href="#rechargePinsSection" onclick="closeCustomerMenu()">Recharge PIN Printing</a>
   <a href="#fameDataPricesSection" onclick="closeCustomerMenu()">FAME Data & Cable Prices</a>
   <a href="#ordersSection" onclick="closeCustomerMenu()">My Orders</a>
   <a href="#transactionsSection" onclick="closeCustomerMenu()">Transactions</a>
@@ -232,6 +234,52 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
     <div id="cableTvVerifyResult" class="notice" aria-live="polite"></div>
     <div class="notice" style="margin-top:12px">Cable TV subscriptions will be enabled after FAME's payment and supplier setup is complete.</div>
     <button class="gold-button" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%">Cable TV Subscription — Coming Soon</button>
+  </section>
+
+  <section class="panel" id="examPinsSection">
+    <h2>Exam PINs</h2>
+    <p>Prepare an exam PIN request. Select the examination body and PIN type, then choose the quantity you need.</p>
+    <label for="examPinProvider">Examination body</label>
+    <select id="examPinProvider">
+      <option value="">Choose examination body</option>
+      <option value="waec">WAEC</option>
+      <option value="neco">NECO</option>
+      <option value="nabteb">NABTEB</option>
+      <option value="jamb">JAMB</option>
+    </select>
+    <label for="examPinType">PIN type</label>
+    <select id="examPinType">
+      <option value="">Choose PIN type</option>
+      <option value="registration">Registration PIN</option>
+      <option value="result-checking">Result-checking PIN</option>
+      <option value="e-pin">e-PIN / Access code</option>
+    </select>
+    <label for="examPinQuantity">Quantity</label>
+    <input id="examPinQuantity" type="number" min="1" max="20" step="1" inputmode="numeric" placeholder="Enter quantity">
+    <div class="notice" role="status">Exam PIN supplier connection is not yet configured. No payment will be taken and no PIN will be issued from this screen yet.</div>
+    <button class="gold-button" type="button" disabled aria-disabled="true" style="width:100%">Continue — Coming Soon</button>
+  </section>
+
+  <section class="panel" id="rechargePinsSection">
+    <h2>Recharge PIN Printing</h2>
+    <p>Prepare a request for printed or downloadable airtime recharge PINs.</p>
+    <label for="rechargePinNetwork">Mobile network</label>
+    <select id="rechargePinNetwork">
+      <option value="">Choose network</option>
+      <option value="mtn">MTN</option>
+      <option value="airtel">Airtel</option>
+      <option value="glo">Glo</option>
+      <option value="9mobile">9mobile</option>
+    </select>
+    <label for="rechargePinQuantity">Number of PINs</label>
+    <input id="rechargePinQuantity" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="Enter quantity">
+    <label for="rechargePinDelivery">PIN delivery format</label>
+    <select id="rechargePinDelivery">
+      <option value="digital">Digital PIN list</option>
+      <option value="printable">Printable recharge sheet</option>
+    </select>
+    <div class="notice" role="status">Recharge PIN stock and printing supplier are not yet connected. This request is a preparation screen only; no payment or PIN generation will occur.</div>
+    <button class="gold-button" type="button" disabled aria-disabled="true" style="width:100%">Prepare PIN Order — Coming Soon</button>
   </section>
 
   <section class="panel" id="fameDataPricesSection">
