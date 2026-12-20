@@ -1051,7 +1051,7 @@ async function loadVendorSupportTickets(){
   if(!tickets.length){message.textContent="You have not submitted any support requests yet.";list.innerHTML="";return}
   message.textContent="Your latest support requests are shown below.";
   list.innerHTML=tickets.map(function(ticket){
-   return '<article class="panel"><h4>'+walletSafe(ticket.subject)+'</h4><p>'+walletSafe(ticket.message)+'</p><p><strong>Status:</strong> '+walletSafe(readableStatus(ticket.status))+'</p><small>Submitted: '+walletSafe(formatDate(ticket.created_at))+'</small></article>';
+   return '<article class="panel"><h4>'+walletSafe(ticket.subject)+'</h4><p>'+walletSafe(ticket.message)+'</p><p><strong>Status:</strong> '+walletSafe(readableStatus(ticket.status))+'</p>'+(ticket.admin_reply?'<div class="notice"><strong>FAME Support Reply</strong><p>'+walletSafe(ticket.admin_reply)+'</p><small>Replied: '+walletSafe(formatDate(ticket.replied_at))+'</small></div>':'')+'<small>Submitted: '+walletSafe(formatDate(ticket.created_at))+'</small></article>';
   }).join("");
  }catch(error){message.textContent=error.message||"Unable to load your support requests."}
 }
