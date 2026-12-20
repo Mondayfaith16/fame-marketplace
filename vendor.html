@@ -377,8 +377,18 @@ main{padding:15px 12px 40px}
 
 <section class="section panel" id="supportSection">
 <h2>Vendor Support</h2>
-<p>For account or business assistance, contact FAME support when the support centre becomes available.</p>
-<div class="notice">Keep your business information accurate and your account details secure.</div>
+<p>Send a request about your vendor account, services, orders, wallet or withdrawals. Never include passwords, bank login details, card PINs or one-time verification codes.</p>
+<form id="vendorSupportForm" class="panel">
+<label for="vendorSupportSubject">Subject</label>
+<input id="vendorSupportSubject" type="text" minlength="4" maxlength="120" required placeholder="What do you need help with?">
+<label for="vendorSupportMessage">Tell us what happened</label>
+<textarea id="vendorSupportMessage" minlength="10" maxlength="3000" rows="5" required placeholder="Include a service or order reference if relevant."></textarea>
+<button class="dark-btn" id="vendorSupportSubmit" type="submit">Submit Support Request</button>
+<div id="vendorSupportFormMessage" class="notice" role="status" aria-live="polite"></div>
+</form>
+<h3>My Support Requests</h3>
+<div id="vendorSupportTicketsMessage" class="notice">Loading your support requests...</div>
+<div id="vendorSupportTicketsList"></div>
 </section>
 </main>
 
@@ -1032,6 +1042,33 @@ async function revokeVendorApiKey(keyId){
  try{const data=await apiRequest("/api/vendor/api-keys",{method:"DELETE",body:JSON.stringify({keyId})});showMessage("apiKeyMessage",data.message||"API key revoked.");await loadVendorApiKeys()}
  catch(error){showMessage("apiKeyMessage",error.message,true)}
 }
+
+async function loadVendorSupportTickets(){
+ const message=$("vendorSupportTicketsMessage"),list=$("vendorSupportTicketsList");
+ try{
+  const data=await apiRequest("/api/customer/support-tickets");
+  const tickets=data.tickets||[];
+  if(!tickets.length){message.textContent="You have not submitted any support requests yet.";list.innerHTML="";return}
+  message.textContent="Your latest support requests are shown below.";
+  list.innerHTML=tickets.map(function(ticket){
+   return '<article class="panel"><h4>'+walletSafe(ticket.subject)+'</h4><p>'+walletSafe(ticket.message)+'</p><p><strong>Status:</strong> '+walletSafe(readableStatus(ticket.status))+'</p><small>Submitted: '+walletSafe(formatDate(ticket.created_at))+'</small></article>';
+  }).join("");
+ }catch(error){message.textContent=error.message||"Unable to load your support requests."}
+}
+$("vendorSupportForm").addEventListener("submit",async function(event){
+ event.preventDefault();
+ const button=$("vendorSupportSubmit"),notice=$("vendorSupportFormMessage");
+ const subject=$("vendorSupportSubject").value.trim(),message=$("vendorSupportMessage").value.trim();
+ if(subject.length<4||message.length<10){notice.textContent="Enter a subject of at least 4 characters and a message of at least 10 characters.";return}
+ button.disabled=true;button.textContent="Submitting...";notice.textContent="";
+ try{
+  const data=await apiRequest("/api/customer/support-tickets",{method:"POST",body:JSON.stringify({subject,message})});
+  notice.textContent=data.message||"Your support request has been submitted.";
+  $("vendorSupportForm").reset();
+  await loadVendorSupportTickets();
+ }catch(error){notice.textContent=error.message||"Unable to submit your support request."}
+ finally{button.disabled=false;button.textContent="Submit Support Request"}
+});
 
 async function signOut(){
 const button=$("logoutBtn");
