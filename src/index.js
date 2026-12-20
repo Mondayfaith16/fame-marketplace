@@ -3559,7 +3559,7 @@ export default {
         const result = await env.DB.prepare(`
           SELECT t.id, t.user_id, t.subject, t.message, t.status, t.priority,
                  t.created_at, t.updated_at, u.full_name AS customer_name,
-                 u.email AS customer_email
+                 u.email AS customer_email, u.account_type
           FROM support_tickets t
           LEFT JOIN users u ON u.id = t.user_id
           ORDER BY CASE t.priority
