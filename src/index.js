@@ -3952,6 +3952,182 @@ export default {
       }
     }
 
+
+    // CUSTOMER ELECTRICITY AND CABLE TV ORDER CREATION
+    if (path === "/api/customer/direct-bills/orders" && method === "POST") {
+      try {
+        const user=await getSessionUser(request,env);
+        if(!user || user.account_type!=="customer") return jsonError("Customer access required.",403);
+        if(!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
+        if(!env.VTUAGENT_API_KEY) return jsonError("VTUAgent is not configured.",503);
+        const data=await request.json().catch(()=>({}));
+        const service=String(data.serviceType||"").toLowerCase();
+        const phone=String(data.phone||"").replace(/\s+/g,"");
+        if(!["electricity","cabletv"].includes(service)) return jsonError("Choose electricity or cable TV.");
+        if(!/^0[789][01]\d{8}$/.test(phone)) return jsonError("Enter a valid 11-digit Nigerian phone number.");
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_direct_bill_orders (
+            id TEXT PRIMARY KEY,user_id TEXT NOT NULL,service_type TEXT NOT NULL,
+            provider TEXT NOT NULL,account_number TEXT NOT NULL,account_type TEXT,
+            subscriber_name TEXT,package_code TEXT,package_name TEXT,
+            amount_kobo INTEGER NOT NULL,supplier_cost_kobo INTEGER NOT NULL,
+            phone TEXT NOT NULL,payment_reference TEXT UNIQUE,
+            supplier_request_ref TEXT NOT NULL UNIQUE,supplier_transaction_id TEXT,
+            supplier_result TEXT,status TEXT NOT NULL DEFAULT 'pending_payment',
+            failure_reason TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,paid_at TEXT,fulfilled_at TEXT
+          )
+        `).run();
+        let provider="",accountNumber="",accountType=null,subscriberName=null,packageCode=null,packageName=null;
+        let amountKobo=0,supplierCostKobo=0;
+        if(service==="electricity"){
+          provider=String(data.disco||"");
+          accountNumber=String(data.meterNumber||"").trim();
+          accountType=String(data.meterType||"").toLowerCase();
+          amountKobo=Math.round(Number(data.amountNaira)*100);
+          if(!["ikeja-electric","eko-electric","abuja-electric","ibadan-electric","kano-electric","portharcourt-electric","enugu-electric","jos-electric","kaduna-electric","benin-electric"].includes(provider) ||
+             !/^[0-9]{6,20}$/.test(accountNumber) || !["prepaid","postpaid"].includes(accountType) ||
+             !Number.isSafeInteger(amountKobo) || amountKobo<100000 || amountKobo>50000000) return jsonError("Enter valid electricity details and an amount between ₦1,000 and ₦500,000.");
+          const verified=await fetch("https://api.vtuagent.com/v1/electricity/verify",{method:"POST",headers:{Authorization:"Bearer "+env.VTUAGENT_API_KEY,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({disco:provider,meter_number:accountNumber,meter_type:accountType})});
+          const v=await verified.json().catch(()=>({}));
+          if(!verified.ok || v.status!=="successful" || !v.data) return jsonError("The meter could not be verified. Verify it again before ordering.",422);
+          subscriberName=String(v.data.customer_name||"").slice(0,160);
+          supplierCostKobo=amountKobo;
+        } else {
+          provider=String(data.provider||"").toLowerCase();
+          accountNumber=String(data.smartcardNumber||"").trim();
+          packageCode=String(data.packageCode||"").trim();
+          const subscriptionType=String(data.subscriptionType||"renew").toLowerCase();
+          if(!["dstv","gotv","startimes"].includes(provider) || !/^[0-9]{6,20}$/.test(accountNumber) || !packageCode || packageCode.length>160 || !["renew","change"].includes(subscriptionType)) return jsonError("Enter valid cable TV details and choose a package.");
+          const pkg=await env.DB.prepare("SELECT package_name,supplier_price_kobo,customer_price_kobo FROM fame_cable_plan_prices WHERE provider=? AND package_code=? AND is_active=1").bind(provider,packageCode).first();
+          if(!pkg || !Number.isSafeInteger(Number(pkg.customer_price_kobo)) || Number(pkg.customer_price_kobo)<=0) return jsonError("This cable package is not yet available for customer purchase.",409);
+          const verified=await fetch("https://api.vtuagent.com/v1/cabletv/verify",{method:"POST",headers:{Authorization:"Bearer "+env.VTUAGENT_API_KEY,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({product_type:provider,smartcard_number:accountNumber})});
+          const v=await verified.json().catch(()=>({}));
+          if(!verified.ok || v.status!=="successful" || !v.data) return jsonError("The smartcard could not be verified. Verify it again before ordering.",422);
+          subscriberName=String(v.data.customer_name||"").slice(0,160);
+          packageName=String(pkg.package_name||"").slice(0,160);
+          amountKobo=Number(pkg.customer_price_kobo);
+          supplierCostKobo=Number(pkg.supplier_price_kobo);
+        }
+        if(!Number.isSafeInteger(amountKobo)||!Number.isSafeInteger(supplierCostKobo)||amountKobo<supplierCostKobo) return jsonError("The saved selling price is not valid for this supplier cost.",409);
+        const id=crypto.randomUUID();
+        const supplierRef="FAME-BILL-"+crypto.randomUUID();
+        await env.DB.prepare(`
+          INSERT INTO fame_direct_bill_orders
+          (id,user_id,service_type,provider,account_number,account_type,subscriber_name,package_code,package_name,
+           amount_kobo,supplier_cost_kobo,phone,supplier_request_ref,status)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'pending_payment')
+        `).bind(id,user.id,service,provider,accountNumber,accountType,subscriberName,packageCode,packageName,amountKobo,supplierCostKobo,phone,supplierRef).run();
+        return Response.json({success:true,order:{id,service_type:service,provider,account_number:accountNumber,subscriber_name:subscriberName,package_name:packageName,amount_kobo:amountKobo,status:"pending_payment"},message:"Your verified bill order has been created. No payment has been taken."},{headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME direct bill order creation error:",error);
+        return jsonError("Unable to prepare this bill payment.",500);
+      }
+    }
+
+    // FLUTTERWAVE CHECKOUT FOR VERIFIED ELECTRICITY/CABLE TV ORDERS
+    if (path === "/api/customer/direct-bills/checkout" && method === "POST") {
+      try {
+        const user=await getSessionUser(request,env);
+        if(!user || user.account_type!=="customer") return jsonError("Customer access required.",403);
+        if(!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
+        if(env.FAME_BILL_PURCHASES_ENABLED!=="true" || !env.VTUAGENT_API_KEY) return jsonError("Electricity and cable TV payments are not enabled until supplier delivery and wallet readiness are confirmed.",503);
+        if(!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured.",503);
+        const data=await request.json().catch(()=>({}));
+        const order=await env.DB.prepare("SELECT id,amount_kobo,status,payment_reference FROM fame_direct_bill_orders WHERE id=? AND user_id=? LIMIT 1").bind(String(data.orderId||""),user.id).first();
+        if(!order) return jsonError("Bill order not found.",404);
+        if(order.status!=="pending_payment" || order.payment_reference) return jsonError("This order is not available for a new payment attempt.",409);
+        const customer=await env.DB.prepare("SELECT full_name,email,phone FROM users WHERE id=? AND account_type='customer' AND status='active' LIMIT 1").bind(user.id).first();
+        if(!customer?.email) return jsonError("Your customer account details could not be verified.",403);
+        const ref="FAME-BILL-PAY-"+crypto.randomUUID();
+        const reserve=await env.DB.prepare("UPDATE fame_direct_bill_orders SET payment_reference=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND status='pending_payment' AND payment_reference IS NULL").bind(ref,order.id,user.id).run();
+        if(Number(reserve.meta?.changes||0)!==1) return jsonError("A payment attempt already exists.",409);
+        const response=await fetch("https://api.flutterwave.com/v3/payments",{method:"POST",headers:{Authorization:"Bearer "+env.FLW_SECRET_KEY,"Content-Type":"application/json"},body:JSON.stringify({tx_ref:ref,amount:Number(order.amount_kobo)/100,currency:"NGN",redirect_url:url.origin+"/customer.html?payment=return",customer:{email:customer.email,name:customer.full_name,phonenumber:customer.phone||undefined},customizations:{title:"FAME",description:"FAME electricity or cable TV payment"}})});
+        const payload=await response.json().catch(()=>({}));
+        if(!response.ok || payload.status!=="success" || typeof payload.data?.link!=="string" || !payload.data.link.startsWith("https://")){
+          await env.DB.prepare("UPDATE fame_direct_bill_orders SET payment_reference=NULL WHERE id=? AND payment_reference=? AND status='pending_payment'").bind(order.id,ref).run();
+          return jsonError("Flutterwave could not create checkout. Please try again.",502);
+        }
+        return Response.json({success:true,checkoutUrl:payload.data.link,paymentReference:ref},{headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME direct bill checkout error:",error);
+        return jsonError("Unable to start bill payment.",500);
+      }
+    }
+
+    // VERIFY BILL PAYMENT AND SUBMIT EXACTLY ONCE TO VTUAGENT
+    if (path === "/api/customer/direct-bills/verify" && method === "POST") {
+      try {
+        const user=await getSessionUser(request,env);
+        if(!user || user.account_type!=="customer") return jsonError("Customer access required.",403);
+        if(!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
+        if(!env.FLW_SECRET_KEY || !env.VTUAGENT_API_KEY) return jsonError("Payment or supplier service is not configured.",503);
+        const data=await request.json().catch(()=>({}));
+        const ref=String(data.tx_ref||"").trim();
+        if(!ref.startsWith("FAME-BILL-PAY-")) return jsonError("Invalid bill payment reference.");
+        const order=await env.DB.prepare("SELECT * FROM fame_direct_bill_orders WHERE payment_reference=? AND user_id=? LIMIT 1").bind(ref,user.id).first();
+        if(!order) return jsonError("Bill payment not found.",404);
+        if(order.status==="successful" || order.status==="refund_required" || order.status==="refunded") return Response.json({success:true,paymentStatus:"successful",orderStatus:order.status,message:"This bill order has already been processed."},{headers:privateHeaders()});
+        if(order.status!=="pending_payment") return jsonError("This bill order cannot be paid in its current state.",409);
+        const vr=await fetch("https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref="+encodeURIComponent(ref),{headers:{Authorization:"Bearer "+env.FLW_SECRET_KEY,Accept:"application/json"}});
+        const verification=await vr.json().catch(()=>({}));
+        const paid=verification?.data;
+        if(!vr.ok || verification.status!=="success" || !paid) return jsonError("Payment verification is not available yet. Please try again.",502);
+        if(paid.status!=="successful" || paid.tx_ref!==ref || String(paid.currency||"").toUpperCase()!=="NGN" || Math.round(Number(paid.amount)*100)!==Number(order.amount_kobo)) return Response.json({success:false,paymentStatus:"pending",message:"The exact payment has not yet been confirmed."},{status:202,headers:privateHeaders()});
+        const claim=await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='processing',paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND payment_reference=? AND status='pending_payment'").bind(order.id,user.id,ref).run();
+        if(Number(claim.meta?.changes||0)!==1){
+          const latest=await env.DB.prepare("SELECT status FROM fame_direct_bill_orders WHERE id=?").bind(order.id).first();
+          return Response.json({success:true,paymentStatus:"successful",orderStatus:latest?.status||"processing",message:"Payment is confirmed; your bill order is being processed."},{headers:privateHeaders()});
+        }
+        const supplierUrl=order.service_type==="electricity"?"https://api.vtuagent.com/v1/electricity/purchase":"https://api.vtuagent.com/v1/cabletv/purchase";
+        const supplierPayload=order.service_type==="electricity"
+          ? {disco:order.provider,meter_number:order.account_number,meter_type:order.account_type,amount:Number(order.amount_kobo)/100,phone:order.phone,request_ref:order.supplier_request_ref}
+          : {product_type:order.provider,smartcard_number:order.account_number,package_code:order.package_code,amount:Number(order.supplier_cost_kobo)/100,phone:order.phone,subscription_type:"renew",request_ref:order.supplier_request_ref};
+        try{
+          const sr=await fetch(supplierUrl,{method:"POST",headers:{Authorization:"Bearer "+env.VTUAGENT_API_KEY,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(supplierPayload)});
+          const result=await sr.json().catch(()=>({}));
+          if((sr.ok||sr.status===202) && result.status==="successful"){
+            await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='successful',supplier_transaction_id=?,supplier_result=?,fulfilled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(String(result.reference||order.supplier_request_ref),JSON.stringify(result.data||{}).slice(0,4000),order.id).run();
+          }else if(sr.status===202 || result.status==="pending"){
+            // Pending electricity/cable purchases are reconciled by the status route.
+          }else if(sr.status===424 || result.status==="failed"){
+            await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(String(result.message||"Supplier rejected the bill purchase; customer refund review required.").slice(0,500),order.id).run();
+          }
+        }catch(supplierError){console.error("FAME electricity/cable supplier request error:",supplierError)}
+        const final=await env.DB.prepare("SELECT status,supplier_result,failure_reason FROM fame_direct_bill_orders WHERE id=?").bind(order.id).first();
+        return Response.json({success:true,paymentStatus:"successful",orderStatus:final?.status||"processing",supplierResult:final?.status==="successful" && final.supplier_result?JSON.parse(final.supplier_result):null,message:final?.status==="successful"?"Payment confirmed and bill purchase completed.":final?.status==="refund_required"?"Supplier rejected the purchase. FAME support must review your refund.":"Payment confirmed. Your bill purchase is still processing."},{headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME direct bill verification/fulfilment error:",error);
+        return jsonError("Unable to verify or process this bill payment.",500);
+      }
+    }
+
+    // RECONCILE PENDING ELECTRICITY/CABLE PURCHASES; THESE PRODUCTS HAVE NO WEBHOOK
+    if (path === "/api/customer/direct-bills/status" && method === "POST") {
+      try{
+        const user=await getSessionUser(request,env);
+        if(!user || user.account_type!=="customer") return jsonError("Customer access required.",403);
+        if(!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
+        if(!env.VTUAGENT_API_KEY) return jsonError("Supplier service is not configured.",503);
+        const data=await request.json().catch(()=>({}));
+        const order=await env.DB.prepare("SELECT id,status,supplier_request_ref FROM fame_direct_bill_orders WHERE id=? AND user_id=? LIMIT 1").bind(String(data.orderId||""),user.id).first();
+        if(!order) return jsonError("Bill order not found.",404);
+        if(order.status!=="processing") return Response.json({success:true,orderStatus:order.status},{headers:privateHeaders()});
+        const response=await fetch("https://api.vtuagent.com/v1/transaction/status",{method:"POST",headers:{Authorization:"Bearer "+env.VTUAGENT_API_KEY,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({request_ref:order.supplier_request_ref})});
+        const result=await response.json().catch(()=>({}));
+        if((response.ok||response.status===202) && result.status==="successful"){
+          await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='successful',supplier_transaction_id=?,supplier_result=?,fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP,failure_reason=NULL WHERE id=? AND status='processing'").bind(String(result.reference||order.supplier_request_ref),JSON.stringify(result.data||{}).slice(0,4000),order.id).run();
+        }else if(response.status===424 || result.status==="failed"){
+          await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(String(result.message||"Supplier bill purchase failed; refund review required.").slice(0,500),order.id).run();
+        }
+        const latest=await env.DB.prepare("SELECT status,supplier_result,failure_reason FROM fame_direct_bill_orders WHERE id=?").bind(order.id).first();
+        return Response.json({success:true,orderStatus:latest?.status||"processing",supplierResult:latest?.status==="successful"&&latest.supplier_result?JSON.parse(latest.supplier_result):null,message:latest?.status==="successful"?"Bill payment completed.":latest?.status==="refund_required"?"Supplier failed the bill purchase. Refund review is required.":"Bill purchase is still processing."},{headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME bill status reconciliation error:",error);
+        return jsonError("Unable to refresh bill purchase status.",502);
+      }
+    }
+
     // ADMIN VIEW OF DIRECT AIRTIME/DATA ORDERS
     if (path === "/api/admin/direct-vtu/orders" && method === "GET") {
       try {
