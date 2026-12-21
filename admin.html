@@ -671,7 +671,7 @@ function nav(section, updateUrl=true){
     transactions:loadTransactions,
     directVtu:loadDirectVtuOrders,
     directBills:loadDirectBillOrders,
-    additionalServices:()=>{loadEducationPackages();loadEducationOrders();},
+    additionalServices:()=>{loadEducationPackages();loadEducationOrders();loadRechargePinOrders();loadGiftCardRequests();},
     commissions:loadCommissions,
     defaultRate:loadCommissionRates,
     categoryRates:loadCommissionRates,
