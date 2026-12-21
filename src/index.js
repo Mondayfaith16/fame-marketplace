@@ -3116,13 +3116,10 @@ export default {
             })
           });
         } catch (providerError) {
-          console.error("FAME Flutterwave connection error:", providerError);
-          await env.DB.prepare(`
-            UPDATE customer_order_payments
-            SET status = 'failed', updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND status = 'pending'
-          `).bind(paymentId).run();
-          return jsonError("Unable to connect to the payment service. Please try again.", 502);
+          console.error("FAME Flutterwave connection error; checkout outcome is uncertain:", providerError);
+          // Keep the payment pending: the provider may have created the checkout
+          // even if FAME did not receive its response. Do not permit a second charge.
+          return jsonError("We could not confirm whether the payment provider created checkout. This order is temporarily locked against another checkout to prevent duplicate charges. Please contact FAME support before retrying.", 502);
         }
         const providerData = await providerResponse.json().catch(() => ({}));
         const checkoutUrl = providerData?.data?.link;
