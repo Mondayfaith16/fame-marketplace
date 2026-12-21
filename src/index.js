@@ -4972,7 +4972,7 @@ export default {
         const transactionId = String(transaction.id);
         const duplicate = await env.DB.prepare(`
           SELECT id FROM customer_order_payments
-          WHERE provider_transaction_id = ? AND id <> ?
+          WHERE flutterwave_transaction_id = ? AND id <> ?
           UNION ALL
           SELECT id FROM wallet_funding_payments
           WHERE flutterwave_transaction_id = ?
@@ -4988,7 +4988,7 @@ export default {
 
         const update = await env.DB.prepare(`
           UPDATE customer_order_payments
-          SET status = 'failed', provider_transaction_id = ?, updated_at = CURRENT_TIMESTAMP
+          SET status = 'failed', flutterwave_transaction_id = ?, updated_at = CURRENT_TIMESTAMP
           WHERE id = ? AND payment_reference = ? AND provider = 'flutterwave'
             AND status = 'pending' AND (checkout_url IS NULL OR checkout_url = '')
             AND EXISTS (
