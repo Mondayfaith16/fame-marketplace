@@ -2566,7 +2566,17 @@ export default {
                 AND cp.user_id = o.customer_user_id
               ORDER BY cp.created_at DESC
               LIMIT 1
-            ) AS payment_status
+            ) AS payment_status,
+            (
+              SELECT cp.payment_reference
+              FROM customer_order_payments cp
+              WHERE cp.customer_order_id = o.id
+                AND cp.user_id = o.customer_user_id
+                AND cp.provider = 'flutterwave'
+                AND cp.status = 'pending'
+              ORDER BY cp.created_at DESC
+              LIMIT 1
+            ) AS pending_payment_reference
           FROM customer_orders o
           LEFT JOIN vendor_products p ON p.id = o.product_id
           LEFT JOIN vendors v ON v.id = o.vendor_id
