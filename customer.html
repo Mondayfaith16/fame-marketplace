@@ -335,6 +335,15 @@ section[hidden]{display:none!important}
   </section>
 
   <section class="panel" id="fameDataPricesSection">
+    <h2>Airtime & Data Purchases</h2>
+    <p>Enter the phone number that should receive your purchase. You will be redirected to Flutterwave for secure payment.</p>
+    <div class="order-controls">
+      <label for="directVtuPhone">Recipient phone number</label>
+      <input id="directVtuPhone" type="tel" inputmode="numeric" maxlength="11" placeholder="08012345678" autocomplete="tel">
+    </div>
+    <div id="directVtuMessage" class="notice" role="status">Airtime and Data purchases will appear here when FAME prices are available.</div>
+    <h2>My Airtime & Data Orders</h2>
+    <div id="directVtuOrders" class="marketplace"></div>
     <h2>FAME Data Price List</h2>
     <p>Compare both FAME prices. Become a FAME vendor to access the lower vendor price.</p>
     <div id="fameDataPricesMessage" class="notice">Loading data prices...</div>
@@ -654,6 +663,53 @@ async function verifyCableTv(){
   finally{button.disabled=false;button.textContent="Verify Smartcard"}
 }
 
+async function startDirectVtuPurchase(serviceType, item) {
+  const message=document.getElementById("directVtuMessage");
+  const phone=String(document.getElementById("directVtuPhone").value||"").replace(/\\s+/g,"");
+  if(!/^0[789][01]\\d{8}$/.test(phone)){
+    message.textContent="Enter a valid 11-digit Nigerian recipient phone number.";
+    message.className="notice error";
+    return;
+  }
+  message.textContent="Preparing your order and secure payment...";
+  message.className="notice";
+  try{
+    const orderPayload={serviceType,network:item.network,phone};
+    if(serviceType==="data") orderPayload.planId=item.planId;
+    else orderPayload.amountNaira=item.amountNaira;
+    const created=await apiRequest("/api/customer/direct-vtu/orders",{method:"POST",body:JSON.stringify(orderPayload)});
+    const checkout=await apiRequest("/api/customer/direct-vtu/checkout",{method:"POST",body:JSON.stringify({orderId:created.order.id})});
+    if(!checkout.checkoutUrl||!checkout.checkoutUrl.startsWith("https://")) throw new Error("Secure payment link was not returned. Your order has not been paid.");
+    message.textContent="Opening secure payment...";
+    window.location.assign(checkout.checkoutUrl);
+  }catch(error){
+    message.textContent=error.message||"Unable to start this purchase.";
+    message.className="notice error";
+    await loadDirectVtuOrders();
+  }
+}
+
+async function loadDirectVtuOrders(){
+  const container=document.getElementById("directVtuOrders");
+  if(!container) return;
+  container.replaceChildren();
+  try{
+    const result=await apiRequest("/api/customer/direct-vtu/orders");
+    const orders=Array.isArray(result.orders)?result.orders:[];
+    if(!orders.length){container.textContent="You have no Airtime or Data orders yet.";return}
+    orders.forEach(order=>{
+      const card=document.createElement("article");card.className="order-card";
+      const title=document.createElement("h3");
+      title.textContent=String(order.network||"").toUpperCase()+" · "+(order.service_type==="data"?(order.plan_name||"Data"):("Airtime "+formatNaira(order.face_value_kobo)));
+      card.appendChild(title);
+      const phone=document.createElement("p");phone.textContent="Recipient: "+order.recipient_phone;card.appendChild(phone);
+      const amount=document.createElement("p");amount.textContent="Amount: "+formatNaira(order.amount_kobo);card.appendChild(amount);
+      const status=document.createElement("p");status.className="status";status.textContent=formatStatus(order.status);card.appendChild(status);
+      container.appendChild(card);
+    });
+  }catch(error){container.textContent=error.message||"Unable to load Airtime and Data orders."}
+}
+
 async function loadFameAirtimePrices(){
   const message=document.getElementById("fameAirtimePricesMessage"),container=document.getElementById("fameAirtimePrices");
   message.textContent="Loading FAME airtime prices...";container.replaceChildren();
@@ -667,7 +723,9 @@ async function loadFameAirtimePrices(){
       const title=document.createElement("h3");title.textContent=network+" · ₦"+Number(item.amount_naira).toLocaleString("en-NG")+" Airtime";card.appendChild(title);
       const vendor=document.createElement("p");vendor.textContent="Vendor price: ₦"+(Number(item.vendor_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(vendor);
       const customer=document.createElement("p");customer.textContent="Customer price: ₦"+(Number(item.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(customer);
-      const note=document.createElement("p");note.textContent="Become a FAME vendor to access the lower vendor price.";card.appendChild(note);container.appendChild(card);
+      const note=document.createElement("p");note.textContent="Become a FAME vendor to access the lower vendor price.";card.appendChild(note);
+      const buy=document.createElement("button");buy.className="gold-button order-button";buy.textContent="Buy Airtime";buy.addEventListener("click",()=>startDirectVtuPurchase("airtime",{network:String(item.network||"").toLowerCase(),amountNaira:Number(item.amount_naira)}));card.appendChild(buy);
+      container.appendChild(card);
     });
   }catch(error){message.textContent=error.message||"Unable to load FAME airtime prices."}
 }
@@ -706,6 +764,7 @@ async function loadFameDataPrices(){
       const vendor=document.createElement("p");vendor.textContent="Vendor price: ₦"+(Number(plan.vendor_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(vendor);
       const customer=document.createElement("p");customer.textContent="Customer price: ₦"+(Number(plan.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(customer);
       const note=document.createElement("p");note.textContent="Become a FAME vendor to buy at the lower vendor price.";card.appendChild(note);
+      const buy=document.createElement("button");buy.className="gold-button order-button";buy.textContent="Buy Data";buy.addEventListener("click",()=>startDirectVtuPurchase("data",{network:String(plan.network||"").toLowerCase(),planId:String(plan.plan_id||"")}));card.appendChild(buy);
       container.appendChild(card);
     });
   }catch(error){message.textContent=error.message||"Unable to load FAME data prices."}
@@ -1285,19 +1344,23 @@ async function verifyReturnedPayment() {
   showPaymentNotice("Checking your payment securely. Please wait...", "");
 
   try {
-    const result = await apiRequest("/api/customer/payments/verify", {
+    const isDirectVtu = txRef.startsWith("FAME-DVTU-");
+    const result = await apiRequest(isDirectVtu ? "/api/customer/direct-vtu/verify" : "/api/customer/payments/verify", {
       method:"POST",
       body:JSON.stringify({tx_ref:txRef})
     });
 
     if (result.success && result.paymentStatus === "successful") {
       showPaymentNotice(
-        "Payment confirmed successfully. Your FAME order has been updated.",
+        isDirectVtu
+          ? "Payment confirmed. Your Airtime/Data order is recorded and awaiting automatic supplier delivery."
+          : "Payment confirmed successfully. Your FAME order has been updated.",
         "success"
       );
+      if (isDirectVtu) await loadDirectVtuOrders();
     } else {
       showPaymentNotice(
-        result.message || "Payment has not yet been confirmed. Please refresh My Orders or try again shortly. Do not pay again until you check your order status.",
+        result.message || "Payment has not yet been confirmed. Please refresh your order history and check again. Do not pay again until you check the order status.",
         "error"
       );
     }
@@ -1422,6 +1485,7 @@ async function initializeDashboard() {
   await loadMarketplace();
   await loadFameDataPrices();
   await loadFameAirtimePrices();
+  await loadDirectVtuOrders();
   await loadFameCablePrices();
   await loadElectricityProviders();
   await loadOrders();
