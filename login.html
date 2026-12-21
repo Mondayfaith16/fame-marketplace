@@ -1,175 +1,72 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>(function(){try{var t=localStorage.getItem("fame_website_theme");if(["automatic","light","dark"].includes(t))document.documentElement.setAttribute("data-fame-theme",t);else document.documentElement.setAttribute("data-fame-theme","automatic")}catch(e){document.documentElement.setAttribute("data-fame-theme","automatic")}})();</script>
-<link rel="stylesheet" href="/fame-theme.css">
-
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="FAME account login">
+<meta name="theme-color" content="#54208B">
 <title>Login | FAME</title>
 <style>
-:root {
-  --purple:#54208B;
-  --gold:#D4AF37;
-  --black:#080808;
-  --white:#FFFFFF;
-}
-* {box-sizing:border-box}
-body {
-  margin:0;
-  padding:25px 15px;
-  background:var(--black);
-  color:var(--white);
-  font-family:Arial,sans-serif;
-}
-.container {
-  max-width:430px;
-  margin:65px auto;
-  padding:30px 22px;
-  background:#17121D;
-  border:1px solid var(--gold);
-  border-radius:12px;
-}
-.logo {
-  text-align:center;
-  color:var(--gold);
-  font-size:30px;
-  font-weight:bold;
-  letter-spacing:3px;
-}
-h2 {text-align:center}
-p {
-  text-align:center;
-  font-size:14px;
-  line-height:1.6;
-}
-label {
-  display:block;
-  margin:18px 0 7px;
-  font-size:14px;
-}
-input {
-  width:100%;
-  padding:14px;
-  border:1px solid var(--gold);
-  border-radius:5px;
-  background:var(--black);
-  color:var(--white);
-  font-size:15px;
-}
-button {
-  width:100%;
-  padding:15px;
-  margin-top:25px;
-  border:0;
-  border-radius:5px;
-  background:var(--gold);
-  color:var(--black);
-  font-weight:bold;
-  cursor:pointer;
-}
-button:disabled {
-  opacity:.6;
-  cursor:not-allowed;
-}
-a {color:var(--gold)}
+*{box-sizing:border-box}
+html,body{min-height:100%;margin:0}
+body{min-height:100vh;padding:24px 16px;background:#f5f1fa!important;color:#21172b!important;font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center}
+.login-card{display:block;width:100%;max-width:430px;margin:auto;padding:30px 24px;background:#fff!important;color:#21172b!important;border:2px solid #D4AF37;border-radius:14px;box-shadow:0 12px 35px rgba(35,16,55,.14)}
+.logo{text-align:center;color:#54208B;font-size:32px;font-weight:800;letter-spacing:2px}
+h1{text-align:center;font-size:25px;margin:20px 0 8px;color:#21172b}
+.intro{text-align:center;color:#62586c;line-height:1.5;font-size:14px;margin:0 0 24px}
+label{display:block;margin:17px 0 7px;font-size:14px;font-weight:700;color:#21172b}
+input{display:block;width:100%;min-height:48px;padding:13px;border:1px solid #b9a9c9;border-radius:7px;background:#fff!important;color:#21172b!important;font-size:16px}
+input:focus{outline:2px solid #54208B;outline-offset:1px}
+button{display:block;width:100%;min-height:49px;margin-top:24px;border:0;border-radius:7px;background:#54208B!important;color:#fff!important;font-size:15px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.65}
+.message{display:none;margin-top:16px;padding:11px;border-radius:7px;background:#fff0f0;color:#8b1e1e;font-size:14px;line-height:1.5}
+.links{text-align:center;font-size:14px;line-height:1.8;margin:20px 0 0;color:#62586c}
+a{color:#54208B;font-weight:700}
 </style>
 </head>
 <body>
-<div class="container">
+<main class="login-card">
   <div class="logo">♛ FAME</div>
-  <h2>Welcome Back</h2>
-  <p>Sign in to access your FAME account.</p>
-
+  <h1>Welcome Back</h1>
+  <p class="intro">Sign in to access your FAME account.</p>
   <form id="loginForm">
     <label for="email">Email Address</label>
-    <input type="email" id="email" name="email"
-      placeholder="Enter your email"
-      autocomplete="username" required>
-
+    <input type="email" id="email" name="email" placeholder="Enter your email" autocomplete="username" required>
     <label for="password">Password</label>
-    <input type="password" id="password" name="password"
-      placeholder="Enter your password"
-      autocomplete="current-password" required>
-
+    <input type="password" id="password" name="password" placeholder="Enter your password" autocomplete="current-password" required>
     <button type="submit">SIGN IN</button>
+    <div id="loginMessage" class="message" role="alert" aria-live="polite"></div>
   </form>
-
-  <p><a href="#">Forgot Password?</a></p>
-  <p>Don't have an account? <a href="register.html">Create one</a></p>
-</div>
-
+  <p class="links">Don't have an account? <a href="/register.html">Create one</a></p>
+</main>
 <script>
-const loginParams = new URLSearchParams(window.location.search);
-
-function getSafeReturnUrl() {
-  const next = loginParams.get("next");
-
-  if (!next) return null;
-
-  try {
-    const destination = new URL(next, window.location.origin);
-
-    if (
-      destination.origin !== window.location.origin ||
-      !destination.pathname.startsWith("/") ||
-      destination.pathname.startsWith("//")
-    ) {
-      return null;
+(function(){
+  const form=document.getElementById("loginForm");
+  const message=document.getElementById("loginMessage");
+  form.addEventListener("submit",async function(event){
+    event.preventDefault();
+    const button=form.querySelector('button[type="submit"]');
+    button.disabled=true;
+    button.textContent="SIGNING IN...";
+    message.style.display="none";
+    try{
+      const response=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:form.elements.email.value.trim(),password:form.elements.password.value})});
+      const result=await response.json();
+      if(!response.ok||!result.success){
+        message.textContent=result.message||"Login failed. Please check your details.";
+        message.style.display="block";
+        return;
+      }
+      window.location.replace(result.redirectTo||"/customer.html");
+    }catch(error){
+      message.textContent="Unable to connect to FAME. Please check your internet connection and try again.";
+      message.style.display="block";
+    }finally{
+      button.disabled=false;
+      button.textContent="SIGN IN";
     }
-
-    return destination.pathname + destination.search + destination.hash;
-  } catch {
-    return null;
-  }
-}
-
-document.getElementById("loginForm").addEventListener("submit", async function(event) {
-  event.preventDefault();
-
-  const form = event.target;
-  const button = form.querySelector('button[type="submit"]');
-
-  button.disabled = true;
-  button.textContent = "SIGNING IN...";
-
-  try {
-    const response = await fetch("/api/login", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        email: form.elements.email.value.trim(),
-        password: form.elements.password.value
-      })
-    });
-
-    const result = await response.json();
-
-    if (!response.ok || !result.success) {
-      alert(result.message || "Login failed.");
-      return;
-    }
-
-    const returnUrl = getSafeReturnUrl();
-
-    if (returnUrl) {
-      window.location.replace(returnUrl);
-    } else {
-      window.location.replace(result.redirectTo || "/customer.html");
-    }
-
-  } catch (error) {
-    alert("Unable to connect. Please try again.");
-  } finally {
-    button.disabled = false;
-    button.textContent = "SIGN IN";
-  }
-});
+  });
+})();
 </script>
-
-<script src="/fame-theme.js" defer></script>
 </body>
 </html>
