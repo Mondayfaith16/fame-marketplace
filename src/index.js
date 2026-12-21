@@ -4845,8 +4845,8 @@ export default {
             LEFT JOIN vendors v ON v.id = t.vendor_id
             LEFT JOIN vendor_products p ON p.id = t.product_id
             ORDER BY t.created_at DESC LIMIT 200
-          `).all()
-          ,env.DB.prepare(`
+          `).all(),
+          env.DB.prepare(`
             SELECT wfp.id, wfp.payment_reference, wfp.provider,
                    wfp.amount_kobo, wfp.currency, wfp.status,
                    wfp.created_at, wfp.verified_at,
