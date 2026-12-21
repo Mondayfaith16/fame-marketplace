@@ -320,9 +320,18 @@ export default {
             method: "GET",
             headers: { Authorization: "Bearer " + env.IACAFE_API_KEY, Accept: "application/json" }
           });
-          const payload = await response.json().catch(() => ({}));
+          const responseText = await response.text();
+          let payload = {};
+          try { payload = JSON.parse(responseText); } catch {}
           if (!response.ok || payload.success !== true || !Array.isArray(payload.data?.plans)) {
-            return { network: network.name, available: false, plans: [], error: "Supplier catalogue unavailable for this network." };
+            const supplierMessage = String(payload.message || payload.error || payload.detail || "").replace(/[\\r\\n\\t]+/g, " ").slice(0, 180);
+            return {
+              network: network.name,
+              available: false,
+              plans: [],
+              error: "Supplier returned HTTP " + response.status + (supplierMessage ? ": " + supplierMessage : "."),
+              httpStatus: response.status
+            };
           }
           const plans = payload.data.plans
             .filter(plan => plan && Number.isSafeInteger(Number(plan.data_plan)) && String(plan.name || "").trim() && Number.isFinite(Number(plan.price)) && Number(plan.price) > 0)
