@@ -5896,28 +5896,82 @@ export default {
         return jsonError("Unable to review this withdrawal request.", 500);
       }
     }
-    // MARK AN APPROVED VENDOR WITHDRAWAL AS PAID AFTER VERIFIED BANK TRANSFER
+    // RECORD A VERIFIED BANK TRANSFER AGAINST AN APPROVED WITHDRAWAL
     if (path === "/api/admin/withdrawals/paid" && method === "POST") {
       try {
         const user = await requireAdmin(request, env);
         if (!user) return jsonError("Administrator access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
-        const data = await request.json(), id = String(data.withdrawalId || "").trim(), payoutReference = String(data.payoutReference || "").trim();
-        if (!id || !payoutReference || payoutReference.length > 120) return jsonError("Enter the withdrawal ID and actual bank transfer reference.");
-        const withdrawal = await env.DB.prepare("SELECT w.id, w.user_id, w.wallet_id, w.amount_kobo, w.status, u.account_type FROM withdrawal_requests w LEFT JOIN users u ON u.id = w.user_id WHERE w.id=? LIMIT 1").bind(id).first();
-        if (!withdrawal || !["approved","processing"].includes(withdrawal.status)) return jsonError("Only an approved or processing withdrawal can be marked paid.", 409);
+        const data = await request.json();
+        const id = String(data.withdrawalId || "").trim();
+        const payoutReference = String(data.payoutReference || "").trim();
+        if (!id || id.length > 100 || payoutReference.length < 4 || payoutReference.length > 120 || /[\\u0000-\\u001f\\u007f]/.test(payoutReference)) {
+          return jsonError("Enter a valid withdrawal ID and actual bank transfer reference.");
+        }
+        const withdrawal = await env.DB.prepare(`
+          SELECT w.id, w.user_id, w.wallet_id, w.amount_kobo, w.status,
+                 u.account_type
+          FROM withdrawal_requests w
+          INNER JOIN users u ON u.id = w.user_id
+          WHERE w.id = ? LIMIT 1
+        `).bind(id).first();
+        if (!withdrawal || !["customer", "vendor"].includes(withdrawal.account_type)) {
+          return jsonError("Withdrawal request or account type could not be verified.", 404);
+        }
+        if (!["approved", "processing"].includes(withdrawal.status)) {
+          return jsonError("Only an approved or processing withdrawal can be recorded as paid.", 409);
+        }
+        if (!Number.isSafeInteger(Number(withdrawal.amount_kobo)) || Number(withdrawal.amount_kobo) <= 0 || !withdrawal.wallet_id) {
+          return jsonError("The withdrawal amount or wallet record is invalid. Contact support.", 409);
+        }
+        const duplicateReference = await env.DB.prepare(`
+          SELECT id FROM withdrawal_requests
+          WHERE payout_reference = ? AND id <> ? LIMIT 1
+        `).bind(payoutReference, id).first();
+        if (duplicateReference) return jsonError("This bank transfer reference is already recorded against another withdrawal.", 409);
+
+        const ledgerReference = "FAME-" + (withdrawal.account_type === "customer" ? "CUSTOMER" : "VENDOR") + "-WITHDRAWAL-" + id;
+        const description = withdrawal.account_type === "customer" ? "Customer wallet withdrawal paid" : "Vendor withdrawal paid";
         const results = await env.DB.batch([
-          env.DB.prepare(`INSERT OR IGNORE INTO wallet_transactions (id, wallet_id, user_id, transaction_type, amount_kobo, status, reference, description)
-            SELECT ?, wallet_id, user_id, 'withdrawal', ?, 'successful', ?, ? FROM withdrawal_requests
-            WHERE id=? AND status IN ('approved','processing')`).bind(crypto.randomUUID(), withdrawal.amount_kobo, "FAME-" + (withdrawal.account_type === "customer" ? "CUSTOMER" : "VENDOR") + "-WITHDRAWAL-" + id, withdrawal.account_type === "customer" ? "Customer wallet withdrawal paid" : "Vendor withdrawal paid", id),
-          env.DB.prepare("UPDATE withdrawal_requests SET status='paid', payout_reference=? WHERE id=? AND status IN ('approved','processing')").bind(payoutReference, id)
+          env.DB.prepare(`
+            INSERT OR IGNORE INTO wallet_transactions
+              (id, wallet_id, user_id, transaction_type, amount_kobo, status, reference, description)
+            SELECT ?, ?, ?, 'withdrawal', ?, 'successful', ?, ?
+            FROM withdrawal_requests
+            WHERE id = ? AND status IN ('approved', 'processing')
+          `).bind(crypto.randomUUID(), withdrawal.wallet_id, withdrawal.user_id, withdrawal.amount_kobo, ledgerReference, description, id),
+          env.DB.prepare(`
+            UPDATE withdrawal_requests
+            SET status = 'paid', payout_reference = ?
+            WHERE id = ? AND status IN ('approved', 'processing')
+              AND NOT EXISTS (
+                SELECT 1 FROM withdrawal_requests other
+                WHERE other.payout_reference = ? AND other.id <> ?
+              )
+              AND EXISTS (
+                SELECT 1 FROM wallet_transactions wt
+                WHERE wt.wallet_id = ? AND wt.user_id = ?
+                  AND wt.transaction_type = 'withdrawal'
+                  AND wt.amount_kobo = ? AND wt.status = 'successful'
+                  AND wt.reference = ?
+              )
+          `).bind(payoutReference, id, payoutReference, id, withdrawal.wallet_id, withdrawal.user_id, withdrawal.amount_kobo, ledgerReference)
         ]);
-        if (Number(results[1]?.meta?.changes || 0) !== 1) return jsonError("The vendor withdrawal payment could not be confirmed. Refresh and check its status.", 409);
-        await auditInsert(env, user.id, withdrawal.account_type === "customer" ? "customer_withdrawal_paid" : "vendor_withdrawal_paid", "withdrawal", id, { amountKobo: withdrawal.amount_kobo, payoutReference }).run();
-        return Response.json({ success: true, message: "Withdrawal marked paid and recorded in the wallet ledger." }, { headers: privateHeaders() });
+        if (Number(results[1]?.meta?.changes || 0) !== 1) {
+          return jsonError("The payout could not be reconciled to a unique wallet ledger entry. Refresh and investigate before retrying.", 409);
+        }
+        await auditInsert(env, user.id,
+          withdrawal.account_type === "customer" ? "customer_withdrawal_paid" : "vendor_withdrawal_paid",
+          "withdrawal", id,
+          { amountKobo: withdrawal.amount_kobo, payoutReference, ledgerReference }
+        ).run();
+        return Response.json({
+          success: true,
+          message: "Verified transfer reference recorded and matched to the wallet withdrawal ledger."
+        }, { headers: privateHeaders() });
       } catch (error) {
-        console.error("FAME withdrawal paid error:", error);
-        return jsonError("Unable to record this withdrawal payment.", 500);
+        console.error("FAME withdrawal reconciliation error:", error);
+        return jsonError("Unable to reconcile this withdrawal payment.", 500);
       }
     }
 
