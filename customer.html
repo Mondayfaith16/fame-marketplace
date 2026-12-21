@@ -396,17 +396,28 @@ main>section{margin-bottom:28px}
 
   <section class="panel" id="airtimeToCashSection">
     <h2>Airtime-to-Cash</h2>
-    <p>Exchange eligible unused airtime for money credited to your FAME wallet.</p>
-    <div class="notice" role="status">Airtime conversion is being prepared. FAME is still reviewing authorised conversion partners, supported networks, conversion rates, transaction limits and payout controls.</div>
-    <h3>How it will work</h3>
+    <p>Prepare the details for exchanging eligible unused airtime into your FAME wallet.</p>
+    <label for="airtimeCashNetwork">Mobile network</label>
+    <select id="airtimeCashNetwork">
+      <option value="">Choose network</option>
+      <option value="mtn">MTN</option><option value="airtel">Airtel</option>
+      <option value="glo">Glo</option><option value="9mobile">9mobile</option>
+    </select>
+    <label for="airtimeCashPhone">Phone number holding the airtime</label>
+    <input id="airtimeCashPhone" type="tel" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="Enter 11-digit phone number">
+    <label for="airtimeCashAmount">Airtime amount (₦)</label>
+    <input id="airtimeCashAmount" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Enter airtime amount">
+    <div id="airtimeCashSummary" class="notice" role="status">Choose your network and enter the phone number and airtime amount.</div>
+    <div class="notice" role="status">Preparation only. FAME has not activated an authorised airtime conversion partner or confirmed conversion rates and limits. No transfer instructions, payout quote or order will be issued here.</div>
+    <h3>How it will work after activation</h3>
     <ol>
-      <li>Select your mobile network and enter the airtime amount.</li>
-      <li>Receive the verified instructions for transferring airtime.</li>
-      <li>FAME confirms the transfer with its approved provider.</li>
-      <li>Your confirmed payout is credited to your FAME wallet, less any disclosed service charge.</li>
+      <li>Choose a supported network and enter the airtime amount.</li>
+      <li>Receive verified transfer instructions from FAME's authorised partner.</li>
+      <li>The partner confirms the airtime transfer.</li>
+      <li>Your confirmed payout is credited to your FAME wallet after the disclosed service charge.</li>
     </ol>
-    <p class="notice">Not active yet. Do not transfer airtime to any number claiming to represent FAME. No airtime or payment details are collected on this page.</p>
-    <button class="gold-button" type="button" disabled aria-disabled="true" style="width:100%">Airtime-to-Cash — Coming Soon</button>
+    <p class="notice">Do not transfer airtime to any phone number or account claiming to represent FAME. Never share your SIM PIN, OTP or account password.</p>
+    <button class="gold-button" id="airtimeCashContinueButton" type="button" disabled aria-disabled="true" style="width:100%">Airtime-to-Cash — Setup Pending</button>
   </section>
 
   <section class="panel" id="posAgentsSection">
@@ -567,6 +578,30 @@ main>section{margin-bottom:28px}
 <footer>YOUR SERVICE. YOUR CHOICE. YOUR FAME.</footer>
 
 <script>
+function updateAirtimeCashSummary(){
+  const network=document.getElementById("airtimeCashNetwork");
+  const phone=document.getElementById("airtimeCashPhone");
+  const amount=document.getElementById("airtimeCashAmount");
+  const summary=document.getElementById("airtimeCashSummary");
+  if(!summary)return;
+  const digits=String(phone?.value||"").replace(/\\D/g,"");
+  const value=Number(amount?.value);
+  if(!network?.value||!phone?.value||!amount?.value){
+    summary.textContent="Choose your network and enter the phone number and airtime amount.";
+    return;
+  }
+  if(!/^0[789][01]\\d{8}$/.test(digits)||!Number.isSafeInteger(value)||value<1||value>1000000){
+    summary.textContent="Enter a valid Nigerian 11-digit phone number and an amount between ₦1 and ₦1,000,000.";
+    return;
+  }
+  summary.textContent=network.selectedOptions[0].textContent+" · "+digits+" · ₦"+value.toLocaleString("en-NG")+". Preparation only; no conversion quote or transfer instruction is available.";
+}
+["airtimeCashNetwork","airtimeCashPhone","airtimeCashAmount"].forEach(id=>{
+  const element=document.getElementById(id);
+  element?.addEventListener(element.tagName==="SELECT"?"change":"input",updateAirtimeCashSummary);
+});
+updateAirtimeCashSummary();
+
 function updateGiftCardSummary() {
   const action=document.getElementById("giftCardAction");
   const brand=document.getElementById("giftCardBrand");
