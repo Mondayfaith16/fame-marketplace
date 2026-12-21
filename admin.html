@@ -394,6 +394,11 @@ th,td{padding:14px 12px;line-height:1.5}
           </tbody>
         </table>
       </div>
+      <h3>Customer Gift Card Requests</h3>
+      <p class="muted">Review buy/sell enquiries. Gift card codes, PINs and redemption links are never collected or displayed here. Status updates do not send payments or payouts.</p>
+      <div class="toolbar"><button type="button" onclick="loadGiftCardRequests()">Refresh Gift Card Requests</button></div>
+      <p id="giftCardRequestsAdminMessage" class="notice" role="status">Gift card requests have not been loaded.</p>
+      <div class="table-wrap"><table id="giftCardRequestsAdminTable"><thead><tr><th>Customer</th><th>Request</th><th>Region / Currency</th><th>Face Value</th><th>Quantity</th><th>Status</th><th>Admin Note</th><th>Created</th><th>Action</th></tr></thead><tbody><tr><td colspan="9">Not loaded yet.</td></tr></tbody></table></div>
       <h3>AccessVtu Supplier Wallet</h3>
       <p class="muted">Check the live AccessVtu supplier wallet balance securely. This is read-only and does not fund the supplier account or make purchases.</p>
       <div class="toolbar"><button type="button" onclick="loadAccessVtuWallet()">Check AccessVtu Wallet Balance</button></div>
@@ -919,6 +924,40 @@ async function loadEducationOrders(){
     message.textContent=error.message||"Unable to load Exam PIN orders.";
     message.className="notice error";
   }
+}
+
+async function loadGiftCardRequests(){
+  const message=$("giftCardRequestsAdminMessage");
+  if(!message)return;
+  message.textContent="Loading gift card requests...";
+  try{
+    const result=await api("/api/admin/gift-cards/requests");
+    const requests=Array.isArray(result.requests)?result.requests:[];
+    setRows("giftCardRequestsAdminTable",requests.map(item=>{
+      const action=["completed","rejected"].includes(item.status)?"—":
+        '<button onclick="updateGiftCardRequest(\''+esc(item.id)+'\')">Update</button>';
+      return '<tr><td>'+esc(item.customer_name||item.customer_email||"Customer")+'<small>'+esc(item.customer_email||"")+'</small></td>'+
+        '<td>'+esc(String(item.action||"").toUpperCase())+' · '+esc(item.brand)+'</td>'+
+        '<td>'+esc(String(item.region||"").toUpperCase())+' · '+esc(item.currency)+'</td>'+
+        '<td>'+esc(item.face_value)+'</td><td>'+esc(item.quantity)+'</td>'+
+        '<td>'+statusBadge(item.status)+'</td><td>'+esc(item.admin_note||"—")+'</td>'+
+        '<td>'+esc(item.created_at||"")+'</td><td>'+action+'</td></tr>';
+    }).join(""));
+    message.textContent=requests.length?requests.length+" gift card request(s) found.":"No gift card requests yet.";
+  }catch(error){message.textContent=error.message||"Unable to load gift card requests.";message.className="notice error";}
+}
+async function updateGiftCardRequest(requestId){
+  const status=prompt("Enter status: reviewing, awaiting_customer, accepted, rejected or completed");
+  if(!status)return;
+  const allowed=["reviewing","awaiting_customer","accepted","rejected","completed"];
+  if(!allowed.includes(status.trim().toLowerCase())){showMessage("Choose one of the listed statuses.","error");return;}
+  const adminNote=prompt("Optional internal admin note (do not enter card codes or PINs).")||"";
+  try{
+    const result=await api("/api/admin/gift-cards/requests/update",{method:"POST",body:JSON.stringify({requestId,status:status.trim().toLowerCase(),adminNote})});
+    showMessage(result.message||"Gift card request updated.");
+    await loadGiftCardRequests();
+    await loadAuditLogs();
+  }catch(error){showMessage(error.message||"Unable to update gift card request.","error");}
 }
 
 async function loadRechargePinOrders(){
