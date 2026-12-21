@@ -504,6 +504,34 @@ export default {
       }
     }
 
+    // RECORD AN ADMIN-CONFIRMED RECHARGE PIN REFUND. This records evidence only; it does not send money.
+    if (path === "/api/admin/recharge-pins/refund-complete" && method === "POST") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json().catch(() => ({}));
+        const orderId = String(data.orderId || "").trim();
+        const refundReference = String(data.refundReference || "").trim();
+        if (!orderId || orderId.length > 100) return jsonError("A valid Recharge PIN order ID is required.");
+        if (refundReference.length < 4 || refundReference.length > 150) return jsonError("Enter the actual customer refund transfer reference.");
+        await ensureRechargePinOrdersTable(env);
+        const order = await env.DB.prepare("SELECT id, status, amount_kobo FROM fame_recharge_pin_orders WHERE id = ? LIMIT 1").bind(orderId).first();
+        if (!order) return jsonError("Recharge PIN order not found.", 404);
+        if (order.status !== "refund_required") return jsonError("Only Recharge PIN orders marked for refund review can be completed.", 409);
+        const details = JSON.stringify({ amountKobo: order.amount_kobo, refundReference });
+        const results = await env.DB.batch([
+          env.DB.prepare("UPDATE fame_recharge_pin_orders SET status = 'refunded', refund_reference = ?, failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'refund_required'").bind(refundReference, "Customer refund completed. Reference: " + refundReference, orderId),
+          auditInsert(env, admin.id, "recharge_pin_refund_completed", "recharge_pin_order", orderId, details)
+        ]);
+        if (Number(results?.[0]?.meta?.changes || 0) !== 1) return jsonError("This refund was already updated. Refresh the order list.", 409);
+        return Response.json({ success: true, message: "Customer refund completion recorded. FAME did not transfer money." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Recharge PIN refund record error:", error);
+        return jsonError("Unable to record the Recharge PIN refund completion.", 500);
+      }
+    }
+
     // CUSTOMER-SAFE ACCESSVTU AIRTIME PIN NETWORKS. Read-only; never returns supplier costs.
     if (path === "/api/customer/accessvtu/pin-networks" && method === "GET") {
       try {
