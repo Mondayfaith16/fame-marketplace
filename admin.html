@@ -394,7 +394,12 @@ th,td{padding:14px 12px;line-height:1.5}
           </tbody>
         </table>
       </div>
-      <h3>Customer Airtime-to-Cash Enquiries</h3>
+      <h3>POS & Agent Service Applications</h3>
+      <p class="muted">Review customer interest only. Do not request identity documents, bank details, OTPs or fees here. Shortlisting does not grant provider approval or agent-banking authority.</p>
+      <div class="toolbar"><button type="button" onclick="loadPosAgentApplications()">Refresh Agent Applications</button></div>
+      <p id="posAgentApplicationsAdminMessage" class="notice" role="status">Agent applications have not been loaded.</p>
+      <div class="table-wrap"><table id="posAgentApplicationsAdminTable"><thead><tr><th>Customer</th><th>Service</th><th>Applicant Type</th><th>Operating Location</th><th>Status</th><th>Admin Note</th><th>Created</th><th>Action</th></tr></thead><tbody><tr><td colspan="8">Not loaded yet.</td></tr></tbody></table></div>
+      <h3>Customer Airtime-to-Cash Enquiries</h3>      <h3>Customer Airtime-to-Cash Enquiries</h3>
       <p class="muted">Manual enquiry review only. Contact numbers are encrypted in the database and decrypted only for authenticated administrators. Status updates do not initiate airtime transfers or credit wallets.</p>
       <div class="toolbar"><button type="button" onclick="loadAirtimeCashRequests()">Refresh Airtime-to-Cash Enquiries</button></div>
       <p id="airtimeCashRequestsAdminMessage" class="notice" role="status">Airtime-to-cash enquiries have not been loaded.</p>
@@ -676,7 +681,7 @@ function nav(section, updateUrl=true){
     transactions:loadTransactions,
     directVtu:loadDirectVtuOrders,
     directBills:loadDirectBillOrders,
-    additionalServices:()=>{loadEducationPackages();loadEducationOrders();loadRechargePinOrders();loadGiftCardRequests();loadAirtimeCashRequests();},
+    additionalServices:()=>{loadEducationPackages();loadEducationOrders();loadRechargePinOrders();loadGiftCardRequests();loadAirtimeCashRequests();loadPosAgentApplications();},
     commissions:loadCommissions,
     defaultRate:loadCommissionRates,
     categoryRates:loadCommissionRates,
@@ -931,7 +936,41 @@ async function loadEducationOrders(){
   }
 }
 
-async function loadAirtimeCashRequests(){
+async function loadPosAgentApplications(){
+  const message=$("posAgentApplicationsAdminMessage");
+  if(!message)return;
+  message.textContent="Loading agent-service applications...";
+  try{
+    const result=await api("/api/admin/pos-agent/applications");
+    const applications=Array.isArray(result.applications)?result.applications:[];
+    const labels={pos:"POS / card payments",cash:"Cash in / cash out",transfers:"Bank transfers",bills:"Bill payments",all:"All agent services"};
+    setRows("posAgentApplicationsAdminTable",applications.map(item=>{
+      const action=["declined","closed"].includes(item.status)?"—":
+        '<button onclick="updatePosAgentApplication(\''+esc(item.id)+'\')">Update</button>';
+      return '<tr><td>'+esc(item.customer_name||item.customer_email||"Customer")+'<small>'+esc(item.customer_email||"")+'</small></td>'+
+        '<td>'+esc(labels[item.service_interest]||item.service_interest)+'</td>'+
+        '<td>'+esc(item.applicant_type==="business"?"Registered business":"Individual")+'</td>'+
+        '<td>'+esc(item.operating_location)+'</td><td>'+statusBadge(item.status)+'</td>'+
+        '<td>'+esc(item.admin_note||"—")+'</td><td>'+esc(item.created_at||"")+'</td><td>'+action+'</td></tr>';
+    }).join(""));
+    message.textContent=applications.length?applications.length+" agent-service application(s) found.":"No agent-service applications yet.";
+  }catch(error){message.textContent=error.message||"Unable to load agent-service applications.";message.className="notice error";}
+}
+async function updatePosAgentApplication(applicationId){
+  const status=prompt("Enter status: reviewing, awaiting_customer, shortlisted, declined or closed");
+  if(!status)return;
+  const allowed=["reviewing","awaiting_customer","shortlisted","declined","closed"];
+  if(!allowed.includes(status.trim().toLowerCase())){showMessage("Choose one of the listed statuses.","error");return;}
+  const adminNote=prompt("Optional internal admin note. Do not enter identity numbers, bank details or passwords.")||"";
+  try{
+    const result=await api("/api/admin/pos-agent/applications/update",{method:"POST",body:JSON.stringify({applicationId,status:status.trim().toLowerCase(),adminNote})});
+    showMessage(result.message||"Agent-service application updated.");
+    await loadPosAgentApplications();
+    await loadAuditLogs();
+  }catch(error){showMessage(error.message||"Unable to update agent-service application.","error");}
+}
+
+async function loadAirtimeCashRequests(){async function loadAirtimeCashRequests(){
   const message=$("airtimeCashRequestsAdminMessage");
   if(!message)return;
   message.textContent="Loading airtime-to-cash enquiries...";
