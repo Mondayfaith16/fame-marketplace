@@ -309,6 +309,7 @@ main>section{margin-bottom:28px}
     <select id="cableTvPackage" disabled>
       <option value="">Load available packages after choosing a provider</option>
     </select>
+    <div id="cableTvSelectedPackageSummary" class="notice" role="status">Your selected package and subscription action will be shown here.</div>
     <div id="cableTvPackageMessage" class="notice" role="status">Cable TV packages will appear here when FAME selling prices are configured.</div>
     <button class="gold-button" id="verifyCableTvButton" type="button" onclick="verifyCableTv()">Verify Smartcard</button>
     <div id="cableTvVerifyMessage" class="notice" role="status"></div>
@@ -906,15 +907,32 @@ function showVerifiedDetails(container, details) {
   });
   container.appendChild(list);
 }
+function updateCableTvSelectionSummary(){
+  const provider=document.getElementById("cableTvProvider");
+  const action=document.getElementById("cableTvSubscriptionType");
+  const packageSelect=document.getElementById("cableTvPackage");
+  const summary=document.getElementById("cableTvSelectedPackageSummary");
+  if(!summary)return;
+  const providerName=provider?.selectedOptions?.[0]?.textContent||"";
+  const packageName=packageSelect?.selectedOptions?.[0]?.textContent||"";
+  if(!provider?.value||!packageSelect?.value){
+    summary.textContent="Choose a provider and package to review your subscription selection.";
+    return;
+  }
+  const actionName=action?.value==="change"?"Change package":"Renew current package";
+  summary.textContent=providerName+" · "+packageName+" · "+actionName+". No payment or subscription is started here.";
+}
 async function loadCableTvPackages(){
   const provider=document.getElementById("cableTvProvider").value;
   const select=document.getElementById("cableTvPackage");
   const message=document.getElementById("cableTvPackageMessage");
   select.replaceChildren(new Option("Loading packages...",""));
   select.disabled=true;
+  updateCableTvSelectionSummary();
   if(!provider){
     select.replaceChildren(new Option("Choose a provider first",""));
     message.textContent="Choose DStv, GOtv or StarTimes to check available packages.";
+    updateCableTvSelectionSummary();
     return;
   }
   try{
@@ -928,12 +946,16 @@ async function loadCableTvPackages(){
     message.textContent=packages.length
       ? packages.length+" priced packages available. No subscription or payment is started here."
       : "No customer-priced packages are available for this provider yet. FAME will add them during final pricing setup.";
+    updateCableTvSelectionSummary();
   }catch(error){
     select.replaceChildren(new Option("Packages unavailable",""));
     message.textContent=error.message||"Unable to load cable TV packages.";
+    updateCableTvSelectionSummary();
   }
 }
 document.getElementById("cableTvProvider")?.addEventListener("change",loadCableTvPackages);
+document.getElementById("cableTvPackage")?.addEventListener("change",updateCableTvSelectionSummary);
+document.getElementById("cableTvSubscriptionType")?.addEventListener("change",updateCableTvSelectionSummary);
 
 async function verifyCableTv(){
   const button=document.getElementById("verifyCableTvButton");
