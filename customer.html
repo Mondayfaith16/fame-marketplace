@@ -372,6 +372,9 @@ main>section{margin-bottom:28px}
     <div id="rechargePinSelectionSummary" class="notice" role="status">Choose a network, denomination, quantity and delivery format.</div>
     <div id="rechargePinMessage" class="notice" role="status">Checking supported networks. Denominations, payment and PIN generation remain disabled until supplier checks are complete.</div>
     <button class="gold-button" id="rechargePinOrderButton" type="button" disabled aria-disabled="true" style="width:100%">Recharge PIN Order — Setup Pending</button>
+    <h3>My Recharge PIN Orders</h3>
+    <div id="rechargePinOrdersMessage" class="notice" role="status">Loading your recharge PIN orders...</div>
+    <div id="rechargePinOrders" class="marketplace"></div>
   </section>
 
   <section class="panel" id="giftCardsSection">
@@ -889,6 +892,38 @@ async function loadElectricityProviders(){
   }catch(error){
     select.replaceChildren(new Option("Provider list unavailable",""));
     document.getElementById("electricityVerifyMessage").textContent=error.message||"Unable to load electricity providers.";
+  }
+}
+async function loadRechargePinOrders(){
+  const message=document.getElementById("rechargePinOrdersMessage");
+  const container=document.getElementById("rechargePinOrders");
+  if(!message||!container)return;
+  try{
+    const result=await apiRequest("/api/customer/recharge-pins/orders");
+    const orders=Array.isArray(result.orders)?result.orders:[];
+    container.replaceChildren();
+    message.textContent=orders.length?"Your recent Recharge PIN orders are shown below.":"No Recharge PIN orders yet.";
+    orders.forEach(order=>{
+      const card=document.createElement("article");
+      card.className="marketplace-card";
+      const title=document.createElement("h4");
+      title.textContent=(order.network_name||"Network")+" "+(order.pin_type==="data"?"Data":"Airtime")+" PIN";
+      const details=document.createElement("p");
+      details.textContent="₦"+Number(order.denomination_naira||0).toLocaleString("en-NG")+" denomination · "+Number(order.quantity||0)+" PIN(s) · "+(order.delivery_format==="printable"?"Printable sheet":"Digital list");
+      const status=document.createElement("p");
+      status.textContent="Status: "+String(order.status||"pending_setup").replaceAll("_"," ");
+      const created=document.createElement("p");
+      created.textContent="Placed: "+(order.created_at||"");
+      card.append(title,details,status,created);
+      if(order.failure_reason){
+        const note=document.createElement("p");
+        note.textContent=String(order.failure_reason);
+        card.append(note);
+      }
+      container.append(card);
+    });
+  }catch(error){
+    message.textContent=error.message||"Unable to load your Recharge PIN orders.";
   }
 }
 function updateRechargePinSummary(){
@@ -2316,7 +2351,8 @@ async function initializeDashboard() {
   await loadDirectBillOrders();
   await loadCustomerEducationPackages();
   await loadExamPinOrders();
-loadRechargePinNetworks();
+await loadRechargePinOrders();
+  loadRechargePinNetworks();
   await loadFameCablePrices();
   await loadElectricityProviders();
   await loadOrders();
