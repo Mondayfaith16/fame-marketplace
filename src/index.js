@@ -4950,7 +4950,7 @@ export default {
           payment.currency === "NGN" &&
           Number.isSafeInteger(amountKobo) && amountKobo > 0 &&
           Number.isFinite(receivedAmount) && Math.round(receivedAmount * 100) === amountKobo &&
-          /^\\d{1,40}$/.test(String(transaction.id ?? ""))
+          /^\d{1,40}$/.test(String(transaction.id ?? ""))
         );
 
         if (!exactFailedMatch) {
