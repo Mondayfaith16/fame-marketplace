@@ -737,7 +737,7 @@ export default {
         const data = await request.json().catch(()=>({}));
         const service = String(data.serviceInterest||"").toLowerCase();
         const applicantType = String(data.applicantType||"").toLowerCase();
-        const location = String(data.operatingLocation||"").trim().replace(/\\s+/g," ");
+        const location = String(data.operatingLocation||"").trim().replace(/\s+/g," ");
         if (!["pos","cash","transfers","bills","all"].includes(service)) return jsonError("Choose a valid agent service.");
         if (!["individual","business"].includes(applicantType)) return jsonError("Choose an applicant type.");
         if (location.length<2 || location.length>100 || /[<>]/.test(location)) return jsonError("Enter a valid city and state, up to 100 characters.");
