@@ -147,7 +147,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
         <input id="customerSearch" placeholder="Search customers..." oninput="filterTable('customerTable',this.value)">
         <button onclick="loadCustomers()">Refresh</button>
       </div>
-      <div class="table-wrap"><table id="customerTable"><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Country</th><th>Status</th><th>Joined</th></tr></thead><tbody></tbody></table></div>
+      <div class="table-wrap"><table id="customerTable"><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Country</th><th>Status</th><th>Joined</th><th>Account Actions</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
 
@@ -572,10 +572,19 @@ async function loadAdminStats(){
 async function loadCustomers(){
   try{
     const d=await api("/api/admin/customers");
-    setRows("customerTable",d.customers.map(x=>`<tr><td>${esc(x.full_name)}</td><td>${esc(x.email)}</td><td>${esc(x.phone)}</td><td>${esc(x.country)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
+    setRows("customerTable",d.customers.map(x=>`<tr><td>${esc(x.full_name)}</td><td>${esc(x.email)}</td><td>${esc(x.phone)}</td><td>${esc(x.country)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td><td><button class="${x.status==="active"?"danger":"success"}" onclick="changeCustomerStatus('${esc(x.id)}','${x.status==="active"?"inactive":"active"}')">${x.status==="active"?"Suspend Account":"Reactivate Account"}</button></td></tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
 }
 
+async function changeCustomerStatus(userId,status){
+  const action=status==="inactive"?"suspend":"reactivate";
+  if(!confirm("Are you sure you want to "+action+" this customer account?"))return;
+  try{
+    const d=await api("/api/admin/customer-status",{method:"PATCH",body:JSON.stringify({userId,status})});
+    showMessage(d.message);
+    await Promise.all([loadCustomers(),loadAdminStats(),loadAuditLogs()]);
+  }catch(e){showMessage(e.message,"error")}
+}
 async function loadVendors(){
   try{
     const d=await api("/api/admin/vendors");
