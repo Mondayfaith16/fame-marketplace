@@ -394,6 +394,11 @@ th,td{padding:14px 12px;line-height:1.5}
           </tbody>
         </table>
       </div>
+      <h3>Customer Airtime-to-Cash Enquiries</h3>
+      <p class="muted">Manual enquiry review only. Contact numbers are encrypted in the database and decrypted only for authenticated administrators. Status updates do not initiate airtime transfers or credit wallets.</p>
+      <div class="toolbar"><button type="button" onclick="loadAirtimeCashRequests()">Refresh Airtime-to-Cash Enquiries</button></div>
+      <p id="airtimeCashRequestsAdminMessage" class="notice" role="status">Airtime-to-cash enquiries have not been loaded.</p>
+      <div class="table-wrap"><table id="airtimeCashRequestsAdminTable"><thead><tr><th>Customer</th><th>Network</th><th>Contact Phone</th><th>Airtime Amount</th><th>Status</th><th>Admin Note</th><th>Created</th><th>Action</th></tr></thead><tbody><tr><td colspan="8">Not loaded yet.</td></tr></tbody></table></div>
       <h3>Customer Gift Card Requests</h3>
       <p class="muted">Review buy/sell enquiries. Gift card codes, PINs and redemption links are never collected or displayed here. Status updates do not send payments or payouts.</p>
       <div class="toolbar"><button type="button" onclick="loadGiftCardRequests()">Refresh Gift Card Requests</button></div>
@@ -671,7 +676,7 @@ function nav(section, updateUrl=true){
     transactions:loadTransactions,
     directVtu:loadDirectVtuOrders,
     directBills:loadDirectBillOrders,
-    additionalServices:()=>{loadEducationPackages();loadEducationOrders();loadRechargePinOrders();loadGiftCardRequests();},
+    additionalServices:()=>{loadEducationPackages();loadEducationOrders();loadRechargePinOrders();loadGiftCardRequests();loadAirtimeCashRequests();},
     commissions:loadCommissions,
     defaultRate:loadCommissionRates,
     categoryRates:loadCommissionRates,
@@ -924,6 +929,38 @@ async function loadEducationOrders(){
     message.textContent=error.message||"Unable to load Exam PIN orders.";
     message.className="notice error";
   }
+}
+
+async function loadAirtimeCashRequests(){
+  const message=$("airtimeCashRequestsAdminMessage");
+  if(!message)return;
+  message.textContent="Loading airtime-to-cash enquiries...";
+  try{
+    const result=await api("/api/admin/airtime-cash/requests");
+    const requests=Array.isArray(result.requests)?result.requests:[];
+    setRows("airtimeCashRequestsAdminTable",requests.map(item=>{
+      const action=["declined","closed"].includes(item.status)?"—":
+        '<button onclick="updateAirtimeCashRequest(\''+esc(item.id)+'\')">Update</button>';
+      return '<tr><td>'+esc(item.customer_name||item.customer_email||"Customer")+'<small>'+esc(item.customer_email||"")+'</small></td>'+
+        '<td>'+esc(String(item.network||"").toUpperCase())+'</td><td>'+esc(item.phone||"Unavailable")+'</td>'+
+        '<td>₦'+Number(item.amount_naira||0).toLocaleString("en-NG")+'</td><td>'+statusBadge(item.status)+'</td>'+
+        '<td>'+esc(item.admin_note||"—")+'</td><td>'+esc(item.created_at||"")+'</td><td>'+action+'</td></tr>';
+    }).join(""));
+    message.textContent=requests.length?requests.length+" airtime-to-cash enquiry/enquiries found.":"No airtime-to-cash enquiries yet.";
+  }catch(error){message.textContent=error.message||"Unable to load airtime-to-cash enquiries.";message.className="notice error";}
+}
+async function updateAirtimeCashRequest(requestId){
+  const status=prompt("Enter status: reviewing, awaiting_customer, declined or closed");
+  if(!status)return;
+  const allowed=["reviewing","awaiting_customer","declined","closed"];
+  if(!allowed.includes(status.trim().toLowerCase())){showMessage("Choose one of the listed statuses.","error");return;}
+  const adminNote=prompt("Optional internal admin note. Do not enter OTPs, passwords or SIM PINs.")||"";
+  try{
+    const result=await api("/api/admin/airtime-cash/requests/update",{method:"POST",body:JSON.stringify({requestId,status:status.trim().toLowerCase(),adminNote})});
+    showMessage(result.message||"Airtime-to-cash enquiry updated.");
+    await loadAirtimeCashRequests();
+    await loadAuditLogs();
+  }catch(error){showMessage(error.message||"Unable to update enquiry.","error");}
 }
 
 async function loadGiftCardRequests(){
