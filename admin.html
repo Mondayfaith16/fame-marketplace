@@ -158,7 +158,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
         <input id="vendorSearch" placeholder="Search vendors..." oninput="filterTable('vendorTable',this.value)">
         <button onclick="loadVendors()">Refresh</button>
       </div>
-      <div class="table-wrap"><table id="vendorTable"><thead><tr><th>Vendor</th><th>Business</th><th>Contact</th><th>Address</th><th>Verification</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+      <div class="table-wrap"><table id="vendorTable"><thead><tr><th>Vendor</th><th>Business</th><th>Contact</th><th>Address</th><th>Verification</th><th>Account Status</th><th>Verification Actions</th><th>Account Actions</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
 
@@ -594,12 +594,23 @@ async function loadVendors(){
       <td>${esc(x.business_phone||x.phone)}</td>
       <td>${esc(x.business_address)}</td>
       <td>${statusBadge(x.verification_status)}</td>
+      <td>${statusBadge(x.status)}</td>
       <td>${x.verification_status==="pending"?`<div class="actions"><button class="success" onclick="reviewVendor('${esc(x.id)}','approve')">Approve</button><button class="danger" onclick="reviewVendor('${esc(x.id)}','reject')">Reject</button></div>`:"—"}</td>
+      <td><button class="${x.status==="active"?"danger":"success"}" onclick="changeVendorAccountStatus('${esc(x.id)}','${x.status==="active"?"inactive":"active"}')">${x.status==="active"?"Suspend Account":"Reactivate Account"}</button></td>
     </tr>`).join(""));
     fillVendorRateOptions(d.vendors);
   }catch(e){showMessage(e.message,"error")}
 }
 
+async function changeVendorAccountStatus(userId,status){
+  const action=status==="inactive"?"suspend":"reactivate";
+  if(!confirm("Are you sure you want to "+action+" this vendor account?"))return;
+  try{
+    const d=await api("/api/admin/vendor-account-status",{method:"PATCH",body:JSON.stringify({userId,status})});
+    showMessage(d.message);
+    await Promise.all([loadVendors(),loadAdminStats(),loadAuditLogs()]);
+  }catch(e){showMessage(e.message,"error")}
+}
 async function reviewVendor(id,decision){
   if(!confirm(`Are you sure you want to ${decision} this vendor?`))return;
   try{
