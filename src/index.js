@@ -4446,6 +4446,91 @@ export default {
       }
     }
 
+    // RECONCILE A PAID EXAM PIN PURCHASE WITHOUT EVER SUBMITTING IT AGAIN
+    if (path === "/api/customer/education/status" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.VTUAGENT_API_KEY) return jsonError("Exam PIN supplier is not configured.", 503);
+        const data = await request.json().catch(() => ({}));
+        const orderId = String(data.orderId || "").trim();
+        if (!orderId || orderId.length > 100) return jsonError("A valid Exam PIN order is required.");
+        await ensureEducationOrdersTable(env);
+        const order = await env.DB.prepare(`
+          SELECT id, status, supplier_request_ref, supplier_cost_kobo, supplier_platform_reference
+          FROM fame_education_orders
+          WHERE id = ? AND user_id = ?
+          LIMIT 1
+        `).bind(orderId, user.id).first();
+        if (!order) return jsonError("Exam PIN order not found.", 404);
+        if (order.status !== "processing") {
+          return Response.json({ success: true, orderStatus: order.status, message: "This order does not need supplier status reconciliation." }, { headers: privateHeaders() });
+        }
+        const response = await fetch("https://api.vtuagent.com/v1/transaction/status", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + env.VTUAGENT_API_KEY, "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ request_ref: order.supplier_request_ref })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (result.reference && result.reference !== order.supplier_request_ref) {
+          console.error("FAME education status reference mismatch:", order.id);
+          return jsonError("The supplier returned a mismatched transaction reference. The order remains processing.", 502);
+        }
+        if ((response.ok || response.status === 202) && result.status === "successful") {
+          const supplierAmountKobo = Math.round(Number(result.data?.amount) * 100);
+          const pins = Array.isArray(result.data?.pins) ? result.data.pins : [];
+          const validPins = pins.length > 0 && pins.length <= 10 && pins.every(pin =>
+            pin && typeof pin.pin === "string" && pin.pin.trim().length >= 4 && pin.pin.trim().length <= 120 &&
+            (pin.serial_number === undefined || (typeof pin.serial_number === "string" && pin.serial_number.length <= 120))
+          );
+          if (!Number.isSafeInteger(supplierAmountKobo) || supplierAmountKobo !== Number(order.supplier_cost_kobo) || result.data?.transaction_type && result.data.transaction_type !== "EDUCATION" || !validPins) {
+            console.error("FAME education status result failed validation:", order.id);
+            return jsonError("The supplier has not returned a complete, matching Exam PIN result. The order remains processing for review.", 502);
+          }
+          if (!env.FAME_EDUCATION_ENCRYPTION_KEY) return jsonError("Secure Exam PIN storage is not configured. The order remains processing.", 503);
+          const encryptedPins = await encryptEducationPayload(env, order.id, { pins: pins.map(pin => ({
+            pin: pin.pin.trim(),
+            ...(typeof pin.serial_number === "string" ? { serial_number: pin.serial_number } : {})
+          })) });
+          const platformReference = String(result.platform_reference || "").slice(0, 150);
+          const update = await env.DB.prepare(`
+            UPDATE fame_education_orders
+            SET status = 'successful',
+                supplier_transaction_id = ?,
+                supplier_platform_reference = ?,
+                pin_payload_encrypted = ?,
+                fulfilled_at = COALESCE(fulfilled_at, CURRENT_TIMESTAMP),
+                updated_at = CURRENT_TIMESTAMP,
+                failure_reason = NULL
+            WHERE id = ? AND user_id = ? AND status = 'processing'
+          `).bind(String(result.reference || order.supplier_request_ref).slice(0, 150), platformReference, encryptedPins, order.id, user.id).run();
+          const latest = await env.DB.prepare("SELECT status FROM fame_education_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
+          return Response.json({
+            success: true,
+            orderStatus: latest?.status || (Number(update.meta?.changes || 0) === 1 ? "successful" : "processing"),
+            message: latest?.status === "successful" ? "Your Exam PIN is ready in your order history." : "Your Exam PIN result is being secured."
+          }, { headers: privateHeaders() });
+        }
+        if (response.status === 424 || result.status === "failed") {
+          await env.DB.prepare(`
+            UPDATE fame_education_orders
+            SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND user_id = ? AND status = 'processing'
+          `).bind(String(result.message || "VTUAgent reports the Exam PIN purchase failed. Customer refund review is required.").slice(0, 500), order.id, user.id).run();
+          return Response.json({ success: true, orderStatus: "refund_required", message: "The supplier reports a failed purchase. FAME support must review your refund." }, { headers: privateHeaders() });
+        }
+        if (result.status === "pending" || response.status === 202) {
+          return Response.json({ success: true, orderStatus: "processing", message: "Your Exam PIN is still processing. Check again shortly." }, { headers: privateHeaders() });
+        }
+        console.error("FAME education status query inconclusive:", response.status, result.message || "Unexpected response");
+        return jsonError("The supplier status is temporarily unavailable. Your order remains processing.", 502);
+      } catch (error) {
+        console.error("FAME education status reconciliation error:", error);
+        return jsonError("Unable to check your Exam PIN order right now.", 500);
+      }
+    }
+
     // ADMIN EXAM PIN ORDER REVIEW. Customer profile identifiers and PIN data are not exposed.
     if (path === "/api/admin/education/orders" && method === "GET") {
       try {
