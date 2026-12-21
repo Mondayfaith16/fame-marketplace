@@ -1174,6 +1174,7 @@ export default {
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         if (!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured yet.", 503);
         if (env.FAME_VTU_PURCHASES_ENABLED !== "true") return jsonError("Airtime and Data purchases are not enabled yet. Automatic supplier delivery must be ready first.", 503);
+        if (!env.VTUAGENT_API_KEY) return jsonError("The Airtime/Data supplier connection is not ready yet.", 503);
         const data = await request.json().catch(() => ({}));
         const orderId = String(data.orderId || "").trim();
         if (!orderId || orderId.length > 100) return jsonError("A valid Airtime/Data order ID is required.");
