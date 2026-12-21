@@ -347,6 +347,82 @@ export default {
       }
     }
 
+    // CUSTOMER TRAVEL ENQUIRIES. This records requests only; it does not search inventory or book.
+    if (path === "/api/customer/travel/requests" && (method === "GET" || method === "POST")) {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_travel_requests (
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, request_type TEXT NOT NULL,
+            details_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'received',
+            admin_note TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        if (method === "GET") {
+          const result = await env.DB.prepare("SELECT id,request_type,details_json,status,created_at,updated_at FROM fame_travel_requests WHERE user_id=? ORDER BY created_at DESC LIMIT 50").bind(user.id).all();
+          return Response.json({ success:true, requests:(result.results||[]).map(row=>({...row,details:JSON.parse(row.details_json)})) },{headers:privateHeaders()});
+        }
+        if (!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
+        const data = await request.json().catch(()=>({}));
+        const type = String(data.requestType||"").trim().toLowerCase();
+        const d = data.details && typeof data.details==="object" && !Array.isArray(data.details) ? data.details : {};
+        const clean = (key,max=150)=>String(d[key]||"").trim().slice(0,max);
+        const date = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value+"T00:00:00Z"));
+        const count = (key,min,max) => Number.isInteger(Number(d[key])) && Number(d[key])>=min && Number(d[key])<=max ? Number(d[key]) : 0;
+        let details;
+        if(type==="flight"){
+          const trip=clean("tripType",12),from=clean("from",100),to=clean("to",100),depart=clean("depart",10),ret=clean("returnDate",10),passengers=count("passengers",1,9);
+          if(!["one-way","return"].includes(trip)||!from||!to||from.toLowerCase()===to.toLowerCase()||!date(depart)||!passengers||(trip==="return"&&(!date(ret)||ret<depart)))return jsonError("Check the flight route, dates and passenger count.");
+          details={tripType:trip,from,to,depart,returnDate:trip==="return"?ret:null,passengers};
+        }else if(type==="hotel"){
+          const city=clean("city",100),checkin=clean("checkin",10),checkout=clean("checkout",10),rooms=count("rooms",1,8),guests=count("guests",1,16);
+          if(!city||!date(checkin)||!date(checkout)||checkout<=checkin||!rooms||!guests)return jsonError("Check the hotel destination, stay dates, rooms and guest count.");
+          details={city,checkin,checkout,rooms,guests};
+        }else if(type==="bus"){
+          const from=clean("from",100),to=clean("to",100),travelDate=clean("travelDate",10),passengers=count("passengers",1,10);
+          if(!from||!to||from.toLowerCase()===to.toLowerCase()||!date(travelDate)||!passengers)return jsonError("Check the bus route, travel date and passenger count.");
+          details={from,to,travelDate,passengers};
+        }else if(type==="transfer"){
+          const airport=clean("airport",100),pickup=clean("pickup",150),dropoff=clean("dropoff",150),pickupDate=clean("pickupDate",10),pickupTime=clean("pickupTime",5),passengers=count("passengers",1,8);
+          if(!airport||!pickup||!dropoff||pickup.toLowerCase()===dropoff.toLowerCase()||!date(pickupDate)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(pickupTime)||!passengers)return jsonError("Check the airport, pickup, drop-off, date, time and passenger count.");
+          details={airport,pickup,dropoff,pickupDate,pickupTime,passengers};
+        }else return jsonError("Choose a supported travel request type.");
+        const id=crypto.randomUUID();
+        await env.DB.prepare("INSERT INTO fame_travel_requests (id,user_id,request_type,details_json) VALUES (?,?,?,?)").bind(id,user.id,type,JSON.stringify(details)).run();
+        return Response.json({success:true,request:{id,request_type:type,details,status:"received"},message:"Your travel enquiry has been sent to FAME. This is not a reservation and no payment has been taken."},{status:201,headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME travel request error:",error);
+        return jsonError("Unable to save your travel enquiry. Please try again.",500);
+      }
+    }
+
+    // ADMIN TRAVEL ENQUIRIES. Read-only until approved booking partners are connected.
+    if(path==="/api/admin/travel/requests" && method==="GET"){
+      try{
+        if(!await requireAdmin(request,env))return jsonError("Administrator access required.",403);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_travel_requests (
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, request_type TEXT NOT NULL,
+            details_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'received',
+            admin_note TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        const result=await env.DB.prepare(`
+          SELECT r.id,r.request_type,r.details_json,r.status,r.admin_note,r.created_at,
+                 u.full_name AS customer_name,u.email AS customer_email,u.phone AS customer_phone
+          FROM fame_travel_requests r LEFT JOIN users u ON u.id=r.user_id
+          ORDER BY r.created_at DESC LIMIT 200
+        `).all();
+        return Response.json({success:true,requests:(result.results||[]).map(row=>({...row,details:JSON.parse(row.details_json)}))},{headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME admin travel enquiries error:",error);
+        return jsonError("Unable to load travel enquiries.",500);
+      }
+    }
+
     if (path === "/api/health" && method === "GET") {
       return Response.json({ success: true, message: "FAME backend is running" });
     }
