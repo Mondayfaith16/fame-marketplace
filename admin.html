@@ -411,6 +411,11 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="toolbar"><button type="button" onclick="loadEducationPackages()">Refresh Supplier Catalogue</button></div>
       <p id="educationPackagesMessage" class="notice" role="status">Refresh to check the supplier's current WAEC and JAMB packages.</p>
       <div class="table-wrap"><table id="educationPackagesTable"><thead><tr><th>Exam</th><th>Package</th><th>Supplier Cost (Admin Only)</th><th>Supplier Availability</th></tr></thead><tbody><tr><td colspan="4">Not loaded yet.</td></tr></tbody></table></div>
+      <h3>Customer Exam PIN Orders</h3>
+      <p class="muted">Review order status and payment/fulfilment progress. Customer profile identifiers and PIN values are not displayed here.</p>
+      <div class="toolbar"><button type="button" onclick="loadEducationOrders()">Refresh Exam PIN Orders</button></div>
+      <p id="educationOrdersMessage" class="notice" role="status">Exam PIN order history has not been loaded.</p>
+      <div class="table-wrap"><table id="educationOrdersTable"><thead><tr><th>Customer</th><th>Exam / Package</th><th>Amount</th><th>Status</th><th>Created</th><th>Supplier Reference</th></tr></thead><tbody><tr><td colspan="6">Not loaded yet.</td></tr></tbody></table></div>
       <p class="muted">NECO and NABTEB are not currently listed by this supplier. A separate authorised supplier is required before FAME can offer those PINs.</p>
       <h3>Activation safeguards</h3>
       <ul class="muted">
@@ -629,7 +634,7 @@ function nav(section, updateUrl=true){
     transactions:loadTransactions,
     directVtu:loadDirectVtuOrders,
     directBills:loadDirectBillOrders,
-    additionalServices:loadEducationPackages,
+    additionalServices:()=>{loadEducationPackages();loadEducationOrders();},
     commissions:loadCommissions,
     defaultRate:loadCommissionRates,
     categoryRates:loadCommissionRates,
@@ -843,6 +848,29 @@ async function loadEducationPackages(){
     message.textContent=d.note||"Live supplier catalogue loaded. No FAME prices were changed.";
   }catch(e){
     message.textContent=e.message||"Unable to load the supplier catalogue.";
+    message.className="notice error";
+  }
+}
+
+async function loadEducationOrders(){
+  const message=$("educationOrdersMessage");
+  if(!message)return;
+  message.textContent="Loading Exam PIN order history...";
+  try{
+    const d=await api("/api/admin/education/orders");
+    const orders=Array.isArray(d.orders)?d.orders:[];
+    const rows=orders.map(order=>
+      '<tr><td>'+esc(order.customer_name||order.customer_email||"Customer")+'</td>'+
+      '<td>'+esc(String(order.exam_type||"").toUpperCase())+'<small>'+esc(order.package_name||"")+'</small></td>'+
+      '<td>'+money(order.amount_kobo)+'</td>'+
+      '<td><span class="badge '+(order.status==="successful"?"success":order.status==="refund_required"?"danger":"pending")+'">'+esc(String(order.status||"unknown").replace(/_/g," "))+'</span></td>'+
+      '<td>'+esc(order.created_at||"")+'</td>'+
+      '<td>'+esc(order.supplier_transaction_id||"Not assigned")+'</td></tr>'
+    );
+    setRows("educationOrdersTable",rows.join(""));
+    message.textContent=orders.length?orders.length+" Exam PIN order(s) found.":"No Exam PIN orders have been placed.";
+  }catch(error){
+    message.textContent=error.message||"Unable to load Exam PIN orders.";
     message.className="notice error";
   }
 }
