@@ -170,18 +170,22 @@ section[hidden]{display:none!important}
 
 <section class="section panel" id="transactionsSection">
 <h2>My Transactions</h2>
-<p>Verified marketplace payments are reflected in your Business Overview. Test-mode payments do not create real vendor earnings.</p>
-<div class="notice">Your transaction count and sales total are based on records returned by FAME's vendor summary.</div>
+<p>Wallet activity and customer order payment records for your business.</p>
+<div id="vendorTransactionsMessage" class="message" role="status">Loading transactions...</div>
+<div class="table-wrap"><table><thead><tr><th>Type</th><th>Description</th><th>Amount</th><th>Status</th><th>Date</th><th>Reference</th></tr></thead><tbody id="vendorTransactionsRows"><tr><td colspan="6">Loading...</td></tr></tbody></table></div>
+<button class="dark-btn" type="button" onclick="loadVendorTransactions()">Refresh Transactions</button>
 </section>
 
 <section class="section panel" id="commissionSection">
-<h2>My Commissions</h2>
-<p>FAME commission is calculated using the rate configured by the platform administrator.</p>
+<h2>My Commissions & Earnings</h2>
+<p>Commission and vendor earnings are shown from verified order records. Pending earnings are not withdrawable.</p>
 <div class="grid">
 <div class="panel"><div class="small">Total Commission Recorded</div><div class="stat-number" id="commissionPanelTotal">₦0.00</div></div>
 <div class="panel"><div class="small">Pending Vendor Earnings</div><div class="stat-number" id="pendingPanelTotal">₦0.00</div></div>
 </div>
-<p class="small">Your earnings remain pending until service fulfilment.</p>
+<div id="vendorCommissionsMessage" class="message" role="status">Loading commission records...</div>
+<div class="table-wrap"><table><thead><tr><th>Order</th><th>Service</th><th>Order Total</th><th>FAME Commission</th><th>Your Earnings</th><th>Commission Status</th><th>Date</th></tr></thead><tbody id="vendorCommissionsRows"><tr><td colspan="7">Loading...</td></tr></tbody></table></div>
+<button class="dark-btn" type="button" onclick="loadVendorCommissions()">Refresh Commissions</button>
 </section>
 
 <section class="section panel" id="ordersSection">
@@ -1114,6 +1118,40 @@ window.addEventListener("popstate", () => {
   showVendorPage(new URLSearchParams(location.search).get("page") || "overview");
 });
 
+function vendorCell(value){const td=document.createElement("td");td.textContent=String(value??"—");return td;}
+async function loadVendorTransactions(){
+ const message=$("vendorTransactionsMessage"), rows=$("vendorTransactionsRows");
+ if(!message||!rows)return;
+ message.textContent="Loading transactions...";rows.replaceChildren();
+ try{
+  const [wallet,ordersResult]=await Promise.all([apiRequest("/api/vendor/wallet"),apiRequest("/api/vendor/orders")]);
+  const transactions=Array.isArray(wallet.transactions)?wallet.transactions:[];
+  const orders=Array.isArray(ordersResult.orders)?ordersResult.orders:[];
+  const entries=[
+   ...transactions.map(x=>({type:"Wallet",description:x.description||readableStatus(x.transaction_type),amount:Number(x.amount_kobo||0),status:readableStatus(x.status),date:x.created_at,reference:x.reference||"—"})),
+   ...orders.map(x=>({type:"Service order",description:x.service_name||"Customer order",amount:Number(x.total_amount_kobo||0),status:readableStatus(x.payment_status||x.status),date:x.created_at,reference:x.id||"—"}))
+  ].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
+  if(!entries.length){rows.appendChild(Object.assign(document.createElement("tr"),{innerHTML:"<td colspan='6'>No transaction records yet.</td>"}));message.textContent="No transactions recorded.";return;}
+  entries.forEach(x=>{const tr=document.createElement("tr");[x.type,x.description,formatKobo(x.amount),x.status,formatDate(x.date),x.reference].forEach(v=>tr.appendChild(vendorCell(v)));rows.appendChild(tr);});
+  message.textContent=entries.length+" record(s) found.";
+ }catch(e){message.textContent=e.message||"Unable to load transactions.";}
+}
+async function loadVendorCommissions(){
+ const message=$("vendorCommissionsMessage"),rows=$("vendorCommissionsRows");
+ if(!message||!rows)return;
+ message.textContent="Loading commission records...";rows.replaceChildren();
+ try{
+  const [summary,ordersResult]=await Promise.all([apiRequest("/api/vendor/summary"),apiRequest("/api/vendor/orders")]);
+  $("commissionPanelTotal").textContent=formatNaira(summary.totalCommissionNaira);
+  $("pendingPanelTotal").textContent=formatNaira(summary.pendingEarningsNaira);
+  const orders=Array.isArray(ordersResult.orders)?ordersResult.orders:[];
+  const recorded=orders.filter(x=>x.commission_amount_kobo!==null&&x.commission_amount_kobo!==undefined);
+  if(!recorded.length){const tr=document.createElement("tr");tr.innerHTML="<td colspan='7'>No commission records yet. Commission is recorded after customer payment is verified.</td>";rows.appendChild(tr);message.textContent="No commission records available yet.";return;}
+  recorded.forEach(x=>{const tr=document.createElement("tr");[x.id||"—",x.service_name||"Service",formatKobo(x.total_amount_kobo),formatKobo(x.commission_amount_kobo),formatKobo(x.vendor_earning_kobo),readableStatus(x.commission_status||"pending"),formatDate(x.created_at)].forEach(v=>tr.appendChild(vendorCell(v)));rows.appendChild(tr);});
+  message.textContent=recorded.length+" commission record(s) found.";
+ }catch(e){message.textContent=e.message||"Unable to load commission records.";}
+}
+
 async function initializeDashboard(){
 await loadProfile();
 await loadNigerianBanks();
@@ -1126,6 +1164,8 @@ loadProducts(),
   loadElectricityProviders(),
 loadOrders(),
 loadVendorWallet(),
+loadVendorTransactions(),
+loadVendorCommissions(),
 loadVendorApiKeys()
 ]);
 }
