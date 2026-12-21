@@ -906,15 +906,15 @@ async function reviewWithdrawal(id,decision){
 async function loadTickets(){
   try{
     const d=await api("/api/admin/support-tickets");
-    setRows("ticketTable",d.tickets.map(x=>\`<tr>
-      <td>\${esc(x.customer_name)}<small>\${esc(x.customer_email)}</small><small>\${esc(x.account_type)}</small></td>
-      <td>\${esc(x.subject)}</td><td class="detail">\${esc(x.message)}</td><td>\${statusBadge(x.priority)}</td>
-      <td>\${statusBadge(x.status)}\${x.admin_reply?\`<small>Latest reply: \${esc(x.replied_at||"")}</small>\`:""}</td>
-      <td><select onchange="changeTicketStatus('\${esc(x.id)}',this.value)">
-        \${["open","in_progress","resolved","closed"].map(s=>\`<option value="\${s}" \${s===x.status?"selected":""}>\${s.replace("_"," ")}</option>\`).join("")}
+    setRows("ticketTable",d.tickets.map(x=>`<tr>
+      <td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small><small>${esc(x.account_type)}</small></td>
+      <td>${esc(x.subject)}</td><td class="detail">${esc(x.message)}</td><td>${statusBadge(x.priority)}</td>
+      <td>${statusBadge(x.status)}${x.admin_reply?`<small>Latest reply: ${esc(x.replied_at||"")}</small>`:""}</td>
+      <td><select onchange="changeTicketStatus('${esc(x.id)}',this.value)">
+        ${["open","in_progress","resolved","closed"].map(s=>`<option value="${s}" ${s===x.status?"selected":""}>${s.replace("_"," ")}</option>`).join("")}
       </select></td>
-      <td><textarea id="ticketReply_\${esc(x.id)}" rows="3" maxlength="3000" placeholder="Write a reply">\${esc(x.admin_reply||"")}</textarea><button type="button" onclick="sendTicketReply('\${esc(x.id)}')">Send Reply</button></td>
-    </tr>\`).join(""));
+      <td><textarea id="ticketReply_${esc(x.id)}" rows="3" maxlength="3000" placeholder="Write a reply">${esc(x.admin_reply||"")}</textarea><button type="button" onclick="sendTicketReply('${esc(x.id)}')">Send Reply</button></td>
+    </tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
 }
 
