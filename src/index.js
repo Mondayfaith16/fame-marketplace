@@ -1948,6 +1948,20 @@ export default {
         }
 
         const transactionId = paid.id == null ? null : String(paid.id);
+        if (transactionId !== null) {
+          if (!/^\\d{1,40}$/.test(transactionId)) {
+            return jsonError("Flutterwave returned an invalid transaction identifier. Wallet credit was not applied.", 502);
+          }
+          const reusedTransaction = await env.DB.prepare(`
+            SELECT id FROM wallet_funding_payments
+            WHERE flutterwave_transaction_id = ? AND id <> ?
+            LIMIT 1
+          `).bind(transactionId, payment.id).first();
+          if (reusedTransaction) {
+            console.error("FAME Flutterwave transaction ID already assigned:", transactionId);
+            return jsonError("This Flutterwave transaction is already linked to another wallet payment. Contact FAME support.", 409);
+          }
+        }
 
         await env.DB.batch([
           env.DB.prepare(`
