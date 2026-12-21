@@ -505,6 +505,7 @@ function formatStatus(status) {
     processing:"Processing",
     completed:"Completed",
     failed:"Failed",
+    refund_required:"Refund review required",
     cancelled:"Cancelled",
     refunded:"Refunded"
   };
@@ -665,8 +666,8 @@ async function verifyCableTv(){
 
 async function startDirectVtuPurchase(serviceType, item) {
   const message=document.getElementById("directVtuMessage");
-  const phone=String(document.getElementById("directVtuPhone").value||"").replace(/\\s+/g,"");
-  if(!/^0[789][01]\\d{8}$/.test(phone)){
+  const phone=String(document.getElementById("directVtuPhone").value||"").replace(/\s+/g,"");
+  if(!/^0[789][01]\d{8}$/.test(phone)){
     message.textContent="Enter a valid 11-digit Nigerian recipient phone number.";
     message.className="notice error";
     return;
@@ -705,6 +706,12 @@ async function loadDirectVtuOrders(){
       const phone=document.createElement("p");phone.textContent="Recipient: "+order.recipient_phone;card.appendChild(phone);
       const amount=document.createElement("p");amount.textContent="Amount: "+formatNaira(order.amount_kobo);card.appendChild(amount);
       const status=document.createElement("p");status.className="status";status.textContent=formatStatus(order.status);card.appendChild(status);
+      if(order.status==="processing"){
+        const refresh=document.createElement("button");refresh.className="gold-button order-button";refresh.textContent="Refresh Delivery Status";
+        refresh.addEventListener("click",async()=>{refresh.disabled=true;refresh.textContent="Checking...";try{await apiRequest("/api/customer/direct-vtu/status",{method:"POST",body:JSON.stringify({orderId:order.id})});await loadDirectVtuOrders()}catch(error){refresh.disabled=false;refresh.textContent="Refresh Delivery Status";message.textContent=error.message||"Unable to refresh delivery status.";message.className="notice error"}});
+        card.appendChild(refresh);
+      }
+      if(order.status==="refund_required"){const help=document.createElement("p");help.className="notice error";help.textContent="Please contact FAME support for a refund update.";card.appendChild(help)}
       container.appendChild(card);
     });
   }catch(error){container.textContent=error.message||"Unable to load Airtime and Data orders."}
