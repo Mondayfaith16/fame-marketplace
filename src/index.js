@@ -4791,6 +4791,102 @@ export default {
         return jsonError("Unable to update vendor verification. Please try again.", 500);
       }
     }
+    // ADMIN: VERIFY UNCERTAIN MARKETPLACE CHECKOUT WITH FLUTTERWAVE
+    if (path === "/api/admin/transactions/checkout-recovery/verify" && method === "POST") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured yet.", 503);
+
+        const data = await request.json();
+        const paymentReference = String(data.paymentReference || "").trim();
+        if (!paymentReference || paymentReference.length > 150 || !paymentReference.startsWith("FAME-")) {
+          return jsonError("A valid FAME payment reference is required.");
+        }
+
+        const payment = await env.DB.prepare(`
+          SELECT cp.id, cp.customer_order_id, cp.user_id, cp.payment_reference,
+                 cp.amount_kobo, cp.currency, cp.status, cp.checkout_url,
+                 o.status AS order_status
+          FROM customer_order_payments cp
+          INNER JOIN customer_orders o ON o.id = cp.customer_order_id
+          WHERE cp.payment_reference = ? AND cp.provider = 'flutterwave'
+          LIMIT 1
+        `).bind(paymentReference).first();
+
+        if (!payment) return jsonError("Marketplace payment record not found.", 404);
+        if (payment.status !== "pending" || payment.checkout_url) {
+          return jsonError("This payment is not an uncertain checkout eligible for this review.", 409);
+        }
+
+        let providerResponse;
+        try {
+          providerResponse = await fetch(
+            `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(paymentReference)}`,
+            {
+              method: "GET",
+              headers: {
+                "Authorization": `Bearer ${env.FLW_SECRET_KEY}`,
+                "Content-Type": "application/json"
+              }
+            }
+          );
+        } catch (providerError) {
+          console.error("FAME admin checkout recovery verification connection error:", providerError);
+          return jsonError("Unable to reach Flutterwave. No FAME payment records were changed.", 502);
+        }
+
+        const providerResult = await providerResponse.json().catch(() => ({}));
+        const transaction = providerResult?.data || null;
+        const amountKobo = Number(payment.amount_kobo);
+        const receivedAmount = Number(transaction?.amount);
+        const exactMatch = Boolean(
+          providerResponse.ok &&
+          providerResult.status === "success" &&
+          transaction &&
+          transaction.tx_ref === paymentReference &&
+          transaction.status === "successful" &&
+          String(transaction.currency || "").toUpperCase() === "NGN" &&
+          payment.currency === "NGN" &&
+          Number.isSafeInteger(amountKobo) &&
+          amountKobo > 0 &&
+          Number.isFinite(receivedAmount) &&
+          Math.round(receivedAmount * 100) === amountKobo &&
+          /^\d{1,40}$/.test(String(transaction.id ?? ""))
+        );
+
+        await env.DB.batch([
+          auditInsert(env, admin.id, "marketplace_checkout_recovery_verified", "customer_order_payment", payment.id, {
+            paymentReference,
+            orderId: payment.customer_order_id,
+            providerHttpOk: providerResponse.ok,
+            providerStatus: String(transaction?.status || providerResult?.status || "unknown"),
+            providerTransactionId: transaction?.id == null ? null : String(transaction.id),
+            exactAmountCurrencyAndReferenceMatch: exactMatch,
+            recordsChanged: false
+          })
+        ]);
+
+        return Response.json({
+          success: true,
+          providerVerified: exactMatch,
+          paymentReference,
+          orderId: payment.customer_order_id,
+          providerPaymentStatus: String(transaction?.status || providerResult?.message || "not_confirmed"),
+          transactionId: exactMatch ? String(transaction.id) : null,
+          amountMatches: Boolean(transaction && Number.isFinite(receivedAmount) && Math.round(receivedAmount * 100) === amountKobo),
+          currencyMatches: String(transaction?.currency || "").toUpperCase() === "NGN",
+          message: exactMatch
+            ? "Flutterwave confirms the exact payment. No FAME records were changed; the customer should sign in and use Check Payment Status on this order to complete FAME accounting."
+            : "Flutterwave has not confirmed the exact successful payment. No FAME records were changed. Keep the checkout locked and investigate with the provider."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME admin checkout recovery verification error:", error);
+        return jsonError("Unable to verify this uncertain checkout.", 500);
+      }
+    }
+
     // ADMIN TRANSACTIONS
     if (path === "/api/admin/transactions" && method === "GET") {
       try {
