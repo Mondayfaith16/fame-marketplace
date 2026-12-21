@@ -703,7 +703,7 @@ async function loadDirectBillOrders(){
         '<td>'+esc(x.account_number)+'<small>'+esc(x.account_type||"")+'</small></td>'+
         '<td>'+money(x.amount_kobo)+'</td><td>'+statusBadge(x.status)+'</td>'+
         '<td>'+esc(result)+'</td><td>'+esc(x.failure_reason||"—")+
-        (x.status==="refund_required"?' <button class="danger" onclick="recordDirectBillRefund(\\''+esc(x.id)+'\\')">Record Refund</button>':"")+'</td></tr>';
+        (x.status==="refund_required"?' <button class="danger" onclick="recordDirectBillRefund(\''+esc(x.id)+'\')">Record Refund</button>':"")+'</td></tr>';
     }).join(""));
     if(!orders.length)setRows("directBillsTable",'<tr><td colspan="8">No electricity or cable TV orders yet.</td></tr>');
   }catch(e){showMessage(e.message,"error")}
