@@ -3983,6 +3983,56 @@ export default {
     }
 
 
+
+    // CUSTOMER-SAFE EDUCATION PACKAGE LIST (NEVER EXPOSE WHOLESALE PRICES)
+    if (path === "/api/customer/education/packages" && method === "GET") {
+      try{
+        const user=await getSessionUser(request,env);
+        if(!user || user.account_type!=="customer") return jsonError("Customer access required.",403);
+        if(!env.VTUAGENT_API_KEY) return jsonError("Education PIN supplier is not configured.",503);
+        const response=await fetch("https://api.vtuagent.com/v1/education/packages",{headers:{Authorization:"Bearer "+env.VTUAGENT_API_KEY,Accept:"application/json"}});
+        const payload=await response.json().catch(()=>({}));
+        if(!response.ok || payload.status!=="successful" || !Array.isArray(payload.data?.exams)) return jsonError("Unable to load education packages.",502);
+        const exams=payload.data.exams.map(exam=>({
+          exam_type:String(exam.exam_type||""),
+          name:String(exam.name||""),
+          available:exam.available===true,
+          message:String(exam.message||""),
+          packages:Array.isArray(exam.packages)?exam.packages.map(pkg=>({package_code:String(pkg.package_code||""),package_name:String(pkg.package_name||"")})).filter(pkg=>pkg.package_code):[]
+        }));
+        return Response.json({success:true,exams,unsupported:["neco","nabteb"]},{headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME customer education catalogue error:",error);
+        return jsonError("Unable to load education packages.",502);
+      }
+    }
+
+    // VERIFY A JAMB PROFILE BEFORE A FUTURE PURCHASE; THIS DOES NOT DEBIT THE SUPPLIER WALLET
+    if (path === "/api/customer/education/jamb/verify" && method === "POST") {
+      try{
+        const user=await getSessionUser(request,env);
+        if(!user || user.account_type!=="customer") return jsonError("Customer access required.",403);
+        if(!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
+        if(!env.VTUAGENT_API_KEY) return jsonError("Education PIN supplier is not configured.",503);
+        const data=await request.json().catch(()=>({}));
+        const profileId=String(data.profileId||"").trim();
+        const packageCode=String(data.packageCode||"").trim();
+        if(!/^\d{10}$/.test(profileId)) return jsonError("Enter the 10-digit JAMB profile ID.");
+        if(!packageCode || packageCode.length>100) return jsonError("Choose a valid JAMB package.");
+        const catalogueResponse=await fetch("https://api.vtuagent.com/v1/education/packages?exam_type=jamb",{headers:{Authorization:"Bearer "+env.VTUAGENT_API_KEY,Accept:"application/json"}});
+        const catalogue=await catalogueResponse.json().catch(()=>({}));
+        const jamb=catalogue?.data?.exams?.find(x=>x.exam_type==="jamb" && x.available===true);
+        if(!catalogueResponse.ok || catalogue.status!=="successful" || !jamb?.packages?.some(x=>x.package_code===packageCode)) return jsonError("That JAMB package is not currently available.",409);
+        const response=await fetch("https://api.vtuagent.com/v1/education/jamb/verify",{method:"POST",headers:{Authorization:"Bearer "+env.VTUAGENT_API_KEY,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({package_code:packageCode,profile_id:profileId})});
+        const result=await response.json().catch(()=>({}));
+        if(!response.ok || result.status!=="successful" || !result.data?.candidate_name) return jsonError(result.message||"JAMB profile verification failed. Check the profile ID and try again.",422);
+        return Response.json({success:true,candidateName:String(result.data.candidate_name).slice(0,160),profileId,packageCode,message:"JAMB profile verified. No payment has been taken."},{headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME JAMB profile verification error:",error);
+        return jsonError("Unable to verify the JAMB profile right now.",502);
+      }
+    }
+
     // ADMIN-ONLY LIVE VTUAGENT EDUCATION PACKAGE CATALOGUE (READ-ONLY)
     if (path === "/api/admin/education/packages" && method === "GET") {
       try {
