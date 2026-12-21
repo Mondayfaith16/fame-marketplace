@@ -945,6 +945,27 @@ async function loadCustomerEducationPackages(){
   }
 }
 
+async function checkExamPinOrderStatus(orderId,card){
+  const button=card.querySelector("[data-check-exam-pin-status]");
+  if(!button)return;
+  button.disabled=true;
+  button.textContent="Checking supplier...";
+  try{
+    const result=await apiRequest("/api/customer/education/status",{method:"POST",body:JSON.stringify({orderId})});
+    const status=card.querySelector("[data-exam-pin-status]");
+    if(status)status.textContent="Status: "+String(result.orderStatus||"processing").replace(/_/g," ");
+    button.textContent=result.orderStatus==="processing"?"Check status again":"Refresh order";
+    if(result.orderStatus==="successful"||result.orderStatus==="refund_required"){
+      await loadExamPinOrders();
+    }
+  }catch(error){
+    button.textContent="Check status again";
+    const notice=document.createElement("p");
+    notice.textContent=error.message||"Unable to check supplier status.";
+    card.appendChild(notice);
+  }finally{button.disabled=false}
+}
+
 async function viewExamPinOrder(orderId,card){
   const button=card.querySelector("[data-view-exam-pin]");
   if(!button)return;
@@ -988,6 +1009,7 @@ async function loadExamPinOrders(){
       heading.textContent=String(order.exam_type||"Exam").toUpperCase()+" · "+String(order.package_name||"PIN package");
       card.appendChild(heading);
       const status=document.createElement("p");
+      status.dataset.examPinStatus="true";
       status.textContent="Status: "+String(order.status||"pending").replace(/_/g," ");
       card.appendChild(status);
       const amount=document.createElement("p");
@@ -1000,6 +1022,14 @@ async function loadExamPinOrders(){
         const failure=document.createElement("p");
         failure.textContent="Update: "+String(order.failure_reason);
         card.appendChild(failure);
+      }
+      if(order.status==="processing"){
+        const checkButton=document.createElement("button");
+        checkButton.type="button";
+        checkButton.textContent="Check status";
+        checkButton.dataset.checkExamPinStatus="true";
+        checkButton.addEventListener("click",()=>checkExamPinOrderStatus(String(order.id),card));
+        card.appendChild(checkButton);
       }
       if(order.status==="successful"){
         const viewButton=document.createElement("button");
