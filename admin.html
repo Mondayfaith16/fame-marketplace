@@ -961,8 +961,7 @@ async function loadAuditLogs(){
       let details=x.details||"";
       try{
         const o=JSON.parse(details);
-        details=Object.entries(o).map(([k,v])=>`${k}: ${v}`).join("
-");
+        details=Object.entries(o).map(([k,v])=>`${k}: ${v}`).join("\n");
       }catch{}
       return `<tr><td>${esc(x.admin_name)}<small>${esc(x.admin_email)}</small></td><td>${esc(actionLabel(x.action))}</td><td>${esc(x.target_type)}<small>${esc(x.target_id)}</small></td><td class="detail">${esc(details)}</td><td>${date(x.created_at)}</td></tr>`;
     }).join(""));
