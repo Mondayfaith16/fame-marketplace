@@ -724,7 +724,7 @@ async function loadFameAirtimePrices(){
       const vendor=document.createElement("p");vendor.textContent="Vendor price: ₦"+(Number(item.vendor_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(vendor);
       const customer=document.createElement("p");customer.textContent="Customer price: ₦"+(Number(item.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(customer);
       const note=document.createElement("p");note.textContent="Become a FAME vendor to access the lower vendor price.";card.appendChild(note);
-      const buy=document.createElement("button");buy.className="gold-button order-button";buy.textContent="Buy Airtime";buy.addEventListener("click",()=>startDirectVtuPurchase("airtime",{network:String(item.network||"").toLowerCase(),amountNaira:Number(item.amount_naira)}));card.appendChild(buy);
+      const buy=document.createElement("button");buy.className="gold-button order-button";buy.textContent="Coming Soon";buy.disabled=true;buy.title="Automatic supplier delivery is being completed.";card.appendChild(buy);
       container.appendChild(card);
     });
   }catch(error){message.textContent=error.message||"Unable to load FAME airtime prices."}
@@ -764,7 +764,7 @@ async function loadFameDataPrices(){
       const vendor=document.createElement("p");vendor.textContent="Vendor price: ₦"+(Number(plan.vendor_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(vendor);
       const customer=document.createElement("p");customer.textContent="Customer price: ₦"+(Number(plan.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(customer);
       const note=document.createElement("p");note.textContent="Become a FAME vendor to buy at the lower vendor price.";card.appendChild(note);
-      const buy=document.createElement("button");buy.className="gold-button order-button";buy.textContent="Buy Data";buy.addEventListener("click",()=>startDirectVtuPurchase("data",{network:String(plan.network||"").toLowerCase(),planId:String(plan.plan_id||"")}));card.appendChild(buy);
+      const buy=document.createElement("button");buy.className="gold-button order-button";buy.textContent="Coming Soon";buy.disabled=true;buy.title="Automatic supplier delivery is being completed.";card.appendChild(buy);
       container.appendChild(card);
     });
   }catch(error){message.textContent=error.message||"Unable to load FAME data prices."}
