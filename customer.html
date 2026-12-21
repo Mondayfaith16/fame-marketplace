@@ -114,21 +114,21 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
 </header>
 
 <nav class="dashboard-nav" id="customerNav" aria-label="Customer dashboard navigation">
-  <a href="#overviewSection" onclick="closeCustomerMenu()">Overview</a>
-  <a href="#walletSection" onclick="closeCustomerMenu()">My Wallet</a>
-  <a href="#cashbackSection" onclick="closeCustomerMenu()">My Cashback</a>
-  <a href="#servicesSection" onclick="closeCustomerMenu()">Explore Services</a>
-  <a href="#marketplaceSection" onclick="closeCustomerMenu()">Available Services</a>
-  <a href="#electricitySection" onclick="closeCustomerMenu()">Electricity Meter Check</a>
-  <a href="#cableTvSection" onclick="closeCustomerMenu()">Cable TV Verification</a>
-  <a href="#examPinsSection" onclick="closeCustomerMenu()">Exam PINs</a>
-  <a href="#rechargePinsSection" onclick="closeCustomerMenu()">Recharge PIN Printing</a>
-  <a href="#giftCardsSection" onclick="closeCustomerMenu()">Gift Cards</a>
-  <a href="#travelSection" onclick="closeCustomerMenu()">FAME Travel</a>
-  <a href="#fameDataPricesSection" onclick="closeCustomerMenu()">FAME Data & Cable Prices</a>
-  <a href="#ordersSection" onclick="closeCustomerMenu()">My Orders</a>
-  <a href="#transactionsSection" onclick="closeCustomerMenu()">Transactions</a>
-  <a href="#supportSection" onclick="closeCustomerMenu()">Support</a>
+  <a href="?page=overview" onclick="closeCustomerMenu()">Overview</a>
+  <a href="?page=wallet" onclick="closeCustomerMenu()">My Wallet</a>
+  <a href="?page=cashback" onclick="closeCustomerMenu()">My Cashback</a>
+  <a href="?page=services" onclick="closeCustomerMenu()">Explore Services</a>
+  <a href="?page=marketplace" onclick="closeCustomerMenu()">Available Services</a>
+  <a href="?page=electricity" onclick="closeCustomerMenu()">Electricity Meter Check</a>
+  <a href="?page=cable-tv" onclick="closeCustomerMenu()">Cable TV Verification</a>
+  <a href="?page=exam-pins" onclick="closeCustomerMenu()">Exam PINs</a>
+  <a href="?page=recharge-pins" onclick="closeCustomerMenu()">Recharge PIN Printing</a>
+  <a href="?page=gift-cards" onclick="closeCustomerMenu()">Gift Cards</a>
+  <a href="?page=travel" onclick="closeCustomerMenu()">FAME Travel</a>
+  <a href="?page=data-prices" onclick="closeCustomerMenu()">FAME Data & Cable Prices</a>
+  <a href="?page=orders" onclick="closeCustomerMenu()">My Orders</a>
+  <a href="?page=transactions" onclick="closeCustomerMenu()">Transactions</a>
+  <a href="?page=support" onclick="closeCustomerMenu()">Support</a>
 </nav>
 
 <main>
@@ -136,10 +136,10 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
     <h1>Customer Dashboard</h1>
     <p>Welcome to FAME. Discover digital services and manage your orders in one place.</p>
     <div class="quick-actions" aria-label="Customer quick actions">
-      <a href="#marketplaceSection">Browse Services</a>
-      <a href="#fameDataPricesSection">View Prices</a>
-      <a href="#walletSection">Fund Wallet</a>
-      <a href="#ordersSection">Track My Orders</a>
+      <a href="?page=marketplace">Browse Services</a>
+      <a href="?page=data-prices">View Prices</a>
+      <a href="?page=wallet">Fund Wallet</a>
+      <a href="?page=orders">Track My Orders</a>
     </div>
   </section>
 
@@ -1317,6 +1317,29 @@ document.getElementById("supportTicketForm").addEventListener("submit", async ev
     button.textContent = "Submit Support Request";
   }
 });
+
+function showCustomerPage(page) {
+  const pages = {
+    overview:"overviewSection", wallet:"walletSection", cashback:"cashbackSection",
+    services:"servicesSection", marketplace:"marketplaceSection", electricity:"electricitySection",
+    "cable-tv":"cableTvSection", "exam-pins":"examPinsSection", "recharge-pins":"rechargePinsSection",
+    "gift-cards":"giftCardsSection", travel:"travelSection", "data-prices":"fameDataPricesSection",
+    orders:"ordersSection", transactions:"transactionsSection", support:"supportSection"
+  };
+  const target = pages[page] || pages.overview;
+  document.querySelectorAll("main section[id]").forEach(section => {
+    section.hidden = section.id !== target;
+  });
+  document.querySelectorAll("#customerNav a").forEach(link => {
+    const active = link.getAttribute("href") === "?page=" + page;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  });
+  document.title = "FAME Customer - " + (page || "Overview").replaceAll("-"," ").replace(/\b\w/g,c=>c.toUpperCase());
+}
+const customerPage = new URLSearchParams(location.search).get("page") || "overview";
+showCustomerPage(customerPage);
 
 async function initializeDashboard() {
   await verifyReturnedPayment();
