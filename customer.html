@@ -300,10 +300,15 @@ main>section{margin-bottom:28px}
     <select id="cableTvProvider"><option value="">Choose provider</option><option value="dstv">DStv</option><option value="gotv">GOtv</option><option value="startimes">StarTimes</option></select>
     <label for="cableTvSmartcard">Smartcard / IUC number</label>
     <input id="cableTvSmartcard" inputmode="numeric" maxlength="20" placeholder="Enter smartcard or IUC number">
+    <label for="cableTvSubscriptionType">Subscription action</label>
+    <select id="cableTvSubscriptionType">
+      <option value="renew">Renew current package</option>
+      <option value="change">Change package</option>
+    </select>
     <button class="gold-button" id="verifyCableTvButton" type="button" onclick="verifyCableTv()">Verify Smartcard</button>
     <div id="cableTvVerifyMessage" class="notice" role="status"></div>
     <div id="cableTvVerifyResult" class="notice" aria-live="polite"></div>
-    <div class="notice" style="margin-top:12px">Cable TV subscriptions will be enabled after FAME's payment and supplier setup is complete.</div>
+    <div class="notice" style="margin-top:12px">Choose whether you are renewing or changing your package. FAME will use this selection when cable subscriptions are enabled. No payment or subscription is made at this stage.</div>
     <div id="cableBillOrders" class="marketplace"></div>
     <button class="gold-button" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%">Cable TV Subscription — Coming Soon</button>
   </section>
