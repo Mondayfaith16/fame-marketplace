@@ -1110,6 +1110,9 @@ document.title = "FAME Vendor - " + (page || "Overview").replaceAll("-"," ").rep
 }
 const vendorPage = new URLSearchParams(location.search).get("page") || "overview";
 showVendorPage(vendorPage);
+window.addEventListener("popstate", () => {
+  showVendorPage(new URLSearchParams(location.search).get("page") || "overview");
+});
 
 async function initializeDashboard(){
 await loadProfile();
