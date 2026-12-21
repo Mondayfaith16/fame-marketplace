@@ -305,6 +305,11 @@ main>section{margin-bottom:28px}
       <option value="renew">Renew current package</option>
       <option value="change">Change package</option>
     </select>
+    <label for="cableTvPackage">Subscription package</label>
+    <select id="cableTvPackage" disabled>
+      <option value="">Load available packages after choosing a provider</option>
+    </select>
+    <div id="cableTvPackageMessage" class="notice" role="status">Cable TV packages will appear here when FAME selling prices are configured.</div>
     <button class="gold-button" id="verifyCableTvButton" type="button" onclick="verifyCableTv()">Verify Smartcard</button>
     <div id="cableTvVerifyMessage" class="notice" role="status"></div>
     <div id="cableTvVerifyResult" class="notice" aria-live="polite"></div>
@@ -901,6 +906,35 @@ function showVerifiedDetails(container, details) {
   });
   container.appendChild(list);
 }
+async function loadCableTvPackages(){
+  const provider=document.getElementById("cableTvProvider").value;
+  const select=document.getElementById("cableTvPackage");
+  const message=document.getElementById("cableTvPackageMessage");
+  select.replaceChildren(new Option("Loading packages...",""));
+  select.disabled=true;
+  if(!provider){
+    select.replaceChildren(new Option("Choose a provider first",""));
+    message.textContent="Choose DStv, GOtv or StarTimes to check available packages.";
+    return;
+  }
+  try{
+    const data=await apiRequest("/api/marketplace/cable-prices");
+    const packages=(Array.isArray(data.packages)?data.packages:[]).filter(item=>
+      item.provider===provider && Number.isSafeInteger(Number(item.customer_price_kobo)) && Number(item.customer_price_kobo)>0
+    );
+    select.replaceChildren(new Option("Choose subscription package",""));
+    packages.forEach(item=>select.add(new Option(item.package_name+" — "+formatNaira(item.customer_price_kobo),item.package_code)));
+    select.disabled=packages.length===0;
+    message.textContent=packages.length
+      ? packages.length+" priced packages available. No subscription or payment is started here."
+      : "No customer-priced packages are available for this provider yet. FAME will add them during final pricing setup.";
+  }catch(error){
+    select.replaceChildren(new Option("Packages unavailable",""));
+    message.textContent=error.message||"Unable to load cable TV packages.";
+  }
+}
+document.getElementById("cableTvProvider")?.addEventListener("change",loadCableTvPackages);
+
 async function verifyCableTv(){
   const button=document.getElementById("verifyCableTvButton");
   const message=document.getElementById("cableTvVerifyMessage");
