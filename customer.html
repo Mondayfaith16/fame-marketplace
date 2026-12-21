@@ -223,6 +223,7 @@ section[hidden]{display:none!important}
     <div id="electricityVerifyMessage" class="notice" role="status"></div>
     <div id="electricityVerifyResult" class="notice" aria-live="polite"></div>
     <div id="electricityPurchasePreparation" class="notice" style="margin-top:12px">After successful verification, confirm the registered name and address. Electricity purchases will be enabled after FAME's payment and supplier setup is complete.</div>
+    <div id="electricityBillOrders" class="marketplace"></div>
     <button class="gold-button" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%">Electricity Purchase — Coming Soon</button>
   </section>
 
@@ -237,6 +238,7 @@ section[hidden]{display:none!important}
     <div id="cableTvVerifyMessage" class="notice" role="status"></div>
     <div id="cableTvVerifyResult" class="notice" aria-live="polite"></div>
     <div class="notice" style="margin-top:12px">Cable TV subscriptions will be enabled after FAME's payment and supplier setup is complete.</div>
+    <div id="cableBillOrders" class="marketplace"></div>
     <button class="gold-button" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%">Cable TV Subscription — Coming Soon</button>
   </section>
 
@@ -605,6 +607,43 @@ async function loadElectricityProviders(){
     document.getElementById("electricityVerifyMessage").textContent=error.message||"Unable to load electricity providers.";
   }
 }
+async function loadDirectBillOrders(){
+  try{
+    const d=await apiRequest("/api/customer/direct-bills/orders");
+    const orders=Array.isArray(d.orders)?d.orders:[];
+    const electricity=document.getElementById("electricityBillOrders");
+    const cable=document.getElementById("cableBillOrders");
+    electricity.replaceChildren();cable.replaceChildren();
+    const makeCard=(order)=>{
+      const card=document.createElement("article");card.className="order-card";
+      const heading=document.createElement("h3");heading.textContent=String(order.provider||"").toUpperCase()+" · "+(order.package_name||order.service_type);card.appendChild(heading);
+      const acct=document.createElement("p");acct.textContent="Account: "+order.account_number;card.appendChild(acct);
+      const amount=document.createElement("p");amount.textContent="Amount: "+formatNaira(order.amount_kobo);card.appendChild(amount);
+      const status=document.createElement("p");status.textContent="Status: "+formatStatus(order.status);card.appendChild(status);
+      if(order.status==="successful" && order.supplier_result){
+        try{const result=typeof order.supplier_result==="string"?JSON.parse(order.supplier_result):order.supplier_result;
+          if(result.token){const token=document.createElement("p");token.textContent="Electricity token: "+result.token;card.appendChild(token)}
+          if(result.units){const units=document.createElement("p");units.textContent="Units: "+result.units;card.appendChild(units)}
+        }catch(_){}
+      }
+      if(order.status==="processing"){
+        const refresh=document.createElement("button");refresh.className="gold-button";refresh.textContent="Refresh Status";
+        refresh.addEventListener("click",async()=>{refresh.disabled=true;try{await apiRequest("/api/customer/direct-bills/status",{method:"POST",body:JSON.stringify({orderId:order.id})});await loadDirectBillOrders()}catch(e){refresh.disabled=false;message.textContent=e.message||"Unable to refresh status."}});
+        card.appendChild(refresh);
+      }
+      return card;
+    };
+    orders.forEach(order=>(order.service_type==="electricity"?electricity:cable).appendChild(makeCard(order)));
+    if(!orders.some(x=>x.service_type==="electricity")) electricity.textContent="No electricity orders yet.";
+    if(!orders.some(x=>x.service_type==="cabletv")) cable.textContent="No cable TV orders yet.";
+  }catch(error){
+    const electricity=document.getElementById("electricityBillOrders");
+    const cable=document.getElementById("cableBillOrders");
+    if(electricity) electricity.textContent=error.message||"Unable to load bill orders.";
+    if(cable) cable.textContent=error.message||"Unable to load bill orders.";
+  }
+}
+
 async function verifyElectricityMeter(){
   const button=document.getElementById("verifyElectricityMeterButton");
   const message=document.getElementById("electricityVerifyMessage");
@@ -687,6 +726,7 @@ async function startDirectVtuPurchase(serviceType, item) {
     message.textContent=error.message||"Unable to start this purchase.";
     message.className="notice error";
     await loadDirectVtuOrders();
+  await loadDirectBillOrders();
   }
 }
 
