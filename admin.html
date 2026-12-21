@@ -888,7 +888,7 @@ async function verifyUncertainCheckout(paymentReference,button){
   }
 }
 
-function loadTransactions(){
+async function loadTransactions(){
   try{
     const d=await api("/api/admin/transactions");
     setRows("paymentTable",(d.payments||[]).map(x=>`<tr><td>${esc(x.provider_reference)}<small>${esc(x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)} · ${esc(x.account_type||'account')}</small></td><td>${esc(x.provider)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
