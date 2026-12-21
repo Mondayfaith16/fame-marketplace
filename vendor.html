@@ -111,7 +111,7 @@ section[hidden]{display:none!important}
 <div id="accountStatus" class="status">Checking account status...</div>
 </section>
 
-<section class="section">
+<section class="section" id="overviewStatsSection">
 <h2>Business Overview</h2>
 <div class="grid">
 <div class="panel"><div class="small">Total Sales</div><div class="stat-number" id="totalSales">₦0.00</div></div>
@@ -126,7 +126,7 @@ section[hidden]{display:none!important}
 <div id="summaryMessage" class="message"></div>
 </section>
 
-<section class="section">
+<section class="section" id="overviewManagementSection">
 <h2>Business Management</h2>
 <div class="grid">
 <a class="action-link" href="?page=services"><div class="panel action-card"><h3>Sell Services</h3><p>Add and manage your business services.</p></div></a>
@@ -1095,8 +1095,10 @@ const pages = {
  commissions:"commissionSection", profile:"profileSection", api:"apiSection", support:"supportSection"
 };
 const target = pages[page] || pages.overview;
-document.querySelectorAll("main section[id]").forEach(section => {
- section.hidden = section.id !== target;
+document.querySelectorAll("main > section").forEach(section => {
+ const isOverviewPart = page === "overview" &&
+   (section.id === "overviewSection" || section.id === "overviewStatsSection" || section.id === "overviewManagementSection");
+ section.hidden = !isOverviewPart && section.id !== target;
 });
 document.querySelectorAll("#dashboardNav a").forEach(link => {
  const active = link.getAttribute("href") === "?page=" + page;
