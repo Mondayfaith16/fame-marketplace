@@ -13,7 +13,8 @@
 *{box-sizing:border-box;scroll-behavior:smooth}
 body{margin:0;background:var(--black);color:var(--white);font-family:Arial,sans-serif}
 header{background:#110C18;border-bottom:1px solid var(--border);padding:16px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.brand{color:var(--gold);font-size:25px;font-weight:bold;letter-spacing:2px;display:flex;align-items:center;gap:9px}\n.fame-crown{width:72px;height:48px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 1px 2px #000)}
+.brand{color:var(--gold);font-size:25px;font-weight:bold;letter-spacing:2px;display:flex;align-items:center;gap:9px}
+.fame-crown{width:72px;height:48px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 1px 2px #000)}
 .tagline{color:var(--muted);font-size:11px;margin-top:4px}
 .header-actions{display:flex;align-items:center;gap:9px}
 button{border:0;border-radius:7px;padding:11px 15px;font-weight:bold;cursor:pointer}
@@ -730,7 +731,8 @@ async function verifyElectricityMeter(){
   const data=await apiRequest("/api/services/electricity/verify",{method:"POST",body:JSON.stringify(payload)});
   const details=data.verification||{};
   message.textContent="Meter verified. Confirm these details with your customer.";
-  result.textContent=Object.entries(details).map(([key,value])=>key.replaceAll("_"," ")+": "+String(value)).join("\n")||"The provider verified this meter.";
+  result.textContent=Object.entries(details).map(([key,value])=>key.replaceAll("_"," ")+": "+String(value)).join("
+")||"The provider verified this meter.";
  }catch(error){showMessage("electricityVerifyMessage",error.message||"Meter verification failed.",true)}
  finally{button.disabled=false;button.textContent="Verify Meter"}
 }
