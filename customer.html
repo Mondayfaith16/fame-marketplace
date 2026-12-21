@@ -126,6 +126,18 @@ main>section{margin-bottom:28px}
  .balance{font-size:25px}
 }
 
+
+/* Separate customer price lists and clearly distinguish both price types */
+.price-list-section{background:#100b16;border:1px solid var(--border);border-radius:10px;padding:20px;margin:24px 0}
+.price-list-section h2{margin:0 0 10px}
+.price-list-section>p{margin:0 0 16px}
+.price-comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.price-comparison-item{background:#100b16;border:1px solid var(--border);border-radius:8px;padding:12px;min-width:0}
+.price-comparison-item.vendor{border-color:rgba(212,175,55,.55)}
+.price-comparison-label{display:block;color:var(--muted);font-size:12px;font-weight:700;margin-bottom:7px}
+.price-comparison-value{display:block;color:var(--gold);font-size:17px;font-weight:800;overflow-wrap:anywhere}
+@media(max-width:480px){.price-list-section{padding:15px;margin:18px 0}.price-comparison{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -392,18 +404,24 @@ main>section{margin-bottom:28px}
     <div id="directVtuMessage" class="notice" role="status">Airtime and Data purchases will appear here when FAME prices are available.</div>
     <h2>My Airtime & Data Orders</h2>
     <div id="directVtuOrders" class="marketplace"></div>
-    <h2>FAME Data Price List</h2>
-    <p>Compare both FAME prices. Become a FAME vendor to access the lower vendor price.</p>
-    <div id="fameDataPricesMessage" class="notice">Loading data prices...</div>
-    <div id="fameDataPrices" class="marketplace"></div>
-    <h2>FAME Airtime Price List</h2>
-    <p>See both FAME prices. Become a FAME vendor to access the lower vendor price.</p>
-    <div id="fameAirtimePricesMessage" class="notice">Loading airtime prices...</div>
-    <div id="fameAirtimePrices" class="marketplace"></div>
-    <h2>Cable TV Price List</h2>
-    <p>Compare FAME vendor and customer prices for DStv, GOtv and StarTimes.</p>
-    <div id="fameCablePricesMessage" class="notice">Loading cable TV prices...</div>
-    <div id="fameCablePrices" class="marketplace"></div>
+    <div class="price-list-section">
+      <h2>FAME Data Price List</h2>
+      <p>Each plan will show the customer price and the lower vendor price separately.</p>
+      <div id="fameDataPricesMessage" class="notice">Loading data prices...</div>
+      <div id="fameDataPrices" class="marketplace"></div>
+    </div>
+    <div class="price-list-section">
+      <h2>FAME Airtime Price List</h2>
+      <p>Each network denomination will show the customer price and vendor price separately.</p>
+      <div id="fameAirtimePricesMessage" class="notice">Loading airtime prices...</div>
+      <div id="fameAirtimePrices" class="marketplace"></div>
+    </div>
+    <div class="price-list-section">
+      <h2>Cable TV Price List</h2>
+      <p>DStv, GOtv and StarTimes packages will show customer and vendor prices separately.</p>
+      <div id="fameCablePricesMessage" class="notice">Loading cable TV prices...</div>
+      <div id="fameCablePrices" class="marketplace"></div>
+    </div>
   </section>
   <section class="panel" id="ordersSection">
     <h2>My Orders</h2>
@@ -870,8 +888,12 @@ async function loadFameAirtimePrices(){
       const card=document.createElement("article");card.className="product-card";
       const network=String(item.network||"").toLowerCase()==="etisalat"?"9MOBILE":String(item.network||"").toUpperCase();
       const title=document.createElement("h3");title.textContent=network+" · ₦"+Number(item.amount_naira).toLocaleString("en-NG")+" Airtime";card.appendChild(title);
-      const vendor=document.createElement("p");vendor.textContent="Vendor price: ₦"+(Number(item.vendor_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(vendor);
-      const customer=document.createElement("p");customer.textContent="Customer price: ₦"+(Number(item.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(customer);
+      const comparison=document.createElement("div");comparison.className="price-comparison";
+      const customerBox=document.createElement("div");customerBox.className="price-comparison-item";
+      customerBox.innerHTML='<span class="price-comparison-label">Customer Price</span><strong class="price-comparison-value">₦'+(Number(item.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2})+'</strong>';
+      const vendorBox=document.createElement("div");vendorBox.className="price-comparison-item vendor";
+      vendorBox.innerHTML='<span class="price-comparison-label">Vendor Price</span><strong class="price-comparison-value">₦'+(Number(item.vendor_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2})+'</strong>';
+      comparison.append(customerBox,vendorBox);card.appendChild(comparison);
       const note=document.createElement("p");note.textContent="Become a FAME vendor to access the lower vendor price.";card.appendChild(note);
       const buy=document.createElement("button");buy.className="gold-button order-button";buy.textContent="Coming Soon";buy.disabled=true;buy.title="Automatic supplier delivery is being completed.";card.appendChild(buy);
       container.appendChild(card);
@@ -890,8 +912,12 @@ async function loadFameCablePrices(){
     packages.forEach(item=>{
       const card=document.createElement("article");card.className="product-card";
       const title=document.createElement("h3");title.textContent=String(item.provider||"").toUpperCase()+" · "+(item.package_name||"Package");card.appendChild(title);
-      const vendor=document.createElement("p");vendor.textContent="Vendor price: ₦"+(Number(item.vendor_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(vendor);
-      const customer=document.createElement("p");customer.textContent="Customer price: ₦"+(Number(item.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(customer);
+      const comparison=document.createElement("div");comparison.className="price-comparison";
+      const customerBox=document.createElement("div");customerBox.className="price-comparison-item";
+      customerBox.innerHTML='<span class="price-comparison-label">Customer Price</span><strong class="price-comparison-value">₦'+(Number(item.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2})+'</strong>';
+      const vendorBox=document.createElement("div");vendorBox.className="price-comparison-item vendor";
+      vendorBox.innerHTML='<span class="price-comparison-label">Vendor Price</span><strong class="price-comparison-value">₦'+(Number(item.vendor_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2})+'</strong>';
+      comparison.append(customerBox,vendorBox);card.appendChild(comparison);
       const note=document.createElement("p");note.textContent="Become a FAME vendor to access the lower vendor price.";card.appendChild(note);
       container.appendChild(card);
     });
@@ -910,8 +936,12 @@ async function loadFameDataPrices(){
     plans.forEach(plan=>{
       const card=document.createElement("article");card.className="product-card";
       const title=document.createElement("h3");title.textContent=String(plan.network||"").toUpperCase()+" · "+(plan.plan_name||"Data plan");card.appendChild(title);
-      const vendor=document.createElement("p");vendor.textContent="Vendor price: ₦"+(Number(plan.vendor_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(vendor);
-      const customer=document.createElement("p");customer.textContent="Customer price: ₦"+(Number(plan.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(customer);
+      const comparison=document.createElement("div");comparison.className="price-comparison";
+      const customerBox=document.createElement("div");customerBox.className="price-comparison-item";
+      customerBox.innerHTML='<span class="price-comparison-label">Customer Price</span><strong class="price-comparison-value">₦'+(Number(plan.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2})+'</strong>';
+      const vendorBox=document.createElement("div");vendorBox.className="price-comparison-item vendor";
+      vendorBox.innerHTML='<span class="price-comparison-label">Vendor Price</span><strong class="price-comparison-value">₦'+(Number(plan.vendor_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2})+'</strong>';
+      comparison.append(customerBox,vendorBox);card.appendChild(comparison);
       const note=document.createElement("p");note.textContent="Become a FAME vendor to buy at the lower vendor price.";card.appendChild(note);
       const buy=document.createElement("button");buy.className="gold-button order-button";buy.textContent="Coming Soon";buy.disabled=true;buy.title="Automatic supplier delivery is being completed.";card.appendChild(buy);
       container.appendChild(card);
