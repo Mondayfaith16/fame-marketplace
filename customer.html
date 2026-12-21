@@ -584,13 +584,13 @@ function updateAirtimeCashSummary(){
   const amount=document.getElementById("airtimeCashAmount");
   const summary=document.getElementById("airtimeCashSummary");
   if(!summary)return;
-  const digits=String(phone?.value||"").replace(/\\D/g,"");
+  const digits=String(phone?.value||"").replace(/[^0-9]/g,"");
   const value=Number(amount?.value);
   if(!network?.value||!phone?.value||!amount?.value){
     summary.textContent="Choose your network and enter the phone number and airtime amount.";
     return;
   }
-  if(!/^0[789][01]\\d{8}$/.test(digits)||!Number.isSafeInteger(value)||value<1||value>1000000){
+  if(!/^0[789][01][0-9]{8}$/.test(digits)||!Number.isSafeInteger(value)||value<1||value>1000000){
     summary.textContent="Enter a valid Nigerian 11-digit phone number and an amount between ₦1 and ₦1,000,000.";
     return;
   }
