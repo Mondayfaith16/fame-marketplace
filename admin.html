@@ -237,6 +237,12 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="table-wrap"><table id="paymentTable"><thead><tr><th>Reference</th><th>Customer</th><th>Provider</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="panel">
+      <h2>Customer Wallet Deposits</h2>
+      <p class="muted">Flutterwave wallet funding records. This is a read-only reconciliation view; status is set only by payment verification and no manual wallet credits are available here.</p>
+      <div class="toolbar"><input placeholder="Search wallet deposits..." oninput="filterTable('walletFundingPaymentTable',this.value)"><button onclick="loadTransactions()">Refresh</button></div>
+      <div class="table-wrap"><table id="walletFundingPaymentTable"><thead><tr><th>Payment Reference</th><th>Customer</th><th>Provider</th><th>Amount</th><th>Status</th><th>Verified At</th><th>Created</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="panel">
       <h2>Marketplace Payments</h2>
       <div class="table-wrap"><table id="marketplacePaymentTable"><thead><tr><th>Reference</th><th>Customer</th><th>Provider</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
     </div>
@@ -824,6 +830,7 @@ async function loadTransactions(){
     const d=await api("/api/admin/transactions");
     setRows("paymentTable",(d.payments||[]).map(x=>`<tr><td>${esc(x.provider_reference)}<small>${esc(x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)} · ${esc(x.account_type||'account')}</small></td><td>${esc(x.provider)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
     setRows("marketplacePaymentTable",(d.marketplacePayments||[]).map(x=>`<tr><td>${esc(x.provider_reference)}<small>${esc(x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.provider)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
+    setRows("walletFundingPaymentTable",(d.walletFundingPayments||[]).map(x=>`<tr><td>${esc(x.payment_reference)}<small>${esc(x.flutterwave_transaction_id||x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.provider)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.status)}</td><td>${date(x.verified_at)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
     setRows("serviceTransactionTable",(d.serviceTransactions||[]).map(x=>`<tr><td>${esc(x.provider_reference||x.id)}</td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.service_name||x.service_id)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
     setRows("marketplaceServiceTable",(d.marketplaceServiceTransactions||[]).map(x=>`<tr><td>${esc(x.payment_reference||x.id)}</td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.business_name)}</td><td>${esc(x.service_name||x.product_id)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
     setRows("ordersTable",(d.orders||[]).map(x=>`<tr><td>${esc(x.id)}</td><td>${esc(x.customer_name)}</td><td>${esc(x.business_name)}</td><td>${esc(x.service_name)}</td><td>${esc(x.quantity)}</td><td>${money(x.total_amount_kobo)}</td><td>${statusBadge(x.status)}</td></tr>`).join(""));
