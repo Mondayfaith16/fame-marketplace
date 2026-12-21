@@ -3883,6 +3883,69 @@ export default {
         return jsonError("Unable to update catalogue service status.", 500);
       }
     }
+
+    // ADMIN VIEW OF DIRECT AIRTIME/DATA ORDERS
+    if (path === "/api/admin/direct-vtu/orders" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_direct_vtu_orders (
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
+            service_type TEXT NOT NULL CHECK(service_type IN ('airtime','data')),
+            network TEXT NOT NULL, plan_id TEXT, plan_name TEXT,
+            recipient_phone TEXT NOT NULL, face_value_kobo INTEGER,
+            amount_kobo INTEGER NOT NULL, supplier_cost_kobo INTEGER NOT NULL,
+            payment_reference TEXT UNIQUE, supplier_request_ref TEXT NOT NULL UNIQUE,
+            supplier_transaction_id TEXT, status TEXT NOT NULL DEFAULT 'pending_payment',
+            failure_reason TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, paid_at TEXT, fulfilled_at TEXT
+          )
+        `).run();
+        const rows = await env.DB.prepare(`
+          SELECT o.id,o.service_type,o.network,o.plan_name,o.recipient_phone,
+                 o.amount_kobo,o.face_value_kobo,o.status,o.payment_reference,
+                 o.supplier_request_ref,o.supplier_transaction_id,o.failure_reason,
+                 o.created_at,o.paid_at,o.fulfilled_at,
+                 u.full_name AS customer_name,u.email AS customer_email
+          FROM fame_direct_vtu_orders o
+          LEFT JOIN users u ON u.id=o.user_id
+          ORDER BY CASE o.status WHEN 'refund_required' THEN 0 WHEN 'processing' THEN 1 ELSE 2 END,
+                   o.created_at DESC LIMIT 300
+        `).all();
+        return Response.json({success:true,orders:rows.results},{headers:privateHeaders()});
+      } catch(error) {
+        console.error("FAME admin direct VTU orders error:",error);
+        return jsonError("Unable to load Airtime and Data orders.",500);
+      }
+    }
+
+    // RECORD A MANUALLY COMPLETED CUSTOMER REFUND; THIS DOES NOT SEND MONEY.
+    if (path === "/api/admin/direct-vtu/refund-complete" && method === "POST") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.",403);
+        if (!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
+        const data = await request.json().catch(()=>({}));
+        const orderId = String(data.orderId||"").trim();
+        const refundReference = String(data.refundReference||"").trim();
+        if (!orderId || orderId.length>100) return jsonError("A valid order ID is required.");
+        if (refundReference.length<4 || refundReference.length>150) return jsonError("Enter the actual bank or payment refund reference.");
+        const order = await env.DB.prepare("SELECT id,status,amount_kobo,user_id FROM fame_direct_vtu_orders WHERE id=? LIMIT 1").bind(orderId).first();
+        if (!order) return jsonError("Airtime/Data order not found.",404);
+        if (order.status!=="refund_required") return jsonError("Only orders marked for refund review can be completed.",409);
+        const details = JSON.stringify({amountKobo:order.amount_kobo,refundReference});
+        const results = await env.DB.batch([
+          env.DB.prepare("UPDATE fame_direct_vtu_orders SET status='refunded',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='refund_required'").bind("Refund completed. Reference: "+refundReference,orderId),
+          env.DB.prepare("INSERT INTO admin_audit_logs (id,admin_user_id,action,target_type,target_id,details) SELECT ?,?,'direct_vtu_refund_completed','direct_vtu_order',?,? WHERE changes()=1").bind(crypto.randomUUID(),admin.id,orderId,details)
+        ]);
+        if (Number(results?.[0]?.meta?.changes||0)!==1) return jsonError("This refund was already updated. Refresh the order list.",409);
+        return Response.json({success:true,message:"Refund completion recorded. No money was transferred by FAME."},{headers:privateHeaders()});
+      } catch(error) {
+        console.error("FAME direct VTU refund record error:",error);
+        return jsonError("Unable to record refund completion.",500);
+      }
+    }
+
         // ADMIN WITHDRAWAL REQUESTS
     if (path === "/api/admin/withdrawals" && method === "GET") {
       try {
