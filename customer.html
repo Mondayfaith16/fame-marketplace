@@ -2112,11 +2112,14 @@ async function verifyReturnedPayment() {
   showPaymentNotice("Checking your payment securely. Please wait...", "");
 
   try {
+    const isEducationPin = txRef.startsWith("FAME-EDU-");
     const isDirectVtu = txRef.startsWith("FAME-DVTU-");
     const isDirectBill = txRef.startsWith("FAME-BILL-PAY-");
-    const verifyUrl = isDirectBill
-      ? "/api/customer/direct-bills/verify"
-      : (isDirectVtu ? "/api/customer/direct-vtu/verify" : "/api/customer/payments/verify");
+    const verifyUrl = isEducationPin
+      ? "/api/customer/education/verify"
+      : (isDirectBill
+        ? "/api/customer/direct-bills/verify"
+        : (isDirectVtu ? "/api/customer/direct-vtu/verify" : "/api/customer/payments/verify"));
     const result = await apiRequest(verifyUrl, {
       method:"POST",
       body:JSON.stringify({tx_ref:txRef})
@@ -2124,13 +2127,14 @@ async function verifyReturnedPayment() {
 
     if (result.success && result.paymentStatus === "successful") {
       showPaymentNotice(
-        isDirectBill
-          ? (result.message || "Payment confirmed. Your electricity or cable TV order is processing.")
+        isEducationPin || isDirectBill
+          ? (result.message || "Payment confirmed. Your order is processing.")
           : (isDirectVtu
             ? "Payment confirmed. Your Airtime/Data order is recorded and awaiting automatic supplier delivery."
             : "Payment confirmed successfully. Your FAME order has been updated."),
         "success"
       );
+      if (isEducationPin) await loadExamPinOrders();
       if (isDirectVtu) await loadDirectVtuOrders();
       if (isDirectBill) await loadDirectBillOrders();
     } else {
