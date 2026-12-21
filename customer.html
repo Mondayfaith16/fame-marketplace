@@ -726,7 +726,6 @@ async function startDirectVtuPurchase(serviceType, item) {
     message.textContent=error.message||"Unable to start this purchase.";
     message.className="notice error";
     await loadDirectVtuOrders();
-  await loadDirectBillOrders();
   }
 }
 
@@ -1393,19 +1392,26 @@ async function verifyReturnedPayment() {
 
   try {
     const isDirectVtu = txRef.startsWith("FAME-DVTU-");
-    const result = await apiRequest(isDirectVtu ? "/api/customer/direct-vtu/verify" : "/api/customer/payments/verify", {
+    const isDirectBill = txRef.startsWith("FAME-BILL-PAY-");
+    const verifyUrl = isDirectBill
+      ? "/api/customer/direct-bills/verify"
+      : (isDirectVtu ? "/api/customer/direct-vtu/verify" : "/api/customer/payments/verify");
+    const result = await apiRequest(verifyUrl, {
       method:"POST",
       body:JSON.stringify({tx_ref:txRef})
     });
 
     if (result.success && result.paymentStatus === "successful") {
       showPaymentNotice(
-        isDirectVtu
-          ? "Payment confirmed. Your Airtime/Data order is recorded and awaiting automatic supplier delivery."
-          : "Payment confirmed successfully. Your FAME order has been updated.",
+        isDirectBill
+          ? (result.message || "Payment confirmed. Your electricity or cable TV order is processing.")
+          : (isDirectVtu
+            ? "Payment confirmed. Your Airtime/Data order is recorded and awaiting automatic supplier delivery."
+            : "Payment confirmed successfully. Your FAME order has been updated."),
         "success"
       );
       if (isDirectVtu) await loadDirectVtuOrders();
+      if (isDirectBill) await loadDirectBillOrders();
     } else {
       showPaymentNotice(
         result.message || "Payment has not yet been confirmed. Please refresh your order history and check again. Do not pay again until you check the order status.",
@@ -1534,6 +1540,7 @@ async function initializeDashboard() {
   await loadFameDataPrices();
   await loadFameAirtimePrices();
   await loadDirectVtuOrders();
+  await loadDirectBillOrders();
   await loadFameCablePrices();
   await loadElectricityProviders();
   await loadOrders();
