@@ -412,7 +412,7 @@ main>section{margin-bottom:28px}
     <label for="airtimeCashPhone">Phone number holding the airtime</label>
     <input id="airtimeCashPhone" type="tel" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="Enter 11-digit phone number">
     <label for="airtimeCashAmount">Airtime amount (₦)</label>
-    <input id="airtimeCashAmount" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Enter airtime amount">
+    <input id="airtimeCashAmount" type="number" min="100" max="1000000" step="1" inputmode="numeric" placeholder="Enter airtime amount">
     <div id="airtimeCashSummary" class="notice" role="status">Choose your network and enter the phone number and airtime amount.</div>
     <div class="notice" role="status">Preparation only. FAME has not activated an authorised airtime conversion partner or confirmed conversion rates and limits. No transfer instructions, payout quote or order will be issued here.</div>
     <h3>How it will work after activation</h3>
@@ -704,7 +704,7 @@ async function submitAirtimeCashRequest(){
   const button=document.getElementById("airtimeCashContinueButton");
   const message=document.getElementById("airtimeCashRequestMessage");
   const network=document.getElementById("airtimeCashNetwork")?.value;
-  const phone=String(document.getElementById("airtimeCashPhone")?.value||"").replace(/\\D/g,"");
+  const phone=String(document.getElementById("airtimeCashPhone")?.value||"").replace(/\D/g,"");
   const amount=Number(document.getElementById("airtimeCashAmount")?.value);
   if(!network||!/^0[789][01][0-9]{8}$/.test(phone)||!Number.isSafeInteger(amount)||amount<100||amount>1000000){
     message.textContent="Choose a network, enter a valid Nigerian 11-digit phone number and an amount between ₦100 and ₦1,000,000.";
