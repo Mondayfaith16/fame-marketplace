@@ -3953,6 +3953,72 @@ export default {
     }
 
 
+
+    // CUSTOMER BILL ORDER HISTORY
+    if (path === "/api/customer/direct-bills/orders" && method === "GET") {
+      try{
+        const user=await getSessionUser(request,env);
+        if(!user || user.account_type!=="customer") return jsonError("Customer access required.",403);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_direct_bill_orders (
+            id TEXT PRIMARY KEY,user_id TEXT NOT NULL,service_type TEXT NOT NULL,
+            provider TEXT NOT NULL,account_number TEXT NOT NULL,account_type TEXT,
+            subscriber_name TEXT,package_code TEXT,package_name TEXT,
+            amount_kobo INTEGER NOT NULL,supplier_cost_kobo INTEGER NOT NULL,
+            phone TEXT NOT NULL,payment_reference TEXT UNIQUE,
+            supplier_request_ref TEXT NOT NULL UNIQUE,supplier_transaction_id TEXT,
+            supplier_result TEXT,status TEXT NOT NULL DEFAULT 'pending_payment',
+            failure_reason TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,paid_at TEXT,fulfilled_at TEXT
+          )
+        `).run();
+        const rows=await env.DB.prepare(`
+          SELECT id,service_type,provider,account_number,account_type,subscriber_name,
+                 package_name,amount_kobo,status,supplier_result,failure_reason,
+                 created_at,fulfilled_at
+          FROM fame_direct_bill_orders WHERE user_id=?
+          ORDER BY created_at DESC LIMIT 100
+        `).bind(user.id).all();
+        return Response.json({success:true,orders:rows.results},{headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME customer bill history error:",error);
+        return jsonError("Unable to load bill payment history.",500);
+      }
+    }
+
+    // ADMIN BILL ORDER REVIEW
+    if (path === "/api/admin/direct-bills/orders" && method === "GET") {
+      try{
+        if(!await requireAdmin(request,env)) return jsonError("Administrator access required.",403);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_direct_bill_orders (
+            id TEXT PRIMARY KEY,user_id TEXT NOT NULL,service_type TEXT NOT NULL,
+            provider TEXT NOT NULL,account_number TEXT NOT NULL,account_type TEXT,
+            subscriber_name TEXT,package_code TEXT,package_name TEXT,
+            amount_kobo INTEGER NOT NULL,supplier_cost_kobo INTEGER NOT NULL,
+            phone TEXT NOT NULL,payment_reference TEXT UNIQUE,
+            supplier_request_ref TEXT NOT NULL UNIQUE,supplier_transaction_id TEXT,
+            supplier_result TEXT,status TEXT NOT NULL DEFAULT 'pending_payment',
+            failure_reason TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,paid_at TEXT,fulfilled_at TEXT
+          )
+        `).run();
+        const rows=await env.DB.prepare(`
+          SELECT o.id,o.service_type,o.provider,o.account_number,o.account_type,
+                 o.subscriber_name,o.package_name,o.amount_kobo,o.status,
+                 o.supplier_transaction_id,o.failure_reason,o.created_at,o.paid_at,o.fulfilled_at,
+                 u.full_name AS customer_name,u.email AS customer_email
+          FROM fame_direct_bill_orders o LEFT JOIN users u ON u.id=o.user_id
+          ORDER BY CASE o.status WHEN 'refund_required' THEN 0 WHEN 'processing' THEN 1 ELSE 2 END,
+                   o.created_at DESC LIMIT 300
+        `).all();
+        return Response.json({success:true,orders:rows.results},{headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME admin bill orders error:",error);
+        return jsonError("Unable to load electricity and cable TV orders.",500);
+      }
+    }
+
     // CUSTOMER ELECTRICITY AND CABLE TV ORDER CREATION
     if (path === "/api/customer/direct-bills/orders" && method === "POST") {
       try {
