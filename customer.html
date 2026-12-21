@@ -288,9 +288,14 @@ main>section{margin-bottom:28px}
     <button class="gold-button" id="verifyElectricityMeterButton" type="button" onclick="verifyElectricityMeter()">Verify Meter</button>
     <div id="electricityVerifyMessage" class="notice" role="status"></div>
     <div id="electricityVerifyResult" class="notice" aria-live="polite"></div>
-    <div id="electricityPurchasePreparation" class="notice" style="margin-top:12px">After successful verification, confirm the registered name and address. Electricity purchases will be enabled after FAME's payment and supplier setup is complete.</div>
+    <div id="electricityPurchasePreparation" class="notice" style="margin-top:12px">After successful verification, confirm the registered name and address. Complete the details below to prepare for electricity checkout when supplier and payment setup is approved.</div>
+    <label for="electricityAmount">Amount (₦)</label>
+    <input id="electricityAmount" type="number" inputmode="decimal" min="1000" max="500000" step="1" placeholder="Enter amount between 1,000 and 500,000">
+    <label for="electricityPhone">Phone number for the purchase</label>
+    <input id="electricityPhone" type="tel" inputmode="numeric" maxlength="11" placeholder="11-digit Nigerian phone number">
+    <div class="notice">Electricity orders and payment are still locked until FAME completes supplier-wallet and payment readiness checks. No money will be taken from this screen.</div>
     <div id="electricityBillOrders" class="marketplace"></div>
-    <button class="gold-button" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%">Electricity Purchase — Coming Soon</button>
+    <button class="gold-button" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%">Electricity Checkout — Setup Pending</button>
   </section>
 
   <section class="panel" id="cableTvSection">
