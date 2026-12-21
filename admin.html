@@ -751,7 +751,7 @@ async function loadIACafeBudgetData(){
           "<tr><td>"+esc(network.network)+"</td><td>"+esc(plan.name)+"</td><td>"+esc(plan.validity||"—")+"</td><td>"+money(Math.round(plan.priceNaira*100))+"</td><td>"+esc(plan.planId)+"</td></tr>"
         ));
       }else{
-        rows.push("<tr><td>"+esc(network.network)+"</td><td colspan='4'>Catalogue unavailable for this network.</td></tr>");
+        rows.push("<tr><td>"+esc(network.network)+"</td><td colspan='4'>"+esc(network.error||"Catalogue unavailable for this network.")+"</td></tr>");
       }
     });
     setRows("iaCafeBudgetTable",rows.join(""));
