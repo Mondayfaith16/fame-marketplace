@@ -115,6 +115,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     <button data-section="products">Vendor Services</button>
     <button data-section="transactions">Transactions</button>
     <button data-section="directVtu">Airtime & Data Orders</button>
+    <button data-section="directBills">Electricity & Cable TV Orders</button>
     <button data-section="commissions">Commission Overview</button>
     <button data-section="defaultRate">Default Commission</button>
     <button data-section="categoryRates">Category Rates</button>
@@ -199,6 +200,15 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     </div>
   </section>
 
+
+  <section id="directBills" class="section">
+    <div class="panel">
+      <h2>Electricity & Cable TV Orders</h2>
+      <div class="notice">Review verified bill orders, supplier processing and refund attention. No supplier costs or private API credentials are displayed.</div>
+      <div class="toolbar"><input placeholder="Search electricity and cable orders..." oninput="filterTable('directBillsTable',this.value)"><button onclick="loadDirectBillOrders()">Refresh Orders</button></div>
+      <div class="table-wrap"><table id="directBillsTable"><thead><tr><th>Order</th><th>Customer</th><th>Service</th><th>Account</th><th>Amount</th><th>Status</th><th>Supplier Result</th><th>Failure</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
 
   <section id="directVtu" class="section">
     <div class="panel">
@@ -538,6 +548,7 @@ function nav(section, updateUrl=true){
     products:loadProducts,
     transactions:loadTransactions,
     directVtu:loadDirectVtuOrders,
+    directBills:loadDirectBillOrders,
     commissions:loadCommissions,
     defaultRate:loadCommissionRates,
     categoryRates:loadCommissionRates,
@@ -666,6 +677,24 @@ async function loadTransactions(){
   }catch(e){showMessage(e.message,"error")}
 }
 
+
+async function loadDirectBillOrders(){
+  try{
+    const d=await api("/api/admin/direct-bills/orders");
+    const orders=Array.isArray(d.orders)?d.orders:[];
+    setRows("directBillsTable",orders.map(x=>{
+      const service=String(x.service_type||"").toUpperCase()+" · "+String(x.provider||"").toUpperCase();
+      const result=x.status==="successful" && x.service_type==="electricity" ? "Delivered" : "—";
+      return '<tr><td>'+esc(x.id)+'<small>'+date(x.created_at)+'</small></td>'+
+        '<td>'+esc(x.customer_name||"Customer")+'<small>'+esc(x.customer_email||"")+'</small></td>'+
+        '<td>'+esc(service)+(x.package_name?"<small>"+esc(x.package_name)+"</small>":"")+'</td>'+
+        '<td>'+esc(x.account_number)+'<small>'+esc(x.account_type||"")+'</small></td>'+
+        '<td>'+money(x.amount_kobo)+'</td><td>'+statusBadge(x.status)+'</td>'+
+        '<td>'+esc(result)+'</td><td>'+esc(x.failure_reason||"—")+'</td></tr>';
+    }).join(""));
+    if(!orders.length)setRows("directBillsTable",'<tr><td colspan="8">No electricity or cable TV orders yet.</td></tr>');
+  }catch(e){showMessage(e.message,"error")}
+}
 
 async function registerVtuAgentWebhook(){
   if(!confirm("Register FAME's secure delivery notification URL with VTUAgent? This replaces the webhook URL currently saved on this supplier account."))return;
