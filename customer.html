@@ -441,30 +441,41 @@ main>section{margin-bottom:28px}
 
   <section class="panel" id="travelSection">
     <h2>FAME Travel</h2>
-    <p>Explore travel services through FAME. Booking options will become available when approved travel partners and secure booking connections are in place.</p>
-    <div class="marketplace">
-      <div class="product-card">
-        <h3>Flight Bookings</h3>
-        <p>Domestic and international flight search and reservations.</p>
-        <span class="status">Coming Soon</span>
-      </div>
-      <div class="product-card">
-        <h3>Hotel Reservations</h3>
-        <p>Accommodation search and reservations in Nigeria and abroad.</p>
-        <span class="status">Coming Soon</span>
-      </div>
-      <div class="product-card">
-        <h3>Bus Tickets</h3>
-        <p>Intercity bus routes, available seats and ticket reservations.</p>
-        <span class="status">Coming Soon</span>
-      </div>
-      <div class="product-card">
-        <h3>Airport Transfers</h3>
-        <p>Airport pickup and drop-off with approved transport partners.</p>
-        <span class="status">Coming Soon</span>
-      </div>
+    <p>Prepare your travel requirements. Live availability and booking will follow after approved travel partners and secure booking connections are ready.</p>
+    <div class="product-card"><h3>Flight Search</h3>
+      <label for="travelFlightType">Trip type</label><select id="travelFlightType"><option value="one-way">One way</option><option value="return">Return</option></select>
+      <label for="travelFlightFrom">Departure city or airport</label><input id="travelFlightFrom" maxlength="100" placeholder="e.g. Lagos">
+      <label for="travelFlightTo">Destination city or airport</label><input id="travelFlightTo" maxlength="100" placeholder="e.g. Abuja">
+      <label for="travelFlightDepart">Departure date</label><input id="travelFlightDepart" type="date">
+      <label for="travelFlightReturn">Return date</label><input id="travelFlightReturn" type="date">
+      <label for="travelFlightPassengers">Passengers</label><input id="travelFlightPassengers" type="number" min="1" max="9" value="1">
+      <div id="travelFlightSummary" class="notice" role="status">Enter your route and travel date.</div><button class="gold-button" type="button" disabled>Flight Search — Not Open Yet</button>
     </div>
-    <p class="notice">Travel is not bookable yet. No payment is collected and no reservation is confirmed through this page.</p>
+    <div class="product-card"><h3>Hotel Search</h3>
+      <label for="travelHotelCity">City or destination</label><input id="travelHotelCity" maxlength="100" placeholder="Where do you need accommodation?">
+      <label for="travelHotelCheckin">Check-in date</label><input id="travelHotelCheckin" type="date">
+      <label for="travelHotelCheckout">Check-out date</label><input id="travelHotelCheckout" type="date">
+      <label for="travelHotelRooms">Rooms</label><input id="travelHotelRooms" type="number" min="1" max="8" value="1">
+      <label for="travelHotelGuests">Guests</label><input id="travelHotelGuests" type="number" min="1" max="16" value="1">
+      <div id="travelHotelSummary" class="notice" role="status">Enter your destination and stay dates.</div><button class="gold-button" type="button" disabled>Hotel Search — Not Open Yet</button>
+    </div>
+    <div class="product-card"><h3>Intercity Bus Tickets</h3>
+      <label for="travelBusFrom">Departure city or terminal</label><input id="travelBusFrom" maxlength="100" placeholder="e.g. Lagos">
+      <label for="travelBusTo">Destination city or terminal</label><input id="travelBusTo" maxlength="100" placeholder="e.g. Benin City">
+      <label for="travelBusDate">Travel date</label><input id="travelBusDate" type="date">
+      <label for="travelBusPassengers">Passengers</label><input id="travelBusPassengers" type="number" min="1" max="10" value="1">
+      <div id="travelBusSummary" class="notice" role="status">Enter your route and travel date.</div><button class="gold-button" type="button" disabled>Bus Search — Not Open Yet</button>
+    </div>
+    <div class="product-card"><h3>Airport Transfers</h3>
+      <label for="travelTransferAirport">Airport name or code</label><input id="travelTransferAirport" maxlength="100" placeholder="e.g. Murtala Muhammed Airport">
+      <label for="travelTransferPickup">Pickup location</label><input id="travelTransferPickup" maxlength="150" placeholder="Enter pickup address or area">
+      <label for="travelTransferDropoff">Drop-off location</label><input id="travelTransferDropoff" maxlength="150" placeholder="Enter destination address or area">
+      <label for="travelTransferDate">Pickup date</label><input id="travelTransferDate" type="date">
+      <label for="travelTransferTime">Pickup time</label><input id="travelTransferTime" type="time">
+      <label for="travelTransferPassengers">Passengers</label><input id="travelTransferPassengers" type="number" min="1" max="8" value="1">
+      <div id="travelTransferSummary" class="notice" role="status">Enter airport, pickup and destination details.</div><button class="gold-button" type="button" disabled>Transfer Booking — Not Open Yet</button>
+    </div>
+    <p class="notice">These forms only prepare a summary on this page; nothing is submitted or reserved. Travel is not bookable yet. No payment is collected. Do not enter passport numbers or payment details here.</p>
   </section>
 
   <section class="panel" id="fameDataPricesSection">
@@ -574,6 +585,20 @@ main>section{margin-bottom:28px}
 <footer>YOUR SERVICE. YOUR CHOICE. YOUR FAME.</footer>
 
 <script>
+function updateTravelSummaries(){
+  const v=id=>document.getElementById(id)?.value?.trim()||"";
+  const out=(id,s)=>{const e=document.getElementById(id);if(e)e.textContent=s;};
+  const trip=v("travelFlightType"),ff=v("travelFlightFrom"),ft=v("travelFlightTo"),fd=v("travelFlightDepart"),fr=v("travelFlightReturn"),fp=v("travelFlightPassengers");
+  out("travelFlightSummary",ff&&ft&&fd&&fp?(Number(fp)>=1&&Number(fp)<=9&&(trip!=="return"||(fr&&fr>=fd))?"Flight request: "+(trip==="return"?"Return":"One way")+" · "+ff+" to "+ft+" · Depart "+fd+(trip==="return"?" · Return "+fr:"")+" · "+fp+" passenger(s). Not submitted.":"Check flight dates and passenger count."):"Enter your route and travel date.");
+  const hc=v("travelHotelCity"),hi=v("travelHotelCheckin"),ho=v("travelHotelCheckout"),hr=v("travelHotelRooms"),hg=v("travelHotelGuests");
+  out("travelHotelSummary",hc&&hi&&ho&&hr&&hg?(ho>hi&&Number(hr)>=1&&Number(hr)<=8&&Number(hg)>=1&&Number(hg)<=16?"Hotel request: "+hc+" · "+hi+" to "+ho+" · "+hr+" room(s) · "+hg+" guest(s). Not submitted.":"Check stay dates, rooms and guest count."):"Enter your destination and stay dates.");
+  const bf=v("travelBusFrom"),bt=v("travelBusTo"),bd=v("travelBusDate"),bp=v("travelBusPassengers");
+  out("travelBusSummary",bf&&bt&&bd&&bp?(bf.toLowerCase()!==bt.toLowerCase()&&Number(bp)>=1&&Number(bp)<=10?"Bus request: "+bf+" to "+bt+" · "+bd+" · "+bp+" passenger(s). Not submitted.":"Check route and passenger count."):"Enter your route and travel date.");
+  const ta=v("travelTransferAirport"),tp=v("travelTransferPickup"),td=v("travelTransferDropoff"),tdate=v("travelTransferDate"),tt=v("travelTransferTime"),tpass=v("travelTransferPassengers");
+  out("travelTransferSummary",ta&&tp&&td&&tdate&&tt&&tpass?(tp.toLowerCase()!==td.toLowerCase()&&Number(tpass)>=1&&Number(tpass)<=8?"Transfer request: "+ta+" · "+tp+" to "+td+" · "+tdate+" at "+tt+" · "+tpass+" passenger(s). Not submitted.":"Check pickup, destination and passenger count."):"Enter airport, pickup and destination details.");
+}
+["travelFlightType","travelFlightFrom","travelFlightTo","travelFlightDepart","travelFlightReturn","travelFlightPassengers","travelHotelCity","travelHotelCheckin","travelHotelCheckout","travelHotelRooms","travelHotelGuests","travelBusFrom","travelBusTo","travelBusDate","travelBusPassengers","travelTransferAirport","travelTransferPickup","travelTransferDropoff","travelTransferDate","travelTransferTime","travelTransferPassengers"].forEach(id=>{const e=document.getElementById(id);e?.addEventListener("input",updateTravelSummaries);e?.addEventListener("change",updateTravelSummaries);});
+updateTravelSummaries();
 function updatePosAgentInterestSummary(){
   const service=document.getElementById("posAgentInterest");
   const type=document.getElementById("posAgentBusinessType");
