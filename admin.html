@@ -205,6 +205,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
       <h2>Airtime & Data Orders</h2>
       <div class="notice">Review customer Airtime and Data orders and supplier delivery results. Supplier costs and API credentials are not shown here. A refund is only marked complete after the actual transfer is made and its reference is entered.</div>
       <div class="toolbar"><input placeholder="Search Airtime & Data orders..." oninput="filterTable('directVtuTable',this.value)"><button onclick="loadDirectVtuOrders()">Refresh Orders</button></div>
+      <div class="toolbar"><button onclick="registerVtuAgentWebhook()">Register Supplier Delivery Notifications</button></div>
       <div class="table-wrap"><table id="directVtuTable"><thead><tr><th>Order</th><th>Customer</th><th>Service</th><th>Recipient</th><th>Paid Amount</th><th>Status</th><th>Supplier Reference</th><th>Failure / Refund</th><th>Action</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
@@ -665,6 +666,15 @@ async function loadTransactions(){
   }catch(e){showMessage(e.message,"error")}
 }
 
+
+async function registerVtuAgentWebhook(){
+  if(!confirm("Register FAME's secure delivery notification URL with VTUAgent? This replaces the webhook URL currently saved on this supplier account."))return;
+  try{
+    const d=await api("/api/admin/vtuagent/webhook/register",{method:"POST",body:"{}"});
+    showMessage(d.message);
+    await loadAuditLogs();
+  }catch(e){showMessage(e.message,"error")}
+}
 
 async function loadDirectVtuOrders(){
   try{
