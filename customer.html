@@ -343,9 +343,11 @@ main>section{margin-bottom:28px}
       <button class="gold-button" id="verifyJambProfileButton" type="button">Verify JAMB Profile</button>
       <p id="jambProfileMessage" class="notice" role="status"></p>
     </div>
+    <div id="examPinSelectionSummary" class="notice" role="status">Choose an examination service and package to review your selection.</div>
     <div id="examPinMessage" class="notice" role="status">Checking supplier availability...</div>
     <p class="muted">NECO and NABTEB are not currently available from this supplier. We are keeping them listed as pending until an authorised supplier is connected.</p>
-    <button class="gold-button" type="button" disabled aria-disabled="true" style="width:100%">Purchase PIN — Coming Soon</button>
+    <div class="notice">Exam PIN ordering and payment are locked until FAME completes supplier, payment and secure PIN-delivery checks. No PIN will be purchased from this screen.</div>
+    <button class="gold-button" id="examPinPurchaseButton" type="button" disabled aria-disabled="true" style="width:100%">Exam PIN Checkout — Setup Pending</button>
   </section>
 
   <section class="panel" id="rechargePinsSection">
@@ -751,6 +753,19 @@ async function loadRechargePinNetworks(){
   }
 }
 
+function updateExamPinSelectionSummary(){
+  const provider=document.getElementById("examPinProvider");
+  const pkg=document.getElementById("examPinPackage");
+  const summary=document.getElementById("examPinSelectionSummary");
+  if(!summary)return;
+  if(!provider?.value||!pkg?.value){
+    summary.textContent="Choose an examination service and package to review your selection.";
+    return;
+  }
+  summary.textContent=(provider.selectedOptions?.[0]?.textContent||"")+
+    " · "+(pkg.selectedOptions?.[0]?.textContent||"")+
+    ". Final FAME price will be shown when pricing is completed. No PIN is purchased here.";
+}
 async function loadCustomerEducationPackages(){
   const examSelect=document.getElementById("examPinProvider");
   const packageSelect=document.getElementById("examPinPackage");
@@ -766,20 +781,29 @@ async function loadCustomerEducationPackages(){
       examSelect.add(option);
     });
     examSelect.add(new Option("NECO — supplier pending","neco"));
+    examSelect.options[examSelect.options.length-1].disabled=true;
     examSelect.add(new Option("NABTEB — supplier pending","nabteb"));
     examSelect.options[examSelect.options.length-1].disabled=true;
-    examSelect.options[examSelect.options.length-2].disabled=true;
     examSelect.addEventListener("change",()=>{
-      const selected=exams.find(x=>x.exam_type===examSelect.value);
       packageSelect.replaceChildren(new Option("Choose a package",""));
+      const selected=exams.find(x=>x.exam_type===examSelect.value);
       (selected?.packages||[]).forEach(pkg=>packageSelect.add(new Option(pkg.package_name,pkg.package_code)));
       packageSelect.disabled=!selected?.available || !(selected?.packages||[]).length;
       const jamb=examSelect.value==="jamb";
       document.getElementById("jambProfileFields").hidden=!jamb;
+      clearJambVerification();
       const jambMessage=document.getElementById("jambProfileMessage");
       if(jambMessage)jambMessage.textContent="";
-      message.textContent=selected?.available?"Choose a package. Purchases remain disabled until FAME is ready.":(selected?.message||"This service is currently unavailable.");
+      message.textContent=selected?.available
+        ?"Choose a package. Purchases remain disabled until FAME is ready."
+        :(selected?.message||"This service is currently unavailable.");
+      updateExamPinSelectionSummary();
     });
+    packageSelect.addEventListener("change",()=>{
+      clearJambVerification();
+      updateExamPinSelectionSummary();
+    });
+    updateExamPinSelectionSummary();
     message.textContent="Supplier catalogue loaded. No FAME selling prices have been set and purchases remain disabled.";
   }catch(error){
     examSelect.replaceChildren(new Option("Supplier catalogue unavailable",""));
@@ -793,11 +817,14 @@ async function verifyJambProfile(){
   const packageCode=document.getElementById("examPinPackage").value;
   const message=document.getElementById("jambProfileMessage");
   const button=document.getElementById("verifyJambProfileButton");
+  const state=document.getElementById("jambProfileFields");
+  delete state.dataset.verifiedKey;
   if(!/^\\d{10}$/.test(profileId)){message.textContent="Enter the 10-digit JAMB profile ID.";return}
   if(!packageCode){message.textContent="Choose a JAMB package first.";return}
   button.disabled=true;message.textContent="Verifying JAMB profile...";
   try{
     const result=await apiRequest("/api/customer/education/jamb/verify",{method:"POST",body:JSON.stringify({profileId,packageCode})});
+    state.dataset.verifiedKey=profileId+"|"+packageCode;
     message.textContent="Verified candidate: "+result.candidateName+". No payment has been taken.";
   }catch(error){message.textContent=error.message||"JAMB profile verification failed."}
   finally{button.disabled=false}
@@ -805,7 +832,9 @@ async function verifyJambProfile(){
 document.getElementById("verifyJambProfileButton")?.addEventListener("click",verifyJambProfile);
 
 function clearJambVerification(){
+  const state=document.getElementById("jambProfileFields");
   const message=document.getElementById("jambProfileMessage");
+  if(state)delete state.dataset.verifiedKey;
   if(message && message.textContent.startsWith("Verified candidate:")){
     message.textContent="Your JAMB details changed. Verify the profile again before continuing.";
   }
