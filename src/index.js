@@ -108,6 +108,37 @@ async function decryptEducationPayload(env, orderId, stored) {
   return JSON.parse(new TextDecoder().decode(plaintext));
 }
 
+async function ensureRechargePinOrdersTable(env) {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS fame_recharge_pin_orders (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      pin_type TEXT NOT NULL CHECK(pin_type IN ('airtime','data')),
+      network_id INTEGER NOT NULL,
+      network_name TEXT NOT NULL,
+      denomination_naira INTEGER NOT NULL,
+      quantity INTEGER NOT NULL,
+      delivery_format TEXT NOT NULL CHECK(delivery_format IN ('digital','printable')),
+      amount_kobo INTEGER,
+      supplier_cost_kobo INTEGER,
+      payment_reference TEXT UNIQUE,
+      supplier_request_ref TEXT NOT NULL UNIQUE,
+      supplier_transaction_id TEXT,
+      pin_payload_encrypted TEXT,
+      status TEXT NOT NULL DEFAULT 'pending_setup',
+      failure_reason TEXT,
+      refund_reference TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      paid_at TEXT,
+      fulfilled_at TEXT,
+      pin_delivered_at TEXT
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_recharge_pin_user_created ON fame_recharge_pin_orders(user_id, created_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_recharge_pin_status_created ON fame_recharge_pin_orders(status, created_at)").run();
+}
+
 async function ensureEducationOrdersTable(env) {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS fame_education_orders (
@@ -286,6 +317,53 @@ export default {
       } catch (error) {
         console.error("AccessVtu wallet balance check failed:", error);
         return jsonError("Unable to check the AccessVtu wallet balance. Please try again.", 502);
+      }
+    }
+
+    // CUSTOMER RECHARGE PIN ORDER HISTORY. PIN values are never included in this list.
+    if (path === "/api/customer/recharge-pins/orders" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        await ensureRechargePinOrdersTable(env);
+        const rows = await env.DB.prepare(`
+          SELECT id, pin_type, network_name, denomination_naira, quantity,
+                 delivery_format, amount_kobo, status, failure_reason,
+                 created_at, paid_at, fulfilled_at, pin_delivered_at
+          FROM fame_recharge_pin_orders
+          WHERE user_id = ?
+          ORDER BY created_at DESC LIMIT 100
+        `).bind(user.id).all();
+        return Response.json({ success: true, orders: rows.results }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME customer recharge PIN history error:", error);
+        return jsonError("Unable to load your recharge PIN order history.", 500);
+      }
+    }
+
+    // ADMIN RECHARGE PIN ORDER REVIEW. Supplier costs and payment details are admin-only.
+    if (path === "/api/admin/recharge-pins/orders" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await ensureRechargePinOrdersTable(env);
+        const rows = await env.DB.prepare(`
+          SELECT o.id, o.user_id, o.pin_type, o.network_id, o.network_name,
+                 o.denomination_naira, o.quantity, o.delivery_format,
+                 o.amount_kobo, o.supplier_cost_kobo, o.payment_reference,
+                 o.supplier_request_ref, o.supplier_transaction_id, o.status,
+                 o.failure_reason, o.refund_reference, o.created_at, o.paid_at,
+                 o.fulfilled_at, u.full_name AS customer_name, u.email AS customer_email
+          FROM fame_recharge_pin_orders o
+          LEFT JOIN users u ON u.id = o.user_id
+          ORDER BY CASE o.status
+            WHEN 'refund_required' THEN 0 WHEN 'processing' THEN 1
+            WHEN 'pending_payment' THEN 2 ELSE 3 END,
+            o.created_at DESC LIMIT 300
+        `).all();
+        return Response.json({ success: true, orders: rows.results }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME admin recharge PIN order review error:", error);
+        return jsonError("Unable to load recharge PIN orders.", 500);
       }
     }
 
