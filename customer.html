@@ -628,7 +628,7 @@ async function loadDirectBillOrders(){
       }
       if(order.status==="processing"){
         const refresh=document.createElement("button");refresh.className="gold-button";refresh.textContent="Refresh Status";
-        refresh.addEventListener("click",async()=>{refresh.disabled=true;try{await apiRequest("/api/customer/direct-bills/status",{method:"POST",body:JSON.stringify({orderId:order.id})});await loadDirectBillOrders()}catch(e){refresh.disabled=false;message.textContent=e.message||"Unable to refresh status."}});
+        refresh.addEventListener("click",async()=>{refresh.disabled=true;try{await apiRequest("/api/customer/direct-bills/status",{method:"POST",body:JSON.stringify({orderId:order.id})});await loadDirectBillOrders()}catch(e){refresh.disabled=false;const msg=document.getElementById("electricityVerifyMessage");if(msg)msg.textContent=e.message||"Unable to refresh status."}});
         card.appendChild(refresh);
       }
       return card;
