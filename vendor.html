@@ -85,22 +85,22 @@ main{padding:15px 12px 40px}
 </header>
 
 <nav class="dashboard-nav" id="dashboardNav" aria-label="Vendor dashboard navigation">
-<a href="#overviewSection" onclick="closeDashboardMenu()">Overview</a>
-<a href="#servicesSection" onclick="closeDashboardMenu()">My Services</a>
-<a href="#electricitySection" onclick="closeDashboardMenu()">Electricity Meter Check</a>
-<a href="#cableTvSection" onclick="closeDashboardMenu()">Cable TV Verification</a>
-<a href="#vendorExamPinsSection" onclick="closeDashboardMenu()">Exam PIN Services</a>
-<a href="#vendorRechargePinsSection" onclick="closeDashboardMenu()">Recharge PIN Printing</a>
-<a href="#vendorGiftCardsSection" onclick="closeDashboardMenu()">Gift Cards</a>
-<a href="#vendorTravelSection" onclick="closeDashboardMenu()">FAME Travel</a>
-<a href="#fameDataPricesSection" onclick="closeDashboardMenu()">FAME Data & Cable Prices</a>
-<a href="#ordersSection" onclick="closeDashboardMenu()">My Orders</a>
-<a href="#transactionsSection" onclick="closeDashboardMenu()">Transactions</a>
-<a href="#walletSection" onclick="closeDashboardMenu()">Wallet & Withdrawals</a>
-<a href="#commissionSection" onclick="closeDashboardMenu()">Commissions</a>
-<a href="#profileSection" onclick="closeDashboardMenu()">Business Profile</a>
-<a href="#apiSection" onclick="closeDashboardMenu()">FAME API</a>
-<a href="#supportSection" onclick="closeDashboardMenu()">Support</a>
+<a href="?page=overview" onclick="closeDashboardMenu()">Overview</a>
+<a href="?page=services" onclick="closeDashboardMenu()">My Services</a>
+<a href="?page=electricity" onclick="closeDashboardMenu()">Electricity Meter Check</a>
+<a href="?page=cable-tv" onclick="closeDashboardMenu()">Cable TV Verification</a>
+<a href="?page=exam-pins" onclick="closeDashboardMenu()">Exam PIN Services</a>
+<a href="?page=recharge-pins" onclick="closeDashboardMenu()">Recharge PIN Printing</a>
+<a href="?page=gift-cards" onclick="closeDashboardMenu()">Gift Cards</a>
+<a href="?page=travel" onclick="closeDashboardMenu()">FAME Travel</a>
+<a href="?page=data-prices" onclick="closeDashboardMenu()">FAME Data & Cable Prices</a>
+<a href="?page=orders" onclick="closeDashboardMenu()">My Orders</a>
+<a href="?page=transactions" onclick="closeDashboardMenu()">Transactions</a>
+<a href="?page=wallet" onclick="closeDashboardMenu()">Wallet & Withdrawals</a>
+<a href="?page=commissions" onclick="closeDashboardMenu()">Commissions</a>
+<a href="?page=profile" onclick="closeDashboardMenu()">Business Profile</a>
+<a href="?page=api" onclick="closeDashboardMenu()">FAME API</a>
+<a href="?page=support" onclick="closeDashboardMenu()">Support</a>
 </nav>
 
 <main>
@@ -128,11 +128,11 @@ main{padding:15px 12px 40px}
 <section class="section">
 <h2>Business Management</h2>
 <div class="grid">
-<a class="action-link" href="#servicesSection"><div class="panel action-card"><h3>Sell Services</h3><p>Add and manage your business services.</p></div></a>
-<a class="action-link" href="#ordersSection"><div class="panel action-card"><h3>My Orders</h3><p>View customer orders, payment statuses and earnings.</p></div></a>
-<a class="action-link" href="#transactionsSection"><div class="panel action-card"><h3>My Transactions</h3><p>View your business transaction records.</p></div></a>
-<a class="action-link" href="#commissionSection"><div class="panel action-card"><h3>My Commissions</h3><p>Monitor commissions earned through FAME.</p></div></a>
-<a class="action-link" href="#profileSection"><div class="panel action-card"><h3>Business Profile</h3><p>Keep your business information up to date.</p></div></a>
+<a class="action-link" href="?page=services"><div class="panel action-card"><h3>Sell Services</h3><p>Add and manage your business services.</p></div></a>
+<a class="action-link" href="?page=orders"><div class="panel action-card"><h3>My Orders</h3><p>View customer orders, payment statuses and earnings.</p></div></a>
+<a class="action-link" href="?page=transactions"><div class="panel action-card"><h3>My Transactions</h3><p>View your business transaction records.</p></div></a>
+<a class="action-link" href="?page=commissions"><div class="panel action-card"><h3>My Commissions</h3><p>Monitor commissions earned through FAME.</p></div></a>
+<a class="action-link" href="?page=profile"><div class="panel action-card"><h3>Business Profile</h3><p>Keep your business information up to date.</p></div></a>
 </div>
 </section>
 
@@ -1083,6 +1083,30 @@ button.disabled=false;
 alert(error.message||"Unable to sign out. Please try again.");
 }
 }
+
+function showVendorPage(page) {
+const pages = {
+ overview:"overviewSection", services:"servicesSection", electricity:"electricitySection",
+ "cable-tv":"cableTvSection", "exam-pins":"vendorExamPinsSection",
+ "recharge-pins":"vendorRechargePinsSection", "gift-cards":"vendorGiftCardsSection",
+ travel:"vendorTravelSection", "data-prices":"fameDataPricesSection",
+ orders:"ordersSection", transactions:"transactionsSection", wallet:"walletSection",
+ commissions:"commissionSection", profile:"profileSection", api:"apiSection", support:"supportSection"
+};
+const target = pages[page] || pages.overview;
+document.querySelectorAll("main section[id]").forEach(section => {
+ section.hidden = section.id !== target;
+});
+document.querySelectorAll("#dashboardNav a").forEach(link => {
+ const active = link.getAttribute("href") === "?page=" + page;
+ link.classList.toggle("active",active);
+ if(active) link.setAttribute("aria-current","page");
+ else link.removeAttribute("aria-current");
+});
+document.title = "FAME Vendor - " + (page || "Overview").replaceAll("-"," ").replace(/\b\w/g,c=>c.toUpperCase());
+}
+const vendorPage = new URLSearchParams(location.search).get("page") || "overview";
+showVendorPage(vendorPage);
 
 async function initializeDashboard(){
 await loadProfile();
