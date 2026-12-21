@@ -775,6 +775,15 @@ async function verifyJambProfile(){
 }
 document.getElementById("verifyJambProfileButton")?.addEventListener("click",verifyJambProfile);
 
+function clearJambVerification(){
+  const message=document.getElementById("jambProfileMessage");
+  if(message && message.textContent.startsWith("Verified candidate:")){
+    message.textContent="Your JAMB details changed. Verify the profile again before continuing.";
+  }
+}
+document.getElementById("jambProfileId")?.addEventListener("input",clearJambVerification);
+document.getElementById("examPinPackage")?.addEventListener("change",clearJambVerification);
+
 async function loadDirectBillOrders(){
   try{
     const d=await apiRequest("/api/customer/direct-bills/orders");
