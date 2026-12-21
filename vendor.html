@@ -731,8 +731,7 @@ async function verifyElectricityMeter(){
   const data=await apiRequest("/api/services/electricity/verify",{method:"POST",body:JSON.stringify(payload)});
   const details=data.verification||{};
   message.textContent="Meter verified. Confirm these details with your customer.";
-  result.textContent=Object.entries(details).map(([key,value])=>key.replaceAll("_"," ")+": "+String(value)).join("
-")||"The provider verified this meter.";
+  result.textContent=Object.entries(details).map(([key,value])=>key.replaceAll("_"," ")+": "+String(value)).join("\n")||"The provider verified this meter.";
  }catch(error){showMessage("electricityVerifyMessage",error.message||"Meter verification failed.",true)}
  finally{button.disabled=false;button.textContent="Verify Meter"}
 }
