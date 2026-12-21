@@ -920,6 +920,56 @@ async function loadRechargePinOrders(){
         note.textContent=String(order.failure_reason);
         card.append(note);
       }
+      if(order.status==="processing"){
+        const check=document.createElement("button");
+        check.type="button";
+        check.className="gold-button";
+        check.textContent="Check PIN order status";
+        check.addEventListener("click",async()=>{
+          check.disabled=true;
+          check.textContent="Checking...";
+          try{
+            const update=await apiRequest("/api/customer/recharge-pins/status",{method:"POST",body:JSON.stringify({orderId:order.id})});
+            message.textContent=update.message||"Order status checked.";
+            await loadRechargePinOrders();
+          }catch(error){
+            message.textContent=error.message||"Unable to check this order.";
+            check.disabled=false;
+            check.textContent="Check PIN order status";
+          }
+        });
+        card.append(check);
+      }
+      if(order.status==="successful"){
+        const view=document.createElement("button");
+        view.type="button";
+        view.className="gold-button";
+        view.textContent="View PINs securely";
+        const pinArea=document.createElement("div");
+        pinArea.className="notice";
+        pinArea.hidden=true;
+        view.addEventListener("click",async()=>{
+          view.disabled=true;
+          view.textContent="Loading PINs...";
+          try{
+            const result=await apiRequest("/api/customer/recharge-pins/orders/"+encodeURIComponent(order.id)+"/pins");
+            pinArea.replaceChildren();
+            (result.pins||[]).forEach((item,index)=>{
+              const line=document.createElement("p");
+              line.textContent="PIN "+(index+1)+": "+String(item.pin||"")+(item.serial?" · Serial: "+String(item.serial):"");
+              pinArea.append(line);
+            });
+            pinArea.hidden=false;
+            view.textContent="PINs loaded";
+          }catch(error){
+            pinArea.textContent=error.message||"Unable to load PINs securely.";
+            pinArea.hidden=false;
+            view.disabled=false;
+            view.textContent="View PINs securely";
+          }
+        });
+        card.append(view,pinArea);
+      }
       container.append(card);
     });
   }catch(error){
