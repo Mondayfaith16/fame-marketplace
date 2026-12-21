@@ -371,7 +371,7 @@ th,td{padding:14px 12px;line-height:1.5}
       <h3>Customer Travel Enquiries</h3>
       <p class="muted">These are enquiry records only. No reservation or payment has been made.</p>
       <div class="toolbar"><button type="button" onclick="loadTravelRequests()">Refresh Enquiries</button><span id="travelRequestsAdminMessage" class="muted">Loading enquiries...</span></div>
-      <div class="table-wrap"><table id="travelRequestsAdminTable"><thead><tr><th>Received</th><th>Customer</th><th>Contact</th><th>Request</th><th>Details</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+      <div class="table-wrap"><table id="travelRequestsAdminTable"><thead><tr><th>Received</th><th>Customer</th><th>Contact</th><th>Request</th><th>Details</th><th>Status</th><th>Admin Note</th><th>Action</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
 
@@ -636,7 +636,21 @@ function toggleMenu(){
   $("menuToggle").textContent=nav.classList.contains("open")?"Close Admin Menu":"Open Admin Menu";
 }
 
-async function loadTravelRequests(){
+async function updateTravelRequest(requestId){
+  const status=prompt("Enter status: reviewing, awaiting_customer, declined or closed");
+  if(!status)return;
+  const allowed=["reviewing","awaiting_customer","declined","closed"];
+  if(!allowed.includes(status.trim().toLowerCase())){showMessage("Choose one of the listed statuses.","error");return;}
+  const adminNote=prompt("Optional customer-visible update. Do not enter passport numbers or payment details.")||"";
+  try{
+    const result=await apiRequest("/api/admin/travel/requests/update",{method:"POST",body:JSON.stringify({requestId,status:status.trim().toLowerCase(),adminNote})});
+    showMessage(result.message||"Travel enquiry updated.");
+    await loadTravelRequests();
+    await loadAuditLogs();
+  }catch(error){showMessage(error.message||"Unable to update travel enquiry.","error");}
+}
+
+async function loadTravelRequests(){async function loadTravelRequests(){
   const message=$("travelRequestsAdminMessage"),body=$("travelRequestsAdminTable")?.querySelector("tbody");
   if(!message||!body)return;
   message.textContent="Loading enquiries...";
@@ -653,6 +667,11 @@ async function loadTravelRequests(){
       addCell(({flight:"Flight",hotel:"Hotel",bus:"Bus",transfer:"Airport transfer"}[request.request_type]||request.request_type));
       addCell(Object.entries(request.details||{}).filter(([,v])=>v!==null&&v!=="").map(([k,v])=>k+": "+v).join(" · "));
       addCell(request.status);
+      addCell(request.admin_note||"");
+      const actionCell=document.createElement("td");
+      if(["declined","closed"].includes(request.status)){actionCell.textContent="—";}
+      else{const button=document.createElement("button");button.textContent="Update";button.addEventListener("click",()=>updateTravelRequest(request.id));actionCell.appendChild(button);}
+      row.appendChild(actionCell);
       body.appendChild(row);
     }
     message.textContent=requests.length+" enquiry/enquiries.";
