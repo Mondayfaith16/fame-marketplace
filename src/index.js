@@ -3954,6 +3954,34 @@ export default {
 
 
 
+
+    // RECORD A COMPLETED ELECTRICITY/CABLE CUSTOMER REFUND; NO MONEY IS SENT HERE.
+    if (path === "/api/admin/direct-bills/refund-complete" && method === "POST") {
+      try{
+        const admin=await requireAdmin(request,env);
+        if(!admin) return jsonError("Administrator access required.",403);
+        if(!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
+        const data=await request.json().catch(()=>({}));
+        const id=String(data.orderId||"").trim();
+        const reference=String(data.refundReference||"").trim();
+        if(!id || id.length>100) return jsonError("A valid bill order ID is required.");
+        if(reference.length<4 || reference.length>150) return jsonError("Enter the actual refund transfer reference.");
+        const order=await env.DB.prepare("SELECT id,status,amount_kobo FROM fame_direct_bill_orders WHERE id=? LIMIT 1").bind(id).first();
+        if(!order) return jsonError("Bill order not found.",404);
+        if(order.status!=="refund_required") return jsonError("Only orders marked for refund review can be completed.",409);
+        const details=JSON.stringify({amountKobo:order.amount_kobo,refundReference:reference});
+        const results=await env.DB.batch([
+          env.DB.prepare("UPDATE fame_direct_bill_orders SET status='refunded',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='refund_required'").bind("Refund completed. Reference: "+reference,id),
+          env.DB.prepare("INSERT INTO admin_audit_logs (id,admin_user_id,action,target_type,target_id,details) SELECT ?,?,'direct_bill_refund_completed','direct_bill_order',?,? WHERE changes()=1").bind(crypto.randomUUID(),admin.id,id,details)
+        ]);
+        if(Number(results?.[0]?.meta?.changes||0)!==1) return jsonError("This refund was already updated. Refresh the order list.",409);
+        return Response.json({success:true,message:"Refund completion recorded. FAME did not transfer money."},{headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME direct bill refund record error:",error);
+        return jsonError("Unable to record bill refund completion.",500);
+      }
+    }
+
     // CUSTOMER BILL ORDER HISTORY
     if (path === "/api/customer/direct-bills/orders" && method === "GET") {
       try{
