@@ -114,6 +114,7 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
     <button data-section="vendors">Vendors</button>
     <button data-section="products">Vendor Services</button>
     <button data-section="transactions">Transactions</button>
+    <button data-section="directVtu">Airtime & Data Orders</button>
     <button data-section="commissions">Commission Overview</button>
     <button data-section="defaultRate">Default Commission</button>
     <button data-section="categoryRates">Category Rates</button>
@@ -195,6 +196,16 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
       <h2>Customer Orders</h2>
       <div class="notice">Orders awaiting payment are not completed transactions. This table displays order records separately.</div>
       <div class="table-wrap"><table id="ordersTable"><thead><tr><th>Order ID</th><th>Customer</th><th>Vendor</th><th>Service</th><th>Quantity</th><th>Total</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+
+  <section id="directVtu" class="section">
+    <div class="panel">
+      <h2>Airtime & Data Orders</h2>
+      <div class="notice">Review customer Airtime and Data orders and supplier delivery results. Supplier costs and API credentials are not shown here. A refund is only marked complete after the actual transfer is made and its reference is entered.</div>
+      <div class="toolbar"><input placeholder="Search Airtime & Data orders..." oninput="filterTable('directVtuTable',this.value)"><button onclick="loadDirectVtuOrders()">Refresh Orders</button></div>
+      <div class="table-wrap"><table id="directVtuTable"><thead><tr><th>Order</th><th>Customer</th><th>Service</th><th>Recipient</th><th>Paid Amount</th><th>Status</th><th>Supplier Reference</th><th>Failure / Refund</th><th>Action</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
 
@@ -525,6 +536,7 @@ function nav(section, updateUrl=true){
     vendors:loadVendors,
     products:loadProducts,
     transactions:loadTransactions,
+    directVtu:loadDirectVtuOrders,
     commissions:loadCommissions,
     defaultRate:loadCommissionRates,
     categoryRates:loadCommissionRates,
@@ -650,6 +662,39 @@ async function loadTransactions(){
     setRows("serviceTransactionTable",(d.serviceTransactions||[]).map(x=>`<tr><td>${esc(x.provider_reference||x.id)}</td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.service_name||x.service_id)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
     setRows("marketplaceServiceTable",(d.marketplaceServiceTransactions||[]).map(x=>`<tr><td>${esc(x.payment_reference||x.id)}</td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.business_name)}</td><td>${esc(x.service_name||x.product_id)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
     setRows("ordersTable",(d.orders||[]).map(x=>`<tr><td>${esc(x.id)}</td><td>${esc(x.customer_name)}</td><td>${esc(x.business_name)}</td><td>${esc(x.service_name)}</td><td>${esc(x.quantity)}</td><td>${money(x.total_amount_kobo)}</td><td>${statusBadge(x.status)}</td></tr>`).join(""));
+  }catch(e){showMessage(e.message,"error")}
+}
+
+
+async function loadDirectVtuOrders(){
+  try{
+    const d=await api("/api/admin/direct-vtu/orders");
+    const orders=Array.isArray(d.orders)?d.orders:[];
+    setRows("directVtuTable",orders.map(x=>{
+      const service=String(x.service_type||"").toUpperCase()+" · "+String(x.network||"").toUpperCase()+(x.plan_name?" · "+x.plan_name:"");
+      const action=x.status==="refund_required"
+        ? '<button class="danger" onclick="recordDirectVtuRefund(\''+esc(x.id)+'\')">Record Refund</button>'
+        : "—";
+      return '<tr><td>'+esc(x.id)+'<small>'+date(x.created_at)+'</small></td>'+
+        '<td>'+esc(x.customer_name||"Customer")+'<small>'+esc(x.customer_email||"")+'</small></td>'+
+        '<td>'+esc(service)+'</td><td>'+esc(x.recipient_phone)+'</td>'+
+        '<td>'+money(x.amount_kobo)+'</td><td>'+statusBadge(x.status)+'</td>'+
+        '<td>'+esc(x.supplier_transaction_id||x.supplier_request_ref||"—")+'</td>'+
+        '<td>'+esc(x.failure_reason||"—")+'</td><td>'+action+'</td></tr>';
+    }).join(""));
+    if(!orders.length) setRows("directVtuTable",'<tr><td colspan="9">No Airtime or Data orders yet.</td></tr>');
+  }catch(e){showMessage(e.message,"error")}
+}
+
+async function recordDirectVtuRefund(orderId){
+  const reference=prompt("Enter the actual bank or payment refund reference. Only continue after you have sent the refund.");
+  if(reference===null)return;
+  if(reference.trim().length<4){showMessage("A valid refund reference is required.","error");return}
+  if(!confirm("Confirm that the customer has already received the refund and that this reference is correct?"))return;
+  try{
+    const d=await api("/api/admin/direct-vtu/refund-complete",{method:"POST",body:JSON.stringify({orderId,refundReference:reference.trim()})});
+    showMessage(d.message);
+    await Promise.all([loadDirectVtuOrders(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
 }
 
