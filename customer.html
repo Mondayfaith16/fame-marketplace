@@ -610,8 +610,7 @@ async function verifyElectricityMeter(){
     const details=data.verification||{};
     message.textContent="Meter verified. Please confirm the details belong to you.";
     const lines=Object.entries(details).map(([key,value])=>key.replaceAll("_"," ")+": "+String(value));
-    result.textContent=lines.join("
-")||"The provider verified this meter.";
+    result.textContent=lines.join("\n")||"The provider verified this meter.";
   }catch(error){message.textContent=error.message||"Meter verification failed."}
   finally{button.disabled=false;button.textContent="Verify Meter"}
 }
