@@ -1416,11 +1416,11 @@ export default {
         if(eventStatus==="success" && eventName.endsWith(".success")) {
           await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
-            SET status='successful',supplier_transaction_id=COALESCE(supplier_transaction_id,?),
+            SET status='successful',
                 fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP,failure_reason=NULL
             WHERE supplier_request_ref=? AND status='processing'
               AND UPPER(service_type)=?
-          `).bind(reference,reference,productType).run();
+          `).bind(reference,productType).run();
         } else if(eventStatus==="failed" && eventName.endsWith(".failed")) {
           await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
