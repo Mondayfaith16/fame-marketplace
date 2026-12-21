@@ -160,6 +160,28 @@ section[hidden]{display:none!important}
       <input id="walletAmount" type="number" min="100" max="10000000" step="1" placeholder="Enter amount in naira">
       <button class="gold-button" id="walletCheckoutButton" type="button">Continue to Payment</button>
     </div>
+
+    <div class="wallet-history" style="margin-top:22px">
+      <h3>Withdraw to Bank</h3>
+      <p>Verify and save a Nigerian bank account, then request a withdrawal. FAME reviews each request; submitting it does not transfer money immediately.</p>
+      <label for="customerBankSelect">Bank</label>
+      <select id="customerBankSelect"><option value="">Loading supported banks...</option></select>
+      <label for="customerBankAccountNumber">10-digit account number</label>
+      <input id="customerBankAccountNumber" type="text" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="Enter account number">
+      <button class="gold-button" id="saveCustomerBankButton" type="button">Verify and Save Bank Account</button>
+      <div id="customerBankMessage" class="notice" role="status"></div>
+      <h3>Saved Bank Accounts</h3>
+      <div id="customerPayoutAccounts" class="notice">Loading saved accounts...</div>
+      <div class="wallet-form">
+        <input id="customerWithdrawalAmount" type="number" min="100" step="1" inputmode="numeric" placeholder="Withdrawal amount in naira">
+        <select id="customerWithdrawalAccount"><option value="">Choose saved bank account</option></select>
+        <button class="gold-button" id="customerWithdrawalButton" type="button">Request Withdrawal</button>
+      </div>
+      <div id="customerWithdrawalMessage" class="notice" role="status"></div>
+      <h3>Withdrawal History</h3>
+      <div id="customerWithdrawalHistory" class="notice">Loading withdrawal history...</div>
+      <p class="notice">Available to withdraw: <strong id="customerAvailableWithdrawal">₦0.00</strong></p>
+    </div>
     <h3 class="wallet-history">Wallet Transaction History</h3>
     <div id="walletTransactions" class="notice">Loading wallet transactions...</div>
   </section>
@@ -1326,6 +1348,109 @@ async function loadWallet() {
   }
 }
 
+
+async function loadCustomerBanks() {
+  const select = document.getElementById("customerBankSelect");
+  try {
+    const result = await apiRequest("/api/banks/ng");
+    select.innerHTML = '<option value="">Choose your bank</option>' + (result.banks || []).map(bank =>
+      '<option value="' + escapeHTML(bank.code) + '">' + escapeHTML(bank.name) + '</option>'
+    ).join("");
+  } catch (error) {
+    select.innerHTML = '<option value="">Banks unavailable</option>';
+    document.getElementById("customerBankMessage").textContent = error.message;
+  }
+}
+
+async function loadCustomerWithdrawals() {
+  const accountsBox = document.getElementById("customerPayoutAccounts");
+  const accountSelect = document.getElementById("customerWithdrawalAccount");
+  const history = document.getElementById("customerWithdrawalHistory");
+  if (!accountsBox || !accountSelect || !history) return;
+  try {
+    const result = await apiRequest("/api/customer/wallet/withdrawals");
+    document.getElementById("customerAvailableWithdrawal").textContent = formatNaira(result.availableBalanceKobo);
+    const accounts = result.accounts || [];
+    accountsBox.innerHTML = accounts.length ? accounts.map(account =>
+      '<div class="cashback-row"><div><strong>' + escapeHTML(account.bank_name) + '</strong><div class="cashback-meta">' +
+      escapeHTML(account.account_name) + (Number(account.is_default) === 1 ? ' · Default' : '') +
+      '</div></div><div>Verified</div></div>'
+    ).join("") : "No bank account saved yet.";
+    accountSelect.innerHTML = '<option value="">Choose saved bank account</option>' + accounts.map(account =>
+      '<option value="' + escapeHTML(account.id) + '">' + escapeHTML(account.bank_name + ' — ' + account.account_name) + '</option>'
+    ).join("");
+    const withdrawals = result.withdrawals || [];
+    history.innerHTML = withdrawals.length ? withdrawals.map(item =>
+      '<div class="cashback-row"><div><strong>' + formatNaira(item.amount_kobo) + '</strong><div class="cashback-meta">' +
+      escapeHTML(item.bank_name) + ' · ' + escapeHTML(item.account_name) + '</div><div class="cashback-meta">' +
+      escapeHTML(formatStatus(item.status)) + ' · ' + escapeHTML(item.created_at || '') +
+      (item.payout_reference ? ' · Ref: ' + escapeHTML(item.payout_reference) : '') +
+      '</div></div></div>'
+    ).join("") : "No withdrawal requests yet.";
+  } catch (error) {
+    accountsBox.textContent = error.message;
+    history.textContent = error.message;
+  }
+}
+
+async function saveCustomerBankAccount() {
+  const button = document.getElementById("saveCustomerBankButton");
+  const message = document.getElementById("customerBankMessage");
+  const bankCode = document.getElementById("customerBankSelect").value;
+  const accountNumber = document.getElementById("customerBankAccountNumber").value.replace(/\s/g, "");
+  if (!bankCode || !/^\d{10}$/.test(accountNumber)) {
+    message.className = "error";
+    message.textContent = "Choose a bank and enter a valid 10-digit account number.";
+    return;
+  }
+  button.disabled = true;
+  message.className = "notice";
+  message.textContent = "Verifying account with Flutterwave...";
+  try {
+    const result = await apiRequest("/api/customer/payout-account", {
+      method: "POST", body: JSON.stringify({ bankCode: bankCode, accountNumber: accountNumber })
+    });
+    message.className = "success";
+    message.textContent = result.message + " Account name: " + result.account.accountName;
+    document.getElementById("customerBankAccountNumber").value = "";
+    await loadCustomerWithdrawals();
+  } catch (error) {
+    message.className = "error";
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function requestCustomerWithdrawal() {
+  const button = document.getElementById("customerWithdrawalButton");
+  const message = document.getElementById("customerWithdrawalMessage");
+  const amountNaira = Number(document.getElementById("customerWithdrawalAmount").value);
+  const payoutAccountId = document.getElementById("customerWithdrawalAccount").value;
+  if (!Number.isSafeInteger(amountNaira) || amountNaira < 100 || !payoutAccountId) {
+    message.className = "error";
+    message.textContent = "Enter at least ₦100 and choose a saved bank account.";
+    return;
+  }
+  button.disabled = true;
+  message.className = "notice";
+  message.textContent = "Submitting your request...";
+  try {
+    const result = await apiRequest("/api/customer/wallet/withdrawals", {
+      method: "POST", body: JSON.stringify({ amountKobo: amountNaira * 100, payoutAccountId: payoutAccountId })
+    });
+    message.className = "success";
+    message.textContent = result.message;
+    document.getElementById("customerWithdrawalAmount").value = "";
+    await Promise.all([loadCustomerWithdrawals(), loadWallet()]);
+  } catch (error) {
+    message.className = "error";
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function fundWallet() {
   const button = document.getElementById("walletCheckoutButton");
   const message = document.getElementById("walletMessage");
@@ -1422,6 +1547,10 @@ document.getElementById("fundWalletButton").addEventListener("click", function()
 });
 
 document.getElementById("walletCheckoutButton").addEventListener("click", fundWallet);
+document.getElementById("saveCustomerBankButton").addEventListener("click", saveCustomerBankAccount);
+document.getElementById("customerWithdrawalButton").addEventListener("click", requestCustomerWithdrawal);
+loadCustomerBanks();
+loadCustomerWithdrawals();
 
 async function verifyReturnedPayment() {
   const params = new URLSearchParams(window.location.search);
