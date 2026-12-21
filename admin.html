@@ -368,6 +368,10 @@ th,td{padding:14px 12px;line-height:1.5}
         <li>Test booking search and sandbox flows before enabling customer payments.</li>
       </ul>
       <p class="notice">No travel partner is connected yet. Do not accept travel payments, issue tickets or promise reservations until an approved integration is completed and verified.</p>
+      <h3>Customer Travel Enquiries</h3>
+      <p class="muted">These are enquiry records only. No reservation or payment has been made.</p>
+      <div class="toolbar"><button type="button" onclick="loadTravelRequests()">Refresh Enquiries</button><span id="travelRequestsAdminMessage" class="muted">Loading enquiries...</span></div>
+      <div class="table-wrap"><table id="travelRequestsAdminTable"><thead><tr><th>Received</th><th>Customer</th><th>Contact</th><th>Request</th><th>Details</th><th>Status</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
 
@@ -612,6 +616,29 @@ function toggleMenu(){
   $("menuToggle").textContent=nav.classList.contains("open")?"Close Admin Menu":"Open Admin Menu";
 }
 
+async function loadTravelRequests(){
+  const message=$("travelRequestsAdminMessage"),body=$("travelRequestsAdminTable")?.querySelector("tbody");
+  if(!message||!body)return;
+  message.textContent="Loading enquiries...";
+  try{
+    const result=await apiRequest("/api/admin/travel/requests");
+    const requests=Array.isArray(result.requests)?result.requests:[];
+    body.replaceChildren();
+    for(const request of requests){
+      const row=document.createElement("tr");
+      const addCell=value=>{const cell=document.createElement("td");cell.textContent=String(value??"");row.appendChild(cell);};
+      addCell(request.created_at);
+      addCell(request.customer_name+" ("+request.customer_email+")");
+      addCell(request.customer_phone);
+      addCell(({flight:"Flight",hotel:"Hotel",bus:"Bus",transfer:"Airport transfer"}[request.request_type]||request.request_type));
+      addCell(Object.entries(request.details||{}).filter(([,v])=>v!==null&&v!=="").map(([k,v])=>k+": "+v).join(" · "));
+      addCell(request.status);
+      body.appendChild(row);
+    }
+    message.textContent=requests.length+" enquiry/enquiries.";
+  }catch(error){message.textContent=error.message||"Unable to load travel enquiries.";}
+}
+
 function nav(section, updateUrl=true){
   if(updateUrl){
     const nextUrl = new URL(window.location.href);
@@ -641,6 +668,7 @@ function nav(section, updateUrl=true){
     productRates:loadCommissionRates,
     vendorRates:loadCommissionRates,
     catalog:loadCatalog,
+    travel:loadTravelRequests,
     dataPricing:loadDataPricing,
     cablePricing:loadCablePricing,
     withdrawals:loadWithdrawals,
