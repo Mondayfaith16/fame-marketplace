@@ -4558,6 +4558,34 @@ export default {
       }
     }
 
+    // RECORD AN ADMIN-CONFIRMED EXAM PIN CUSTOMER REFUND; DOES NOT TRANSFER MONEY
+    if (path === "/api/admin/education/refund-complete" && method === "POST") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json().catch(() => ({}));
+        const orderId = String(data.orderId || "").trim();
+        const refundReference = String(data.refundReference || "").trim();
+        if (!orderId || orderId.length > 100) return jsonError("A valid Exam PIN order ID is required.");
+        if (refundReference.length < 4 || refundReference.length > 150) return jsonError("Enter the actual customer refund transfer reference.");
+        await ensureEducationOrdersTable(env);
+        const order = await env.DB.prepare("SELECT id, status, amount_kobo FROM fame_education_orders WHERE id = ? LIMIT 1").bind(orderId).first();
+        if (!order) return jsonError("Exam PIN order not found.", 404);
+        if (order.status !== "refund_required") return jsonError("Only Exam PIN orders marked for refund review can be completed.", 409);
+        const details = JSON.stringify({ amountKobo: order.amount_kobo, refundReference });
+        const results = await env.DB.batch([
+          env.DB.prepare("UPDATE fame_education_orders SET status = 'refunded', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'refund_required'").bind("Customer refund completed. Reference: " + refundReference, orderId),
+          auditInsert(env, admin.id, "education_pin_refund_completed", "education_order", orderId, details)
+        ]);
+        if (Number(results?.[0]?.meta?.changes || 0) !== 1) return jsonError("This refund was already updated. Refresh the order list.", 409);
+        return Response.json({ success: true, message: "Customer refund completion recorded. FAME did not transfer money." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Exam PIN refund record error:", error);
+        return jsonError("Unable to record the Exam PIN refund completion.", 500);
+      }
+    }
+
     // CUSTOMER BILL ORDER HISTORY
     if (path === "/api/customer/direct-bills/orders" && method === "GET") {
       try{
