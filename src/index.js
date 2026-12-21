@@ -782,7 +782,7 @@ export default {
           WHERE id=? AND status IN ('submitted','reviewing','awaiting_customer')
         `).bind(status,note || null,requestId).run();
         if (Number(result?.meta?.changes || 0) !== 1) return jsonError("Request not found or no longer eligible for this update.",404);
-        await auditInsert(env,admin.id,"airtime_cash_request_status_updated","airtime_cash_request",requestId,{status,adminNote:note});
+        await auditInsert(env,admin.id,"airtime_cash_request_status_updated","airtime_cash_request",requestId,{status,adminNote:note}).run();
         return Response.json({success:true,message:"Airtime-to-cash enquiry review updated. No transfer or wallet credit was made."},{headers:privateHeaders()});
       } catch (error) {
         console.error("FAME admin airtime-to-cash request update error:",error);
