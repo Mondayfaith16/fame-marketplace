@@ -78,6 +78,36 @@ function auditInsert(env, adminId, action, targetType, targetId, details) {
   `).bind(crypto.randomUUID(), adminId, action, targetType, targetId, JSON.stringify(details));
 }
 
+async function educationEncryptionKey(env, usage) {
+  if (!env.FAME_EDUCATION_ENCRYPTION_KEY) throw new Error("FAME education encryption key is not configured");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.FAME_EDUCATION_ENCRYPTION_KEY));
+  return crypto.subtle.importKey("raw", digest, "AES-GCM", false, [usage]);
+}
+async function encryptEducationPayload(env, orderId, payload) {
+  const key = await educationEncryptionKey(env, "encrypt");
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const additionalData = new TextEncoder().encode("FAME-EDUCATION-PIN:" + orderId);
+  const plaintext = new TextEncoder().encode(JSON.stringify(payload));
+  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, key, plaintext);
+  const combined = new Uint8Array(iv.length + ciphertext.byteLength);
+  combined.set(iv, 0);
+  combined.set(new Uint8Array(ciphertext), iv.length);
+  let binary = "";
+  for (const byte of combined) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+async function decryptEducationPayload(env, orderId, stored) {
+  const key = await educationEncryptionKey(env, "decrypt");
+  const binary = atob(stored);
+  const combined = Uint8Array.from(binary, character => character.charCodeAt(0));
+  if (combined.length < 29) throw new Error("Stored Exam PIN payload is invalid");
+  const iv = combined.slice(0, 12);
+  const ciphertext = combined.slice(12);
+  const additionalData = new TextEncoder().encode("FAME-EDUCATION-PIN:" + orderId);
+  const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData }, key, ciphertext);
+  return JSON.parse(new TextDecoder().decode(plaintext));
+}
+
 async function ensureEducationOrdersTable(env) {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS fame_education_orders (
@@ -4376,6 +4406,43 @@ export default {
       } catch (error) {
         console.error("FAME customer education order history error:", error);
         return jsonError("Unable to load your Exam PIN order history.", 500);
+      }
+    }
+
+    // CUSTOMER-ONLY SECURE DELIVERY OF COMPLETED EXAM PIN ORDERS
+    if (path.startsWith("/api/customer/education/orders/") && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        const orderId = decodeURIComponent(path.slice("/api/customer/education/orders/".length));
+        if (!orderId || orderId.length > 100 || orderId.includes("/")) return jsonError("Invalid Exam PIN order.", 400);
+        await ensureEducationOrdersTable(env);
+        const order = await env.DB.prepare(`
+          SELECT id, exam_type, package_name, status, pin_payload_encrypted, pin_delivered_at
+          FROM fame_education_orders
+          WHERE id = ? AND user_id = ?
+          LIMIT 1
+        `).bind(orderId, user.id).first();
+        if (!order) return jsonError("Exam PIN order not found.", 404);
+        if (order.status !== "successful" || !order.pin_payload_encrypted) {
+          return jsonError("Your Exam PIN is not ready for secure delivery yet.", 409);
+        }
+        if (!env.FAME_EDUCATION_ENCRYPTION_KEY) return jsonError("Secure Exam PIN delivery is temporarily unavailable.", 503);
+        const pinData = await decryptEducationPayload(env, order.id, order.pin_payload_encrypted);
+        return Response.json({
+          success: true,
+          order: {
+            id: order.id,
+            exam_type: order.exam_type,
+            package_name: order.package_name,
+            status: order.status,
+            pinData,
+            pin_delivered_at: order.pin_delivered_at
+          }
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME secure Exam PIN delivery error:", error);
+        return jsonError("Unable to retrieve your Exam PIN securely.", 500);
       }
     }
 
