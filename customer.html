@@ -423,7 +423,7 @@ main>section{margin-bottom:28px}
       <li>Your confirmed payout is credited to your FAME wallet after the disclosed service charge.</li>
     </ol>
     <p class="notice">Do not transfer airtime to any phone number or account claiming to represent FAME. Never share your SIM PIN, OTP or account password.</p>
-    <button class="gold-button" id="airtimeCashContinueButton" type="button" disabled aria-disabled="true" style="width:100%">Airtime-to-Cash — Setup Pending</button>
+    <button class="gold-button" id="airtimeCashContinueButton" type="button" style="width:100%">Submit Airtime-to-Cash Enquiry</button><p id="airtimeCashRequestMessage" class="notice" role="status">Manual review only. No conversion, transfer instruction or wallet credit is available yet.</p><h3>My Airtime-to-Cash Enquiries</h3><div id="airtimeCashRequestsMessage" class="notice" role="status">Your enquiries will appear here.</div><div id="airtimeCashRequests" class="marketplace"></div>
   </section>
 
   <section class="panel" id="posAgentsSection">
@@ -672,6 +672,54 @@ function updatePosAgentInterestSummary(){
 });
 updatePosAgentInterestSummary();
 
+async function loadAirtimeCashRequests(){
+  const message=document.getElementById("airtimeCashRequestsMessage");
+  const container=document.getElementById("airtimeCashRequests");
+  if(!message||!container)return;
+  try{
+    const result=await apiRequest("/api/customer/airtime-cash/requests");
+    const requests=Array.isArray(result.requests)?result.requests:[];
+    container.replaceChildren();
+    message.textContent=requests.length?"Your submitted enquiries are listed below.":"No airtime-to-cash enquiries yet.";
+    requests.forEach(item=>{
+      const card=document.createElement("article");
+      card.className="marketplace-card";
+      const heading=document.createElement("h4");
+      heading.textContent=String(item.network||"").toUpperCase()+" · ₦"+Number(item.amount_naira||0).toLocaleString("en-NG");
+      const details=document.createElement("p");
+      details.textContent="Phone ending "+String(item.phone_last4||"----")+" · "+String(item.created_at||"");
+      const status=document.createElement("p");
+      status.textContent="Status: "+String(item.status||"submitted").replaceAll("_"," ");
+      card.append(heading,details,status);
+      if(item.admin_note){
+        const note=document.createElement("p");
+        note.textContent="FAME update: "+item.admin_note;
+        card.append(note);
+      }
+      container.append(card);
+    });
+  }catch(error){message.textContent=error.message||"Unable to load your airtime-to-cash enquiries.";}
+}
+async function submitAirtimeCashRequest(){
+  const button=document.getElementById("airtimeCashContinueButton");
+  const message=document.getElementById("airtimeCashRequestMessage");
+  const network=document.getElementById("airtimeCashNetwork")?.value;
+  const phone=String(document.getElementById("airtimeCashPhone")?.value||"").replace(/\\D/g,"");
+  const amount=Number(document.getElementById("airtimeCashAmount")?.value);
+  if(!network||!/^0[789][01][0-9]{8}$/.test(phone)||!Number.isSafeInteger(amount)||amount<100||amount>1000000){
+    message.textContent="Choose a network, enter a valid Nigerian 11-digit phone number and an amount between ₦100 and ₦1,000,000.";
+    return;
+  }
+  if(!confirm("Submit these details for manual review only? Do not transfer airtime to anyone. This does not create a conversion order or wallet credit."))return;
+  button.disabled=true;
+  button.textContent="Submitting...";
+  try{
+    const result=await apiRequest("/api/customer/airtime-cash/requests",{method:"POST",body:JSON.stringify({network,phone,amountNaira:amount})});
+    message.textContent=result.message||"Enquiry submitted for review.";
+    await loadAirtimeCashRequests();
+  }catch(error){message.textContent=error.message||"Unable to submit your enquiry.";}
+  finally{button.disabled=false;button.textContent="Submit Airtime-to-Cash Enquiry";}
+}
 function updateAirtimeCashSummary(){
   const network=document.getElementById("airtimeCashNetwork");
   const phone=document.getElementById("airtimeCashPhone");
@@ -695,6 +743,8 @@ function updateAirtimeCashSummary(){
   element?.addEventListener(element.tagName==="SELECT"?"change":"input",updateAirtimeCashSummary);
 });
 updateAirtimeCashSummary();
+document.getElementById("airtimeCashContinueButton")?.addEventListener("click",submitAirtimeCashRequest);
+loadAirtimeCashRequests();
 
 async function loadGiftCardRequests(){
   const message=document.getElementById("giftCardRequestsMessage");
