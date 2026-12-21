@@ -839,6 +839,26 @@ async function loadDirectBillOrders(){
   }
 }
 
+function clearElectricityVerification(){
+  const result=document.getElementById("electricityVerifyResult");
+  const message=document.getElementById("electricityVerifyMessage");
+  if(result)result.textContent="";
+  if(message)message.textContent="Your meter details changed. Verify the meter again before proceeding.";
+}
+["electricityDisco","electricityMeterType"].forEach(id=>{
+  document.getElementById(id)?.addEventListener("change",clearElectricityVerification);
+});
+document.getElementById("electricityMeterNumber")?.addEventListener("input",clearElectricityVerification);
+
+function clearCableVerification(){
+  const result=document.getElementById("cableTvVerifyResult");
+  const message=document.getElementById("cableTvVerifyMessage");
+  if(result)result.replaceChildren();
+  if(message)message.textContent="Your smartcard details changed. Verify the smartcard again before proceeding.";
+}
+document.getElementById("cableTvProvider")?.addEventListener("change",clearCableVerification);
+document.getElementById("cableTvSmartcard")?.addEventListener("input",clearCableVerification);
+
 async function verifyElectricityMeter(){
   const button=document.getElementById("verifyElectricityMeterButton");
   const message=document.getElementById("electricityVerifyMessage");
