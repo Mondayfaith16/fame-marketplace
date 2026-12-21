@@ -137,6 +137,27 @@ async function decryptRechargePinPayload(env, orderId, stored) {
   return JSON.parse(new TextDecoder().decode(plaintext));
 }
 
+async function ensureGiftCardRequestsTable(env) {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS fame_gift_card_requests (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      action TEXT NOT NULL CHECK(action IN ('buy','sell')),
+      brand TEXT NOT NULL,
+      region TEXT NOT NULL,
+      currency TEXT NOT NULL,
+      face_value REAL NOT NULL,
+      quantity INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'submitted',
+      admin_note TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_gift_card_user_created ON fame_gift_card_requests(user_id, created_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_gift_card_status_created ON fame_gift_card_requests(status, created_at)").run();
+}
+
 async function ensureRechargePinOrdersTable(env) {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS fame_recharge_pin_orders (
@@ -529,6 +550,101 @@ export default {
       } catch (error) {
         console.error("FAME Recharge PIN refund record error:", error);
         return jsonError("Unable to record the Recharge PIN refund completion.", 500);
+      }
+    }
+
+    // CUSTOMER GIFT CARD REQUESTS. This is an enquiry/review workflow only; never collect card codes or PINs.
+    if (path === "/api/customer/gift-cards/requests" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        await ensureGiftCardRequestsTable(env);
+        const rows = await env.DB.prepare(`
+          SELECT id, action, brand, region, currency, face_value, quantity, status, created_at, updated_at
+          FROM fame_gift_card_requests WHERE user_id = ?
+          ORDER BY created_at DESC LIMIT 100
+        `).bind(user.id).all();
+        return Response.json({ success: true, requests: rows.results }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME customer gift card request history error:", error);
+        return jsonError("Unable to load your gift card requests.", 500);
+      }
+    }
+    if (path === "/api/customer/gift-cards/requests" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json().catch(() => ({}));
+        const action = String(data.action || "").toLowerCase();
+        const brand = String(data.brand || "").toLowerCase();
+        const region = String(data.region || "").toLowerCase();
+        const currency = String(data.currency || "").toUpperCase();
+        const faceValue = Number(data.faceValue);
+        const quantity = Number(data.quantity);
+        const brands = ["amazon","apple","google-play","steam","playstation","xbox","itunes","other"];
+        const regions = { us:"USD", uk:"GBP", eu:"EUR", ng:"NGN" };
+        if (!["buy","sell"].includes(action)) return jsonError("Choose whether you want to buy or sell a gift card.");
+        if (!brands.includes(brand)) return jsonError("Choose a valid gift card brand.");
+        if (!Object.prototype.hasOwnProperty.call(regions, region) && region !== "other") return jsonError("Choose a valid card region.");
+        if (currency !== (regions[region] || "OTHER")) return jsonError("The card currency does not match the selected region.");
+        if (!Number.isFinite(faceValue) || faceValue <= 0 || faceValue > 100000 || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 20) {
+          return jsonError("Enter a valid face value and quantity between 1 and 20.");
+        }
+        await ensureGiftCardRequestsTable(env);
+        const id = "FAME-GC-" + crypto.randomUUID();
+        await env.DB.prepare(`
+          INSERT INTO fame_gift_card_requests
+            (id,user_id,action,brand,region,currency,face_value,quantity,status)
+          VALUES (?,?,?,?,?,?,?,?, 'submitted')
+        `).bind(id,user.id,action,brand,region,currency,faceValue,quantity).run();
+        return Response.json({ success: true, requestId: id, status: "submitted", message: "Your gift card request has been submitted for review. This is not a purchase, payment request or confirmed sale." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME gift card request submission error:", error);
+        return jsonError("Unable to submit your gift card request right now.", 500);
+      }
+    }
+    if (path === "/api/admin/gift-cards/requests" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await ensureGiftCardRequestsTable(env);
+        const rows = await env.DB.prepare(`
+          SELECT r.id,r.user_id,r.action,r.brand,r.region,r.currency,r.face_value,r.quantity,
+                 r.status,r.admin_note,r.created_at,r.updated_at,u.full_name AS customer_name,u.email AS customer_email
+          FROM fame_gift_card_requests r LEFT JOIN users u ON u.id=r.user_id
+          ORDER BY CASE r.status WHEN 'submitted' THEN 0 WHEN 'reviewing' THEN 1 WHEN 'awaiting_customer' THEN 2 ELSE 3 END,
+                   r.created_at DESC LIMIT 300
+        `).all();
+        return Response.json({ success: true, requests: rows.results }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME admin gift card request list error:", error);
+        return jsonError("Unable to load gift card requests.", 500);
+      }
+    }
+    if (path === "/api/admin/gift-cards/requests/update" && method === "POST") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json().catch(() => ({}));
+        const requestId = String(data.requestId || "").trim();
+        const status = String(data.status || "").toLowerCase();
+        const note = String(data.adminNote || "").trim();
+        const allowed = ["reviewing","awaiting_customer","accepted","rejected","completed"];
+        if (!requestId || requestId.length > 150) return jsonError("A valid gift card request ID is required.");
+        if (!allowed.includes(status)) return jsonError("Choose a valid review status.");
+        if (note.length > 1000) return jsonError("Admin note is too long.");
+        await ensureGiftCardRequestsTable(env);
+        const result = await env.DB.prepare(`
+          UPDATE fame_gift_card_requests SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP
+          WHERE id=? AND status IN ('submitted','reviewing','awaiting_customer','accepted')
+        `).bind(status,note || null,requestId).run();
+        if (Number(result?.meta?.changes || 0) !== 1) return jsonError("Request not found or no longer eligible for this update.",404);
+        await auditInsert(env,admin.id,"gift_card_request_status_updated","gift_card_request",requestId,{status,adminNote:note});
+        return Response.json({success:true,message:"Gift card request review updated."},{headers:privateHeaders()});
+      } catch (error) {
+        console.error("FAME admin gift card request update error:",error);
+        return jsonError("Unable to update this gift card request.",500);
       }
     }
 
