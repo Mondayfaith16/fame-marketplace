@@ -1274,7 +1274,9 @@ export default {
           return jsonError("A valid Airtime/Data payment reference is required.");
         }
         const order = await env.DB.prepare(`
-          SELECT id, user_id, amount_kobo, status, payment_reference
+          SELECT id, user_id, service_type, network, plan_id, recipient_phone,
+                 face_value_kobo, amount_kobo, status, payment_reference,
+                 supplier_request_ref
           FROM fame_direct_vtu_orders
           WHERE payment_reference = ? AND user_id = ?
           LIMIT 1
@@ -1315,19 +1317,74 @@ export default {
           SET status = 'paid', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
           WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'
         `).bind(order.id, user.id, paymentReference).run();
-        const finalOrder = await env.DB.prepare(`
+        let finalOrder = await env.DB.prepare(`
           SELECT status FROM fame_direct_vtu_orders
           WHERE id = ? AND user_id = ? LIMIT 1
         `).bind(order.id, user.id).first();
-        if (!["paid","processing","successful"].includes(finalOrder?.status)) {
+        if (!["paid","processing","successful","refund_required"].includes(finalOrder?.status)) {
           return jsonError("Payment was verified, but FAME could not update the order. Please contact support before paying again.", 500);
         }
+
+        // Only the request that changes paid -> processing may submit the supplier purchase.
+        if (Number(updated.meta?.changes || 0) === 1) {
+          if (env.FAME_VTU_PURCHASES_ENABLED !== "true" || !env.VTUAGENT_API_KEY) {
+            return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment confirmed. Supplier delivery is not enabled yet; your order is safely recorded."},{headers:privateHeaders()});
+          }
+          const claimed = await env.DB.prepare(`
+            UPDATE fame_direct_vtu_orders
+            SET status = 'processing', updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND user_id = ? AND status = 'paid'
+          `).bind(order.id, user.id).run();
+          if (Number(claimed.meta?.changes || 0) === 1) {
+            const supplierUrl = order.service_type === "airtime"
+              ? "https://api.vtuagent.com/v1/airtime/purchase"
+              : "https://api.vtuagent.com/v1/data/purchase";
+            const supplierPayload = order.service_type === "airtime"
+              ? {network:order.network,phone:order.recipient_phone,amount:Number(order.face_value_kobo)/100,request_ref:order.supplier_request_ref}
+              : {plan_id:order.plan_id,phone:order.recipient_phone,request_ref:order.supplier_request_ref};
+            try {
+              const supplierResponse = await fetch(supplierUrl,{
+                method:"POST",
+                headers:{"Authorization":`Bearer ${env.VTUAGENT_API_KEY}`,"Content-Type":"application/json","Accept":"application/json"},
+                body:JSON.stringify(supplierPayload)
+              });
+              const supplierResult = await supplierResponse.json().catch(()=>({}));
+              if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful") {
+                await env.DB.prepare(`
+                  UPDATE fame_direct_vtu_orders
+                  SET status = 'successful', supplier_transaction_id = ?, fulfilled_at = CURRENT_TIMESTAMP,
+                      updated_at = CURRENT_TIMESTAMP, failure_reason = NULL
+                  WHERE id = ? AND status = 'processing'
+                `).bind(supplierResult.platform_reference || null,order.id).run();
+              } else if (supplierResponse.status === 202 || supplierResult.status === "pending") {
+                // Leave processing; the status endpoint below safely reconciles this reference.
+              } else if (supplierResponse.status === 424 || supplierResult.status === "failed" || supplierResponse.status === 400 || supplierResponse.status === 401) {
+                await env.DB.prepare(`
+                  UPDATE fame_direct_vtu_orders
+                  SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP
+                  WHERE id = ? AND status = 'processing'
+                `).bind(String(supplierResult.message || "Supplier could not complete the purchase. Customer refund review is required.").slice(0,500),order.id).run();
+              }
+              // A timeout or server error remains processing; never submit the purchase twice.
+            } catch (supplierError) {
+              console.error("FAME VTUAgent purchase connection error:",supplierError);
+            }
+          }
+        }
+        finalOrder = await env.DB.prepare(`
+          SELECT status FROM fame_direct_vtu_orders
+          WHERE id = ? AND user_id = ? LIMIT 1
+        `).bind(order.id, user.id).first();
         return Response.json({
           success:true,
           paymentStatus:"successful",
-          orderStatus:finalOrder.status,
-          deliveryStatus:"awaiting_fulfilment",
-          message:"Payment confirmed. Your Airtime/Data order is recorded and awaiting secure supplier fulfilment."
+          orderStatus:finalOrder?.status || "processing",
+          deliveryStatus:finalOrder?.status === "successful" ? "delivered" : finalOrder?.status === "refund_required" ? "refund_required" : "processing",
+          message:finalOrder?.status === "successful"
+            ? "Payment confirmed and your Airtime/Data purchase was delivered."
+            : finalOrder?.status === "refund_required"
+              ? "Payment was confirmed, but the supplier could not complete the purchase. FAME support must review your refund."
+              : "Payment confirmed. Your Airtime/Data purchase is processing."
         },{headers:privateHeaders()});
       } catch (error) {
         console.error("FAME direct VTU payment verification error:", error);
@@ -1335,7 +1392,55 @@ export default {
       }
     }
 
-        // CUSTOMER ORDER HISTORY
+    
+    // RECONCILE A PENDING VTUAGENT PURCHASE WITHOUT RESUBMITTING IT
+    if (path === "/api/customer/direct-vtu/status" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.VTUAGENT_API_KEY) return jsonError("Supplier service is not configured.", 503);
+        const data = await request.json().catch(() => ({}));
+        const orderId = String(data.orderId || "").trim();
+        const order = await env.DB.prepare(`
+          SELECT id, status, supplier_request_ref
+          FROM fame_direct_vtu_orders
+          WHERE id = ? AND user_id = ?
+          LIMIT 1
+        `).bind(orderId,user.id).first();
+        if (!order) return jsonError("Airtime/Data order not found.",404);
+        if (order.status !== "processing") {
+          return Response.json({success:true,orderStatus:order.status,message:"Order status checked."},{headers:privateHeaders()});
+        }
+        const supplierResponse = await fetch("https://api.vtuagent.com/v1/transaction/status",{
+          method:"POST",
+          headers:{"Authorization":`Bearer ${env.VTUAGENT_API_KEY}`,"Content-Type":"application/json","Accept":"application/json"},
+          body:JSON.stringify({request_ref:order.supplier_request_ref})
+        });
+        const supplierResult = await supplierResponse.json().catch(()=>({}));
+        if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful") {
+          await env.DB.prepare(`
+            UPDATE fame_direct_vtu_orders
+            SET status='successful',supplier_transaction_id=?,fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),
+                updated_at=CURRENT_TIMESTAMP,failure_reason=NULL
+            WHERE id=? AND user_id=? AND status='processing'
+          `).bind(supplierResult.platform_reference || null,order.id,user.id).run();
+        } else if (supplierResponse.status === 424 || supplierResult.status === "failed") {
+          await env.DB.prepare(`
+            UPDATE fame_direct_vtu_orders
+            SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND user_id=? AND status='processing'
+          `).bind(String(supplierResult.message || "Supplier purchase failed. Customer refund review is required.").slice(0,500),order.id,user.id).run();
+        }
+        const latest=await env.DB.prepare("SELECT status,failure_reason FROM fame_direct_vtu_orders WHERE id=? AND user_id=?").bind(order.id,user.id).first();
+        return Response.json({success:true,orderStatus:latest?.status || "processing",message:latest?.status==="successful"?"Your purchase was delivered.":latest?.status==="refund_required"?"The supplier could not complete this purchase. FAME support must review your refund.":"Your purchase is still processing. Check again shortly."},{headers:privateHeaders()});
+      } catch(error) {
+        console.error("FAME VTUAgent status reconciliation error:",error);
+        return jsonError("Unable to refresh the supplier status. Please try again.",502);
+      }
+    }
+
+    // CUSTOMER ORDER HISTORY
     if (path === "/api/customer/orders" && method === "GET") {
       try {
         const user = await getSessionUser(request, env);
