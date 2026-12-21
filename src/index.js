@@ -4795,7 +4795,7 @@ export default {
     if (path === "/api/admin/transactions" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
-        const [payments, serviceTransactions, orders, marketplacePayments, marketplaceServiceTransactions, walletFundingPayments, walletLedger] = await Promise.all([
+        const [payments, serviceTransactions, orders, marketplacePayments, marketplaceServiceTransactions, walletFundingPayments, walletLedger, checkoutRecovery] = await Promise.all([
           env.DB.prepare(`
             SELECT p.id, p.order_id, p.provider, p.provider_reference, p.amount_kobo,
                    p.currency, p.status, p.created_at,
@@ -4867,6 +4867,19 @@ export default {
             INNER JOIN users u ON u.id = wt.user_id
             ORDER BY wt.created_at DESC LIMIT 300
           `).all()
+,          env.DB.prepare(`
+            SELECT cp.id, cp.customer_order_id AS order_id,
+                   cp.payment_reference, cp.amount_kobo, cp.currency,
+                   cp.created_at, u.full_name AS customer_name,
+                   u.email AS customer_email, o.status AS order_status
+            FROM customer_order_payments cp
+            INNER JOIN customer_orders o ON o.id = cp.customer_order_id
+            LEFT JOIN users u ON u.id = cp.user_id
+            WHERE cp.provider = 'flutterwave'
+              AND cp.status = 'pending'
+              AND (cp.checkout_url IS NULL OR cp.checkout_url = '')
+            ORDER BY cp.created_at ASC LIMIT 200
+          `).all(),
         ]);
         return Response.json({
           success: true,
@@ -4876,6 +4889,7 @@ export default {
           marketplaceServiceTransactions: marketplaceServiceTransactions.results,
           walletFundingPayments: walletFundingPayments.results,
           walletLedger: walletLedger.results,
+          checkoutRecovery: checkoutRecovery.results,
           orders: orders.results
         }, { headers: privateHeaders() });
       } catch (error) {
