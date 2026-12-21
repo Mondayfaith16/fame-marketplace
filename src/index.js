@@ -4635,7 +4635,7 @@ export default {
     if (path === "/api/admin/transactions" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
-        const [payments, serviceTransactions, orders, marketplacePayments, marketplaceServiceTransactions] = await Promise.all([
+        const [payments, serviceTransactions, orders, marketplacePayments, marketplaceServiceTransactions, walletFundingPayments] = await Promise.all([
           env.DB.prepare(`
             SELECT p.id, p.order_id, p.provider, p.provider_reference, p.amount_kobo,
                    p.currency, p.status, p.created_at,
@@ -4686,6 +4686,17 @@ export default {
             LEFT JOIN vendor_products p ON p.id = t.product_id
             ORDER BY t.created_at DESC LIMIT 200
           `).all()
+,
+          env.DB.prepare(`
+            SELECT wfp.id, wfp.payment_reference, wfp.provider,
+                   wfp.amount_kobo, wfp.currency, wfp.status,
+                   wfp.created_at, wfp.verified_at,
+                   wfp.flutterwave_transaction_id,
+                   u.full_name AS customer_name, u.email AS customer_email
+            FROM wallet_funding_payments wfp
+            LEFT JOIN users u ON u.id = wfp.user_id
+            ORDER BY wfp.created_at DESC LIMIT 200
+          `).all()
         ]);
         return Response.json({
           success: true,
@@ -4693,6 +4704,7 @@ export default {
           marketplacePayments: marketplacePayments.results,
           serviceTransactions: serviceTransactions.results,
           marketplaceServiceTransactions: marketplaceServiceTransactions.results,
+          walletFundingPayments: walletFundingPayments.results,
           orders: orders.results
         }, { headers: privateHeaders() });
       } catch (error) {
