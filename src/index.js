@@ -305,6 +305,49 @@ export default {
       }
     }
 
+    // ADMIN-ONLY READ-ONLY IA-CAFE BUDGET DATA CATALOGUE. No supplier purchases or FAME price changes.
+    if (path === "/api/admin/iacafe/budget-data-plans" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!env.IACAFE_API_KEY) return jsonError("IA-Café API key is not configured in Cloudflare.", 503);
+        const networks = [{id:1,name:"MTN"},{id:2,name:"Glo"},{id:3,name:"9mobile"},{id:4,name:"Airtel"}];
+        const requested = url.searchParams.get("network");
+        const selected = requested ? networks.filter(n => n.name.toLowerCase() === requested.toLowerCase()) : networks;
+        if (!selected.length) return jsonError("Unsupported network.", 400);
+        const results = await Promise.all(selected.map(async network => {
+          const response = await fetch("https://iacafe.com.ng/devapi/v1/budget-data/plans?network_id=" + network.id, {
+            method: "GET",
+            headers: { Authorization: "Bearer " + env.IACAFE_API_KEY, Accept: "application/json" }
+          });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok || payload.success !== true || !Array.isArray(payload.data?.plans)) {
+            return { network: network.name, available: false, plans: [], error: "Supplier catalogue unavailable for this network." };
+          }
+          const plans = payload.data.plans
+            .filter(plan => plan && Number.isSafeInteger(Number(plan.data_plan)) && String(plan.name || "").trim() && Number.isFinite(Number(plan.price)) && Number(plan.price) > 0)
+            .map(plan => ({
+              planId: Number(plan.data_plan),
+              name: String(plan.name).slice(0, 120),
+              priceNaira: Number(plan.price),
+              validity: String(plan.validity || "").slice(0, 40)
+            }));
+          return { network: network.name, available: true, plans };
+        }));
+        return Response.json({
+          success: true,
+          supplier: "IA-Café",
+          catalogueType: "Budget Data",
+          networks: results,
+          totalPlans: results.reduce((sum, item) => sum + item.plans.length, 0),
+          note: "Read-only catalogue check. No supplier wallet debit, customer charge or FAME price change occurred."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("IA-Café budget data catalogue error:", error);
+        return jsonError("Unable to connect to the IA-Café budget data catalogue.", 502);
+      }
+    }
+
     // ADMIN AIRTIME PRICING. Airtime face value is the supplier debit; VTUAgent credits API commission separately after successful delivery.
     if (path === "/api/admin/vtuagent/airtime-pricing" && method === "GET") {
       try {
