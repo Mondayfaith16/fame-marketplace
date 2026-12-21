@@ -1021,6 +1021,150 @@ export default {
       }
     }
 
+        // DIRECT AIRTIME AND DATA ORDERS. Supplier fulfilment is deliberately separate.
+    if (path === "/api/customer/direct-vtu/orders" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_direct_vtu_orders (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            service_type TEXT NOT NULL CHECK(service_type IN ('airtime','data')),
+            network TEXT NOT NULL,
+            plan_id TEXT,
+            plan_name TEXT,
+            recipient_phone TEXT NOT NULL,
+            face_value_kobo INTEGER,
+            amount_kobo INTEGER NOT NULL,
+            supplier_cost_kobo INTEGER NOT NULL,
+            payment_reference TEXT UNIQUE,
+            supplier_request_ref TEXT NOT NULL UNIQUE,
+            supplier_transaction_id TEXT,
+            status TEXT NOT NULL DEFAULT 'pending_payment',
+            failure_reason TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            paid_at TEXT,
+            fulfilled_at TEXT
+          )
+        `).run();
+        const rows = await env.DB.prepare(`
+          SELECT id, service_type, network, plan_name, recipient_phone,
+                 face_value_kobo, amount_kobo, status, created_at,
+                 supplier_transaction_id, failure_reason
+          FROM fame_direct_vtu_orders
+          WHERE user_id = ?
+          ORDER BY created_at DESC LIMIT 100
+        `).bind(user.id).all();
+        return Response.json({success:true,orders:rows.results},{headers:privateHeaders()});
+      } catch (error) {
+        console.error("FAME direct VTU order history error:", error);
+        return jsonError("Unable to load Airtime and Data orders.", 500);
+      }
+    }
+
+    if (path === "/api/customer/direct-vtu/orders" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json().catch(() => ({}));
+        const serviceType = String(data.serviceType || "").trim().toLowerCase();
+        const networkInput = String(data.network || "").trim().toLowerCase();
+        const network = networkInput === "9mobile" ? "etisalat" : networkInput;
+        const phone = String(data.phone || "").replace(/\\s+/g, "");
+        if (!["airtime","data"].includes(serviceType)) return jsonError("Choose Airtime or Data.");
+        if (!["mtn","airtel","glo","etisalat"].includes(network)) return jsonError("Choose a supported mobile network.");
+        if (!/^0[789][01]\\d{8}$/.test(phone)) return jsonError("Enter a valid 11-digit Nigerian mobile number.");
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_direct_vtu_orders (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            service_type TEXT NOT NULL CHECK(service_type IN ('airtime','data')),
+            network TEXT NOT NULL,
+            plan_id TEXT,
+            plan_name TEXT,
+            recipient_phone TEXT NOT NULL,
+            face_value_kobo INTEGER,
+            amount_kobo INTEGER NOT NULL,
+            supplier_cost_kobo INTEGER NOT NULL,
+            payment_reference TEXT UNIQUE,
+            supplier_request_ref TEXT NOT NULL UNIQUE,
+            supplier_transaction_id TEXT,
+            status TEXT NOT NULL DEFAULT 'pending_payment',
+            failure_reason TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            paid_at TEXT,
+            fulfilled_at TEXT
+          )
+        `).run();
+
+        let planId = null, planName = null, faceValueKobo = null;
+        let amountKobo = 0, supplierCostKobo = 0;
+        if (serviceType === "data") {
+          planId = String(data.planId || "").trim();
+          if (!planId || planId.length > 160) return jsonError("Choose a valid data plan.");
+          const plan = await env.DB.prepare(`
+            SELECT plan_id, network, plan_name, supplier_price_kobo, customer_price_kobo
+            FROM fame_data_plan_prices
+            WHERE plan_id = ? AND LOWER(network) = ? AND is_active = 1
+              AND customer_price_kobo IS NOT NULL AND customer_price_kobo > 0
+            LIMIT 1
+          `).bind(planId, network).first();
+          if (!plan) return jsonError("This data plan is not available for purchase yet.", 409);
+          planName = plan.plan_name;
+          amountKobo = Number(plan.customer_price_kobo);
+          supplierCostKobo = Number(plan.supplier_price_kobo);
+        } else {
+          const faceValueNaira = Number(data.amountNaira);
+          if (!Number.isSafeInteger(faceValueNaira) || faceValueNaira < 50 || faceValueNaira > 100000) return jsonError("Enter a valid Airtime amount.");
+          const airtime = await env.DB.prepare(`
+            SELECT amount_naira, supplier_cost_kobo, customer_price_kobo
+            FROM fame_airtime_prices
+            WHERE network = ? AND amount_naira = ? AND is_active = 1
+              AND customer_price_kobo IS NOT NULL AND customer_price_kobo > 0
+            LIMIT 1
+          `).bind(network, faceValueNaira).first();
+          if (!airtime) return jsonError("This Airtime amount is not available for purchase yet.", 409);
+          faceValueKobo = faceValueNaira * 100;
+          amountKobo = Number(airtime.customer_price_kobo);
+          supplierCostKobo = Number(airtime.supplier_cost_kobo);
+        }
+        if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0 ||
+            !Number.isSafeInteger(supplierCostKobo) || supplierCostKobo <= 0 ||
+            amountKobo < supplierCostKobo) {
+          return jsonError("This service price needs administrator review before purchase.", 409);
+        }
+
+        const orderId = crypto.randomUUID();
+        const supplierRequestRef = "FAME-" + crypto.randomUUID();
+        await env.DB.prepare(`
+          INSERT INTO fame_direct_vtu_orders (
+            id, user_id, service_type, network, plan_id, plan_name,
+            recipient_phone, face_value_kobo, amount_kobo,
+            supplier_cost_kobo, supplier_request_ref, status
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_payment')
+        `).bind(
+          orderId, user.id, serviceType, network, planId, planName,
+          phone, faceValueKobo, amountKobo, supplierCostKobo, supplierRequestRef
+        ).run();
+
+        return Response.json({
+          success:true,
+          order:{
+            id:orderId, serviceType, network, planName,
+            recipientPhone:phone, amountKobo, status:"pending_payment"
+          },
+          message:"Your Airtime/Data order has been prepared. Payment and automatic delivery will be connected in the next step."
+        },{status:201,headers:privateHeaders()});
+      } catch (error) {
+        console.error("FAME direct VTU order creation error:", error);
+        return jsonError("Unable to prepare this Airtime/Data order.", 500);
+      }
+    }
+
         // CUSTOMER ORDER HISTORY
     if (path === "/api/customer/orders" && method === "GET") {
       try {
