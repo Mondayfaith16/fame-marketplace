@@ -163,6 +163,7 @@ main>section{margin-bottom:28px}
   <a href="?page=exam-pins" onclick="closeCustomerMenu()">Exam PINs</a>
   <a href="?page=recharge-pins" onclick="closeCustomerMenu()">Recharge PIN Printing</a>
   <a href="?page=gift-cards" onclick="closeCustomerMenu()">Gift Cards</a>
+  <a href="?page=airtime-to-cash" onclick="closeCustomerMenu()">Airtime-to-Cash</a>
   <a href="?page=travel" onclick="closeCustomerMenu()">FAME Travel</a>
   <a href="?page=data-prices" onclick="closeCustomerMenu()">FAME Data & Cable Prices</a>
   <a href="?page=orders" onclick="closeCustomerMenu()">My Orders</a>
@@ -364,6 +365,21 @@ main>section{margin-bottom:28px}
     <div id="giftCardBuyNote" class="notice">Gift card purchasing will be available when FAME connects an approved gift card supplier and completes payment setup.</div>
     <div id="giftCardSellNote" class="notice" hidden>Selling requests will open when FAME has a secure card review and payout process. Do not enter or send gift card codes through this page.</div>
     <button class="gold-button" id="giftCardContinueButton" type="button" disabled aria-disabled="true" style="width:100%;margin-top:12px">Gift Cards — Coming Soon</button>
+  </section>
+
+  <section class="panel" id="airtimeToCashSection">
+    <h2>Airtime-to-Cash</h2>
+    <p>Exchange eligible unused airtime for money credited to your FAME wallet.</p>
+    <div class="notice" role="status">Airtime conversion is being prepared. FAME is still reviewing authorised conversion partners, supported networks, conversion rates, transaction limits and payout controls.</div>
+    <h3>How it will work</h3>
+    <ol>
+      <li>Select your mobile network and enter the airtime amount.</li>
+      <li>Receive the verified instructions for transferring airtime.</li>
+      <li>FAME confirms the transfer with its approved provider.</li>
+      <li>Your confirmed payout is credited to your FAME wallet, less any disclosed service charge.</li>
+    </ol>
+    <p class="notice">Not active yet. Do not transfer airtime to any number claiming to represent FAME. No airtime or payment details are collected on this page.</p>
+    <button class="gold-button" type="button" disabled aria-disabled="true" style="width:100%">Airtime-to-Cash — Coming Soon</button>
   </section>
 
   <section class="panel" id="travelSection">
@@ -1748,7 +1764,7 @@ function showCustomerPage(page) {
     overview:"overviewSection", wallet:"walletSection", cashback:"cashbackSection",
     services:"servicesSection", marketplace:"marketplaceSection", electricity:"electricitySection",
     "cable-tv":"cableTvSection", "exam-pins":"examPinsSection", "recharge-pins":"rechargePinsSection",
-    "gift-cards":"giftCardsSection", travel:"travelSection", "data-prices":"fameDataPricesSection",
+    "gift-cards":"giftCardsSection", "airtime-to-cash":"airtimeToCashSection", travel:"travelSection", "data-prices":"fameDataPricesSection",
     orders:"ordersSection", transactions:"transactionsSection", support:"supportSection"
   };
   const target = pages[page] || pages.overview;
