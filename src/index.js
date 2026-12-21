@@ -3181,6 +3181,25 @@ export default {
         }
 
         const transactionId = paid.id == null ? null : String(paid.id);
+        if (transactionId !== null) {
+          if (!/^\d{1,40}$/.test(transactionId)) {
+            return jsonError("Flutterwave returned an invalid transaction identifier. The order was not marked as paid.", 502);
+          }
+          const reusedWalletTransaction = await env.DB.prepare(`
+            SELECT id FROM wallet_funding_payments
+            WHERE flutterwave_transaction_id = ?
+            LIMIT 1
+          `).bind(transactionId).first();
+          const reusedOrderTransaction = await env.DB.prepare(`
+            SELECT id FROM customer_order_payments
+            WHERE flutterwave_transaction_id = ? AND id <> ?
+            LIMIT 1
+          `).bind(transactionId, payment.id).first();
+          if (reusedWalletTransaction || reusedOrderTransaction) {
+            console.error("FAME Flutterwave marketplace transaction ID already assigned:", transactionId);
+            return jsonError("This Flutterwave transaction is already linked to another payment. Contact FAME support.", 409);
+          }
+        }
         const isTestPayment = String(env.FLW_SECRET_KEY).startsWith("FLWSECK_TEST-");
 
         // TEST PAYMENTS: PAYMENT CONFIRMATION ONLY
