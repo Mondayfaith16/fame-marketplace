@@ -1165,6 +1165,175 @@ export default {
       }
     }
 
+
+    // DIRECT AIRTIME/DATA FLUTTERWAVE CHECKOUT
+    if (path === "/api/customer/direct-vtu/checkout" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured yet.", 503);
+        const data = await request.json().catch(() => ({}));
+        const orderId = String(data.orderId || "").trim();
+        if (!orderId || orderId.length > 100) return jsonError("A valid Airtime/Data order ID is required.");
+        const order = await env.DB.prepare(`
+          SELECT id, user_id, amount_kobo, status, payment_reference
+          FROM fame_direct_vtu_orders
+          WHERE id = ? AND user_id = ?
+          LIMIT 1
+        `).bind(orderId, user.id).first();
+        if (!order) return jsonError("Airtime/Data order not found.", 404);
+        if (order.status !== "pending_payment") {
+          return jsonError(order.status === "paid" ? "This order has already been paid." : "This order is not available for payment.", 409);
+        }
+        if (order.payment_reference) return jsonError("A payment attempt already exists. Return to FAME to verify it before trying again.", 409);
+        const amountKobo = Number(order.amount_kobo);
+        if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) return jsonError("The order amount is invalid.", 409);
+        const customer = await env.DB.prepare(`
+          SELECT full_name, email, phone FROM users
+          WHERE id = ? AND account_type = 'customer' AND status = 'active'
+          LIMIT 1
+        `).bind(user.id).first();
+        if (!customer || !customer.email) return jsonError("Your customer account details could not be verified.", 403);
+        const paymentReference = "FAME-DVTU-" + crypto.randomUUID();
+        const reserved = await env.DB.prepare(`
+          UPDATE fame_direct_vtu_orders
+          SET payment_reference = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND user_id = ? AND status = 'pending_payment'
+            AND payment_reference IS NULL
+        `).bind(paymentReference, order.id, user.id).run();
+        if (Number(reserved.meta?.changes || 0) !== 1) return jsonError("This order already has a payment attempt. Please refresh your order history.", 409);
+        let providerResponse;
+        try {
+          providerResponse = await fetch("https://api.flutterwave.com/v3/payments", {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${env.FLW_SECRET_KEY}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              tx_ref: paymentReference,
+              amount: amountKobo / 100,
+              currency: "NGN",
+              redirect_url: `${url.origin}/customer.html?payment=return`,
+              customer: {
+                email: customer.email,
+                name: customer.full_name,
+                phonenumber: customer.phone || undefined
+              },
+              customizations: {
+                title: "FAME",
+                description: "FAME Airtime and Data purchase"
+              }
+            })
+          });
+        } catch (providerError) {
+          console.error("FAME direct VTU Flutterwave connection error:", providerError);
+          await env.DB.prepare(`
+            UPDATE fame_direct_vtu_orders
+            SET payment_reference = NULL, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'
+          `).bind(order.id, user.id, paymentReference).run();
+          return jsonError("Unable to connect to the payment service. Please try again.", 502);
+        }
+        const providerData = await providerResponse.json().catch(() => ({}));
+        const checkoutUrl = providerData?.data?.link;
+        if (!providerResponse.ok || providerData.status !== "success" ||
+            typeof checkoutUrl !== "string" || !checkoutUrl.startsWith("https://")) {
+          console.error("FAME direct VTU checkout rejected:", providerData?.message || providerResponse.status);
+          await env.DB.prepare(`
+            UPDATE fame_direct_vtu_orders
+            SET payment_reference = NULL, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'
+          `).bind(order.id, user.id, paymentReference).run();
+          return jsonError("The payment service could not create checkout. Please try again.", 502);
+        }
+        return Response.json({
+          success: true,
+          checkoutUrl,
+          paymentReference,
+          message: "Secure payment checkout created."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME direct VTU checkout error:", error);
+        return jsonError("Unable to start Airtime/Data payment. Please try again.", 500);
+      }
+    }
+
+    // DIRECT AIRTIME/DATA FLUTTERWAVE VERIFICATION
+    if (path === "/api/customer/direct-vtu/verify" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured yet.", 503);
+        const data = await request.json().catch(() => ({}));
+        const paymentReference = String(data.tx_ref || "").trim();
+        if (!paymentReference || paymentReference.length > 150 || !paymentReference.startsWith("FAME-DVTU-")) {
+          return jsonError("A valid Airtime/Data payment reference is required.");
+        }
+        const order = await env.DB.prepare(`
+          SELECT id, user_id, amount_kobo, status, payment_reference
+          FROM fame_direct_vtu_orders
+          WHERE payment_reference = ? AND user_id = ?
+          LIMIT 1
+        `).bind(paymentReference, user.id).first();
+        if (!order) return jsonError("Airtime/Data payment record not found in your account.", 404);
+        if (order.status === "paid" || order.status === "processing" || order.status === "successful") {
+          return Response.json({success:true,paymentStatus:"successful",orderStatus:order.status,message:"Payment is already confirmed. Automatic delivery is being prepared."},{headers:privateHeaders()});
+        }
+        if (order.status !== "pending_payment") return jsonError("This order is not in a valid state for payment confirmation.", 409);
+        let verificationResponse;
+        try {
+          verificationResponse = await fetch(
+            `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(paymentReference)}`,
+            {method:"GET",headers:{"Authorization":`Bearer ${env.FLW_SECRET_KEY}`,"Content-Type":"application/json"}}
+          );
+        } catch (verifyError) {
+          console.error("FAME direct VTU verification connection error:", verifyError);
+          return jsonError("We could not reach the payment provider to verify this payment. Please try again.", 502);
+        }
+        const verification = await verificationResponse.json().catch(() => ({}));
+        const paid = verification?.data;
+        if (!verificationResponse.ok || verification.status !== "success" || !paid) {
+          return jsonError("Payment verification is not yet available. Please try again.", 502);
+        }
+        const expectedAmountKobo = Number(order.amount_kobo);
+        const receivedAmount = Number(paid.amount);
+        const verified = paid.status === "successful" &&
+          paid.tx_ref === paymentReference &&
+          String(paid.currency || "").toUpperCase() === "NGN" &&
+          Number.isSafeInteger(expectedAmountKobo) && expectedAmountKobo > 0 &&
+          Number.isFinite(receivedAmount) &&
+          Math.round(receivedAmount * 100) === expectedAmountKobo;
+        if (!verified) {
+          return Response.json({success:false,paymentStatus:"pending",message:"Flutterwave has not confirmed the exact payment for this order yet. Please check again shortly."},{status:202,headers:privateHeaders()});
+        }
+        const updated = await env.DB.prepare(`
+          UPDATE fame_direct_vtu_orders
+          SET status = 'paid', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'
+        `).bind(order.id, user.id, paymentReference).run();
+        const finalOrder = await env.DB.prepare(`
+          SELECT status FROM fame_direct_vtu_orders
+          WHERE id = ? AND user_id = ? LIMIT 1
+        `).bind(order.id, user.id).first();
+        if (!["paid","processing","successful"].includes(finalOrder?.status)) {
+          return jsonError("Payment was verified, but FAME could not update the order. Please contact support before paying again.", 500);
+        }
+        return Response.json({
+          success:true,
+          paymentStatus:"successful",
+          orderStatus:finalOrder.status,
+          deliveryStatus:"awaiting_fulfilment",
+          message:"Payment confirmed. Your Airtime/Data order is recorded and awaiting secure supplier fulfilment."
+        },{headers:privateHeaders()});
+      } catch (error) {
+        console.error("FAME direct VTU payment verification error:", error);
+        return jsonError("Unable to verify Airtime/Data payment. Please try again.", 500);
+      }
+    }
+
         // CUSTOMER ORDER HISTORY
     if (path === "/api/customer/orders" && method === "GET") {
       try {
