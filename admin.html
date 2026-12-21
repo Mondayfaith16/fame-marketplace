@@ -176,6 +176,25 @@ th,td{padding:14px 12px;line-height:1.5}
       <p class="muted">Use the navigation menu to manage each part of FAME.</p>
       <button onclick="refreshAll()">Refresh Dashboard</button>
     </div>
+    <div class="panel">
+      <h2>Service Readiness</h2>
+      <p class="muted">A quick view of the remaining provider and activation work. A prepared page does not mean a service is live.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Service</th><th>Current position</th><th>Next requirement</th><th>Open</th></tr></thead>
+          <tbody>
+            <tr><td>Airtime & Data</td><td><span class="badge pending">Integration prepared</span></td><td>Confirm supplier catalogue, payment settlement and fulfilment before activation.</td><td><button onclick="showSection('directVtu')">Orders</button></td></tr>
+            <tr><td>Electricity & Cable TV</td><td><span class="badge pending">Verification prepared</span></td><td>Complete payment and supplier setup before purchases are enabled.</td><td><button onclick="showSection('directBills')">Orders</button></td></tr>
+            <tr><td>Exam PINs & Recharge PINs</td><td><span class="badge pending">Supplier work pending</span></td><td>Confirm approved stock, package availability and secure delivery.</td><td><button onclick="showSection('additionalServices')">Readiness</button></td></tr>
+            <tr><td>Gift Cards</td><td><span class="badge pending">Supplier / workflow pending</span></td><td>Connect approved inventory and secure buy/sell review workflows.</td><td><button onclick="showSection('additionalServices')">Readiness</button></td></tr>
+            <tr><td>Airtime-to-Cash</td><td><span class="badge pending">Conversion partner pending</span></td><td>Approve a conversion partner, rates, limits and fraud controls.</td><td><button onclick="showSection('additionalServices')">Readiness</button></td></tr>
+            <tr><td>Travel</td><td><span class="badge pending">Travel partners pending</span></td><td>Connect approved booking partners and booking support workflows.</td><td><button onclick="showSection('travel')">Travel</button></td></tr>
+            <tr><td>POS & Agent Services</td><td><span class="badge pending">Authorised provider pending</span></td><td>Confirm an authorised agent-banking provider and compliance requirements.</td><td><button onclick="showSection('additionalServices')">Readiness</button></td></tr>
+            <tr><td>Payments & Wallets</td><td><span class="badge pending">Onboarding / settlement pending</span></td><td>Complete payment-provider approval and verify deposits, payouts and reconciliation.</td><td><button onclick="showSection('settings')">Settings</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
   </section>
 
   <section id="customers" class="section">
