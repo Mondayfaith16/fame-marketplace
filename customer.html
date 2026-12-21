@@ -384,11 +384,14 @@ main>section{margin-bottom:28px}
     <select id="giftCardRegion">
       <option value="">Choose region</option><option value="us">United States (USD)</option><option value="uk">United Kingdom (GBP)</option><option value="eu">Europe (EUR)</option><option value="ng">Nigeria (NGN)</option><option value="other">Other / Not sure</option>
     </select>
-    <label for="giftCardQuantity">Quantity</label>
+    <label for="giftCardDenomination">Card face value (in selected currency)</label>
+    <input id="giftCardDenomination" type="number" min="1" max="100000" step="0.01" inputmode="decimal" placeholder="Enter card value">
+    <label for="giftCardQuantity">Quantity (maximum 20)</label>
     <input id="giftCardQuantity" type="number" min="1" max="20" step="1" inputmode="numeric" placeholder="Enter quantity">
-    <div id="giftCardBuyNote" class="notice">Gift card purchasing will be available when FAME connects an approved gift card supplier and completes payment setup.</div>
-    <div id="giftCardSellNote" class="notice" hidden>Selling requests will open when FAME has a secure card review and payout process. Do not enter or send gift card codes through this page.</div>
-    <button class="gold-button" id="giftCardContinueButton" type="button" disabled aria-disabled="true" style="width:100%;margin-top:12px">Gift Cards — Coming Soon</button>
+    <div id="giftCardSelectionSummary" class="notice" role="status">Choose an action, brand, region, face value and quantity.</div>
+    <div id="giftCardBuyNote" class="notice">Gift card purchasing will open after FAME connects an approved supplier, confirms available denominations and completes secure payment and delivery testing.</div>
+    <div id="giftCardSellNote" class="notice" hidden>Selling requests will open after FAME confirms a secure review and payout process. Do not enter or send gift card codes, PINs, photos or redemption links through this page.</div>
+    <button class="gold-button" id="giftCardContinueButton" type="button" disabled aria-disabled="true" style="width:100%;margin-top:12px">Gift Cards — Setup Pending</button>
   </section>
 
   <section class="panel" id="airtimeToCashSection">
@@ -564,12 +567,38 @@ main>section{margin-bottom:28px}
 <footer>YOUR SERVICE. YOUR CHOICE. YOUR FAME.</footer>
 
 <script>
+function updateGiftCardSummary() {
+  const action=document.getElementById("giftCardAction");
+  const brand=document.getElementById("giftCardBrand");
+  const region=document.getElementById("giftCardRegion");
+  const denomination=document.getElementById("giftCardDenomination");
+  const quantity=document.getElementById("giftCardQuantity");
+  const summary=document.getElementById("giftCardSelectionSummary");
+  if(!summary)return;
+  const value=Number(denomination?.value),count=Number(quantity?.value);
+  if(!action?.value||!brand?.value||!region?.value||!denomination?.value||!quantity?.value){
+    summary.textContent="Choose an action, brand, region, face value and quantity.";
+    return;
+  }
+  if(!Number.isFinite(value)||value<=0||value>100000||!Number.isSafeInteger(count)||count<1||count>20){
+    summary.textContent="Enter a valid face value and a quantity from 1 to 20.";
+    return;
+  }
+  const currency={us:"USD",uk:"GBP",eu:"EUR",ng:"NGN",other:"currency to confirm"}[region.value]||"currency";
+  summary.textContent=(action.value==="sell"?"Sell":"Buy")+" · "+brand.selectedOptions[0].textContent+" · "+region.selectedOptions[0].textContent+" · "+currency+" "+value.toLocaleString("en-US")+" × "+count+" card(s). This is a preparation summary only; no order or payment is submitted.";
+}
 function updateGiftCardAction() {
   const selling = document.getElementById("giftCardAction").value === "sell";
   document.getElementById("giftCardBuyNote").hidden = selling;
   document.getElementById("giftCardSellNote").hidden = !selling;
+  updateGiftCardSummary();
 }
 document.getElementById("giftCardAction").addEventListener("change", updateGiftCardAction);
+["giftCardBrand","giftCardRegion","giftCardDenomination","giftCardQuantity"].forEach(id=>{
+  const element=document.getElementById(id);
+  element?.addEventListener(element.tagName==="SELECT"?"change":"input",updateGiftCardSummary);
+});
+updateGiftCardSummary();
 
 function toggleCustomerMenu() {
   const nav = document.getElementById("customerNav");
