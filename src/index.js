@@ -1949,7 +1949,7 @@ export default {
 
         const transactionId = paid.id == null ? null : String(paid.id);
         if (transactionId !== null) {
-          if (!/^\\d{1,40}$/.test(transactionId)) {
+          if (!/^\d{1,40}$/.test(transactionId)) {
             return jsonError("Flutterwave returned an invalid transaction identifier. Wallet credit was not applied.", 502);
           }
           const reusedTransaction = await env.DB.prepare(`
