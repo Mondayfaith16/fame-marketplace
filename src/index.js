@@ -4316,6 +4316,96 @@ export default {
       }
     }
 
+    // EXAM PIN ORDER HISTORY. PIN VALUES ARE NEVER STORED IN THIS TABLE.
+    if (path === "/api/customer/education/orders" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_education_orders (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            exam_type TEXT NOT NULL,
+            package_code TEXT NOT NULL,
+            package_name TEXT NOT NULL,
+            profile_id TEXT,
+            candidate_name TEXT,
+            amount_kobo INTEGER NOT NULL,
+            supplier_cost_kobo INTEGER NOT NULL,
+            payment_reference TEXT UNIQUE,
+            supplier_request_ref TEXT NOT NULL UNIQUE,
+            supplier_transaction_id TEXT,
+            status TEXT NOT NULL DEFAULT 'pending_payment',
+            failure_reason TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            paid_at TEXT,
+            fulfilled_at TEXT
+          )
+        `).run();
+        const rows = await env.DB.prepare(`
+          SELECT id, exam_type, package_name, amount_kobo, status,
+                 failure_reason, created_at, paid_at, fulfilled_at
+          FROM fame_education_orders
+          WHERE user_id = ?
+          ORDER BY created_at DESC
+          LIMIT 100
+        `).bind(user.id).all();
+        return Response.json({ success: true, orders: rows.results }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME customer education order history error:", error);
+        return jsonError("Unable to load your Exam PIN order history.", 500);
+      }
+    }
+
+    // ADMIN EXAM PIN ORDER REVIEW. Customer profile identifiers and PIN data are not exposed.
+    if (path === "/api/admin/education/orders" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_education_orders (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            exam_type TEXT NOT NULL,
+            package_code TEXT NOT NULL,
+            package_name TEXT NOT NULL,
+            profile_id TEXT,
+            candidate_name TEXT,
+            amount_kobo INTEGER NOT NULL,
+            supplier_cost_kobo INTEGER NOT NULL,
+            payment_reference TEXT UNIQUE,
+            supplier_request_ref TEXT NOT NULL UNIQUE,
+            supplier_transaction_id TEXT,
+            status TEXT NOT NULL DEFAULT 'pending_payment',
+            failure_reason TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            paid_at TEXT,
+            fulfilled_at TEXT
+          )
+        `).run();
+        const rows = await env.DB.prepare(`
+          SELECT o.id, o.exam_type, o.package_name, o.amount_kobo, o.status,
+                 o.supplier_transaction_id, o.failure_reason, o.created_at,
+                 o.paid_at, o.fulfilled_at, u.full_name AS customer_name,
+                 u.email AS customer_email
+          FROM fame_education_orders o
+          LEFT JOIN users u ON u.id = o.user_id
+          ORDER BY CASE o.status
+            WHEN 'refund_required' THEN 0
+            WHEN 'processing' THEN 1
+            WHEN 'pending_payment' THEN 2
+            ELSE 3 END,
+            o.created_at DESC
+          LIMIT 300
+        `).all();
+        return Response.json({ success: true, orders: rows.results }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME admin education order review error:", error);
+        return jsonError("Unable to load Exam PIN orders.", 500);
+      }
+    }
+
     // CUSTOMER BILL ORDER HISTORY
     if (path === "/api/customer/direct-bills/orders" && method === "GET") {
       try{
