@@ -450,6 +450,13 @@ td small{display:block;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
       <button onclick="databaseTest()">Check Database Connection</button>
       <p id="databaseResult" class="muted"></p>
     </div>
+    <div class="panel">
+      <h2>Payment Integration Readiness</h2>
+      <p class="muted">This check confirms whether the required Flutterwave secrets are present in Cloudflare. Secret values are never displayed. A configured key does not mean live payments are enabled or fully verified.</p>
+      <div class="table-wrap"><table id="paymentConfigTable"><thead><tr><th>Configuration</th><th>Status</th><th>Mode</th></tr></thead><tbody><tr><td colspan="3">Refresh to check payment configuration.</td></tr></tbody></table></div>
+      <button class="secondary" onclick="loadPaymentConfig()">Refresh Payment Check</button>
+      <p id="paymentConfigResult" class="muted" role="status"></p>
+    </div>
   </section>
 </main>
 
@@ -529,7 +536,8 @@ function nav(section, updateUrl=true){
     withdrawals:loadWithdrawals,
     platformWallet:loadPlatformWallet,
     tickets:loadTickets,
-    audit:loadAuditLogs
+    audit:loadAuditLogs,
+    settings:()=>{databaseTest();loadPaymentConfig();}
   };
   if(loaders[section]) loaders[section]();
 }
@@ -991,6 +999,25 @@ async function databaseTest(){
   }catch(e){$("databaseResult").textContent=e.message}
 }
 
+async function loadPaymentConfig(){
+  const result=$("paymentConfigResult");
+  result.textContent="Checking Cloudflare payment configuration...";
+  try{
+    const d=await api("/api/admin/payment-config-check");
+    const rows=[
+      ["Flutterwave Secret Key",d.flutterwaveSecretConfigured,d.flutterwaveSecretMode],
+      ["Flutterwave Public Key",d.flutterwavePublicKeyConfigured,d.flutterwavePublicKeyMode],
+      ["Flutterwave Encryption Key",d.flutterwaveEncryptionKeyConfigured,"—"],
+      ["Public / Secret Key Match",d.flutterwaveKeysMatch,d.flutterwaveKeysMatch?"Matching":"Not matching"]
+    ];
+    setRows("paymentConfigTable",rows.map(([name,configured,mode])=>`<tr><td>${esc(name)}</td><td>${statusBadge(configured?"configured":"missing")}</td><td>${esc(mode||"missing")}</td></tr>`).join(""));
+    result.textContent="Configuration check complete. No secret values were retrieved or displayed.";
+  }catch(e){
+    result.textContent=e.message;
+    setRows("paymentConfigTable","");
+  }
+}
+
 async function refreshAll(){
   try{
     await Promise.all([loadAdminStats(),loadCustomers(),loadVendors(),loadProducts()]);
@@ -1005,6 +1032,7 @@ async function signOut(){
 
 loadNigerianBanks();
 loadAdminStats().catch(e=>showMessage(e.message,"error"));
+if(new URLSearchParams(location.search).get("page")==="settings"){databaseTest();loadPaymentConfig();}
 </script>
 
 <script src="/fame-theme.js" defer></script>
