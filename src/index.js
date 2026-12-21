@@ -4670,10 +4670,10 @@ export default {
         ]);
         if (Number(results[1]?.meta?.changes || 0) !== 1) return jsonError("The vendor withdrawal payment could not be confirmed. Refresh and check its status.", 409);
         await auditInsert(env, user.id, withdrawal.account_type === "customer" ? "customer_withdrawal_paid" : "vendor_withdrawal_paid", "withdrawal", id, { amountKobo: withdrawal.amount_kobo, payoutReference }).run();
-        return Response.json({ success: true, message: "Vendor withdrawal marked paid and recorded in the wallet ledger." }, { headers: privateHeaders() });
+        return Response.json({ success: true, message: "Withdrawal marked paid and recorded in the wallet ledger." }, { headers: privateHeaders() });
       } catch (error) {
-        console.error("FAME vendor withdrawal paid error:", error);
-        return jsonError("Unable to record this vendor withdrawal payment.", 500);
+        console.error("FAME withdrawal paid error:", error);
+        return jsonError("Unable to record this withdrawal payment.", 500);
       }
     }
 
