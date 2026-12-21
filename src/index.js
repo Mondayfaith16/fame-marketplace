@@ -137,6 +137,52 @@ async function decryptRechargePinPayload(env, orderId, stored) {
   return JSON.parse(new TextDecoder().decode(plaintext));
 }
 
+async function airtimeCashEncryptionKey(env, usage) {
+  if (!env.FAME_AIRTIME_CASH_ENCRYPTION_KEY) throw new Error("FAME airtime-to-cash encryption key is not configured");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.FAME_AIRTIME_CASH_ENCRYPTION_KEY));
+  return crypto.subtle.importKey("raw", digest, "AES-GCM", false, [usage]);
+}
+async function encryptAirtimeCashPhone(env, requestId, phone) {
+  const key = await airtimeCashEncryptionKey(env, "encrypt");
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const additionalData = new TextEncoder().encode("FAME-AIRTIME-CASH:" + requestId);
+  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, key, new TextEncoder().encode(phone));
+  const combined = new Uint8Array(iv.length + ciphertext.byteLength);
+  combined.set(iv, 0);
+  combined.set(new Uint8Array(ciphertext), iv.length);
+  let binary = "";
+  for (const byte of combined) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+async function decryptAirtimeCashPhone(env, requestId, stored) {
+  const key = await airtimeCashEncryptionKey(env, "decrypt");
+  const combined = Uint8Array.from(atob(stored), character => character.charCodeAt(0));
+  if (combined.length < 29) throw new Error("Stored airtime-to-cash contact is invalid");
+  const iv = combined.slice(0, 12);
+  const ciphertext = combined.slice(12);
+  const additionalData = new TextEncoder().encode("FAME-AIRTIME-CASH:" + requestId);
+  const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData }, key, ciphertext);
+  return new TextDecoder().decode(plaintext);
+}
+async function ensureAirtimeCashRequestsTable(env) {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS fame_airtime_cash_requests (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      network TEXT NOT NULL CHECK(network IN ('mtn','airtel','glo','9mobile')),
+      phone_encrypted TEXT NOT NULL,
+      phone_last4 TEXT NOT NULL,
+      amount_naira INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'submitted',
+      admin_note TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_airtime_cash_user_created ON fame_airtime_cash_requests(user_id, created_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_airtime_cash_status_created ON fame_airtime_cash_requests(status, created_at)").run();
+}
+
 async function ensureGiftCardRequestsTable(env) {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS fame_gift_card_requests (
@@ -645,6 +691,102 @@ export default {
       } catch (error) {
         console.error("FAME admin gift card request update error:",error);
         return jsonError("Unable to update this gift card request.",500);
+      }
+    }
+
+    // AIRTIME-TO-CASH REQUEST INTAKE ONLY. No transfer instructions, conversion quote or wallet credit.
+    if (path === "/api/customer/airtime-cash/requests" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        await ensureAirtimeCashRequestsTable(env);
+        const rows = await env.DB.prepare(`
+          SELECT id, network, phone_last4, amount_naira, status, admin_note, created_at, updated_at
+          FROM fame_airtime_cash_requests WHERE user_id = ?
+          ORDER BY created_at DESC LIMIT 100
+        `).bind(user.id).all();
+        return Response.json({ success: true, requests: rows.results }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME customer airtime-to-cash history error:", error);
+        return jsonError("Unable to load your airtime-to-cash requests.", 500);
+      }
+    }
+    if (path === "/api/customer/airtime-cash/requests" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json().catch(() => ({}));
+        const network = String(data.network || "").toLowerCase();
+        const phone = String(data.phone || "").replace(/\\D/g, "");
+        const amount = Number(data.amountNaira);
+        if (!["mtn","airtel","glo","9mobile"].includes(network)) return jsonError("Choose a supported Nigerian mobile network.");
+        if (!/^0[789][01][0-9]{8}$/.test(phone)) return jsonError("Enter a valid Nigerian 11-digit mobile number.");
+        if (!Number.isSafeInteger(amount) || amount < 100 || amount > 1000000) return jsonError("Enter an amount between ₦100 and ₦1,000,000.");
+        await ensureAirtimeCashRequestsTable(env);
+        const id = "FAME-ATC-" + crypto.randomUUID();
+        const encryptedPhone = await encryptAirtimeCashPhone(env, id, phone);
+        await env.DB.prepare(`
+          INSERT INTO fame_airtime_cash_requests
+            (id,user_id,network,phone_encrypted,phone_last4,amount_naira,status)
+          VALUES (?,?,?,?,?,?,'submitted')
+        `).bind(id,user.id,network,encryptedPhone,phone.slice(-4),amount).run();
+        return Response.json({ success: true, requestId: id, status: "submitted", message: "Your airtime-to-cash enquiry has been submitted for manual review only. No airtime transfer, conversion quote or wallet credit has been arranged." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME airtime-to-cash request submission error:", error);
+        return jsonError("Unable to submit your request. Please try again later.", 500);
+      }
+    }
+    if (path === "/api/admin/airtime-cash/requests" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        await ensureAirtimeCashRequestsTable(env);
+        const rows = await env.DB.prepare(`
+          SELECT r.id,r.user_id,r.network,r.phone_encrypted,r.phone_last4,r.amount_naira,r.status,
+                 r.admin_note,r.created_at,r.updated_at,u.full_name AS customer_name,u.email AS customer_email
+          FROM fame_airtime_cash_requests r LEFT JOIN users u ON u.id=r.user_id
+          ORDER BY CASE r.status WHEN 'submitted' THEN 0 WHEN 'reviewing' THEN 1 WHEN 'awaiting_customer' THEN 2 ELSE 3 END,
+                   r.created_at DESC LIMIT 300
+        `).all();
+        const requests = [];
+        for (const row of rows.results || []) {
+          let phone = "";
+          try { phone = await decryptAirtimeCashPhone(env, row.id, row.phone_encrypted); }
+          catch (error) { console.error("FAME airtime-to-cash contact decryption failed for request:", row.id); }
+          const { phone_encrypted, ...safeRow } = row;
+          requests.push({ ...safeRow, phone });
+        }
+        return Response.json({ success: true, requests }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME admin airtime-to-cash request list error:", error);
+        return jsonError("Unable to load airtime-to-cash requests.", 500);
+      }
+    }
+    if (path === "/api/admin/airtime-cash/requests/update" && method === "POST") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json().catch(() => ({}));
+        const requestId = String(data.requestId || "").trim();
+        const status = String(data.status || "").toLowerCase();
+        const note = String(data.adminNote || "").trim();
+        const allowed = ["reviewing","awaiting_customer","declined","closed"];
+        if (!requestId || requestId.length > 150) return jsonError("A valid airtime-to-cash request ID is required.");
+        if (!allowed.includes(status)) return jsonError("Choose a valid review status.");
+        if (note.length > 1000) return jsonError("Admin note is too long.");
+        await ensureAirtimeCashRequestsTable(env);
+        const result = await env.DB.prepare(`
+          UPDATE fame_airtime_cash_requests SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP
+          WHERE id=? AND status IN ('submitted','reviewing','awaiting_customer')
+        `).bind(status,note || null,requestId).run();
+        if (Number(result?.meta?.changes || 0) !== 1) return jsonError("Request not found or no longer eligible for this update.",404);
+        await auditInsert(env,admin.id,"airtime_cash_request_status_updated","airtime_cash_request",requestId,{status,adminNote:note});
+        return Response.json({success:true,message:"Airtime-to-cash enquiry review updated. No transfer or wallet credit was made."},{headers:privateHeaders()});
+      } catch (error) {
+        console.error("FAME admin airtime-to-cash request update error:",error);
+        return jsonError("Unable to update this airtime-to-cash request.",500);
       }
     }
 
