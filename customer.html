@@ -47,7 +47,7 @@ p{color:#d2cbd9;line-height:1.5}
 .balance{color:var(--gold);font-size:27px;font-weight:bold;margin-top:7px}
 .gold-button{background:var(--gold);color:var(--black);border:0;border-radius:7px;padding:12px 17px;font-weight:bold}
 .categories{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.category{background:#21152d;border:1px solid var(--border);border-radius:9px;padding:16px 8px;text-align:center;color:white;font-size:13px}
+.category{display:block;background:#21152d;border:1px solid var(--border);border-radius:9px;padding:16px 8px;text-align:center;color:white;font-size:13px;text-decoration:none;transition:border-color .15s,transform .15s}.category:hover,.category:focus-visible{border-color:var(--gold);transform:translateY(-2px);outline:none}
 .category strong{display:block;color:var(--gold);margin-bottom:6px}
 .marketplace{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:15px}
 .product-card,.order-card,.cashback-card{background:#21152d;border:1px solid var(--border);border-radius:10px;padding:16px;margin:13px 0}
@@ -255,12 +255,15 @@ main>section{margin-bottom:28px}
   <section class="panel" id="servicesSection">
     <h2>Explore Services</h2>
     <div class="categories">
-      <div class="category"><strong>AIRTIME</strong>Recharge</div>
-      <div class="category"><strong>DATA</strong>Data bundles</div>
-      <div class="category"><strong>ELECTRICITY</strong>Bill payment</div>
-      <div class="category"><strong>CABLE TV</strong>Subscriptions</div>
-      <div class="category"><strong>GIFT CARDS</strong>Digital cards</div>
-      <div class="category"><strong>EXAM PINS</strong>Exam services</div>
+      <a class="category" href="?page=data-prices"><strong>AIRTIME</strong>Mobile recharge</a>
+      <a class="category" href="?page=data-prices"><strong>DATA</strong>Data bundles</a>
+      <a class="category" href="?page=electricity"><strong>ELECTRICITY</strong>Meter check and bill payment</a>
+      <a class="category" href="?page=cable-tv"><strong>CABLE TV</strong>Smartcard check and subscriptions</a>
+      <a class="category" href="?page=gift-cards"><strong>GIFT CARDS</strong>Buy and sell gift cards</a>
+      <a class="category" href="?page=exam-pins"><strong>EXAM PINS</strong>WAEC and JAMB services</a>
+      <a class="category" href="?page=recharge-pins"><strong>RECHARGE PIN PRINTING</strong>Digital and printable PINs</a>
+      <a class="category" href="?page=airtime-to-cash"><strong>AIRTIME-TO-CASH</strong>Convert eligible airtime</a>
+      <a class="category" href="?page=travel"><strong>FAME TRAVEL</strong>Flights, hotels and transport</a>
     </div>
   </section>
 
