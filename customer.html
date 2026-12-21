@@ -442,7 +442,7 @@ main>section{margin-bottom:28px}
     <input id="posAgentLocation" type="text" maxlength="100" placeholder="e.g. Ajah, Lagos">
     <div id="posAgentInterestSummary" class="notice" role="status">Choose a service and applicant type to review your interest.</div>
     <p class="notice">Interest preparation only. FAME has not selected an authorised agent-banking provider and is not accepting applications or payments yet. Do not submit identity documents, bank details, OTPs or money through this page.</p>
-    <button class="gold-button" id="posAgentInterestButton" type="button" disabled aria-disabled="true" style="width:100%">Agent Applications — Not Open Yet</button>
+    <button class="gold-button" id="posAgentInterestButton" type="button" style="width:100%">Submit Agent Service Application</button><p id="posAgentApplicationMessage" class="notice" role="status">Applications are reviewed manually. No provider approval or agent activation is available yet.</p><h3>My Agent Service Applications</h3><div id="posAgentApplicationsMessage" class="notice" role="status">Your applications will appear here.</div><div id="posAgentApplications" class="marketplace"></div>
   </section>
 
   <section class="panel" id="travelSection">
@@ -653,7 +653,52 @@ document.getElementById("submitTravelBus")?.addEventListener("click",()=>submitT
 document.getElementById("submitTravelTransfer")?.addEventListener("click",()=>submitTravelRequest("transfer","submitTravelTransfer"));
 loadTravelRequests();
 
-function updatePosAgentInterestSummary(){
+async function loadPosAgentApplications(){
+  const message=document.getElementById("posAgentApplicationsMessage");
+  const container=document.getElementById("posAgentApplications");
+  if(!message||!container)return;
+  try{
+    const result=await apiRequest("/api/customer/pos-agent/applications");
+    const applications=Array.isArray(result.applications)?result.applications:[];
+    container.replaceChildren();
+    message.textContent=applications.length?"Your submitted applications are listed below.":"No agent-service applications yet.";
+    const labels={pos:"POS terminal and card payments",cash:"Cash in and cash out",transfers:"Bank transfers",bills:"Bill payments",all:"All agent services"};
+    applications.forEach(item=>{
+      const card=document.createElement("article");
+      card.className="marketplace-card";
+      const heading=document.createElement("h4");
+      heading.textContent=labels[item.service_interest]||"Agent service";
+      const details=document.createElement("p");
+      details.textContent=(item.applicant_type==="business"?"Registered business":"Individual")+" · "+item.operating_location+" · "+String(item.created_at||"");
+      const status=document.createElement("p");
+      status.textContent="Status: "+String(item.status||"submitted").replaceAll("_"," ");
+      card.append(heading,details,status);
+      if(item.admin_note){const note=document.createElement("p");note.textContent="FAME update: "+item.admin_note;card.append(note);}
+      container.append(card);
+    });
+  }catch(error){message.textContent=error.message||"Unable to load your agent-service applications.";}
+}
+async function submitPosAgentApplication(){
+  const button=document.getElementById("posAgentInterestButton");
+  const message=document.getElementById("posAgentApplicationMessage");
+  const serviceInterest=document.getElementById("posAgentInterest")?.value;
+  const applicantType=document.getElementById("posAgentBusinessType")?.value;
+  const operatingLocation=String(document.getElementById("posAgentLocation")?.value||"").trim();
+  if(!serviceInterest||!applicantType||operatingLocation.length<2||operatingLocation.length>100){
+    message.textContent="Choose a service, applicant type and enter your city and state.";
+    return;
+  }
+  if(!confirm("Submit your agent-service interest for manual review? No provider has approved FAME's agent services yet. No fee or payment is required."))return;
+  button.disabled=true;
+  button.textContent="Submitting...";
+  try{
+    const result=await apiRequest("/api/customer/pos-agent/applications",{method:"POST",body:JSON.stringify({serviceInterest,applicantType,operatingLocation})});
+    message.textContent=result.message||"Application submitted for review.";
+    await loadPosAgentApplications();
+  }catch(error){message.textContent=error.message||"Unable to submit your application.";}
+  finally{button.disabled=false;button.textContent="Submit Agent Service Application";}
+}
+function updatePosAgentInterestSummary(){function updatePosAgentInterestSummary(){
   const service=document.getElementById("posAgentInterest");
   const type=document.getElementById("posAgentBusinessType");
   const location=document.getElementById("posAgentLocation");
@@ -671,6 +716,8 @@ function updatePosAgentInterestSummary(){
   element?.addEventListener(element.tagName==="SELECT"?"change":"input",updatePosAgentInterestSummary);
 });
 updatePosAgentInterestSummary();
+document.getElementById("posAgentInterestButton")?.addEventListener("click",submitPosAgentApplication);
+loadPosAgentApplications();
 
 async function loadAirtimeCashRequests(){
   const message=document.getElementById("airtimeCashRequestsMessage");
