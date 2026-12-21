@@ -1073,10 +1073,10 @@ export default {
         const serviceType = String(data.serviceType || "").trim().toLowerCase();
         const networkInput = String(data.network || "").trim().toLowerCase();
         const network = networkInput === "9mobile" ? "etisalat" : networkInput;
-        const phone = String(data.phone || "").replace(/\\s+/g, "");
+        const phone = String(data.phone || "").replace(/\s+/g, "");
         if (!["airtime","data"].includes(serviceType)) return jsonError("Choose Airtime or Data.");
         if (!["mtn","airtel","glo","etisalat"].includes(network)) return jsonError("Choose a supported mobile network.");
-        if (!/^0[789][01]\\d{8}$/.test(phone)) return jsonError("Enter a valid 11-digit Nigerian mobile number.");
+        if (!/^0[789][01]\d{8}$/.test(phone)) return jsonError("Enter a valid 11-digit Nigerian mobile number.");
         await env.DB.prepare(`
           CREATE TABLE IF NOT EXISTS fame_direct_vtu_orders (
             id TEXT PRIMARY KEY,
