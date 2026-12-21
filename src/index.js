@@ -1394,6 +1394,74 @@ export default {
     }
 
     
+
+    // VTUAGENT SIGNED WEBHOOK FOR AIRTIME AND DATA DELIVERY UPDATES
+    if (path === "/api/webhooks/vtuagent" && method === "POST") {
+      try {
+        if (!env.VTUAGENT_API_KEY) return new Response("Not configured", {status:503});
+        const event = await request.json().catch(()=>null);
+        if (!event || typeof event !== "object") return new Response("Invalid event", {status:400});
+        const reference = String(event.reference||"");
+        const suppliedHash = String(event.hash||"").toLowerCase();
+        if (!reference || reference.length>50 || !/^[a-f0-9]{64}$/.test(suppliedHash)) return new Response("Invalid signature", {status:401});
+        const digest = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(env.VTUAGENT_API_KEY+":"+reference));
+        const expectedHash = Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+        let mismatch = 0;
+        for(let i=0;i<64;i++) mismatch |= expectedHash.charCodeAt(i)^suppliedHash.charCodeAt(i);
+        if(mismatch!==0) return new Response("Invalid signature",{status:401});
+        const eventName = String(event.event||"").toLowerCase();
+        const eventStatus = String(event.status||"").toLowerCase();
+        const productType = String(event.product_type||"").toUpperCase();
+        if(!["AIRTIME","DATA"].includes(productType)) return new Response("Ignored", {status:200});
+        if(eventStatus==="success" && eventName.endsWith(".success")) {
+          await env.DB.prepare(`
+            UPDATE fame_direct_vtu_orders
+            SET status='successful',supplier_transaction_id=COALESCE(supplier_transaction_id,?),
+                fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP,failure_reason=NULL
+            WHERE supplier_request_ref=? AND status='processing'
+              AND UPPER(service_type)=?
+          `).bind(reference,reference,productType).run();
+        } else if(eventStatus==="failed" && eventName.endsWith(".failed")) {
+          await env.DB.prepare(`
+            UPDATE fame_direct_vtu_orders
+            SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP
+            WHERE supplier_request_ref=? AND status='processing'
+              AND UPPER(service_type)=?
+          `).bind(String(event.details||"Supplier purchase failed. Customer refund review is required.").slice(0,500),reference,productType).run();
+        }
+        return new Response("OK",{status:200});
+      } catch(error) {
+        console.error("FAME VTUAgent webhook error:",error);
+        return new Response("Webhook processing failed",{status:500});
+      }
+    }
+
+    // ADMIN REGISTERS THE SIGNED VTUAGENT WEBHOOK URL
+    if (path === "/api/admin/vtuagent/webhook/register" && method === "POST") {
+      try {
+        const admin=await requireAdmin(request,env);
+        if(!admin) return jsonError("Administrator access required.",403);
+        if(!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
+        if(!env.VTUAGENT_API_KEY) return jsonError("VTUAgent API key is not configured.",503);
+        const webhookUrl=url.origin+"/api/webhooks/vtuagent";
+        const response=await fetch("https://api.vtuagent.com/v1/webhook/set",{
+          method:"POST",
+          headers:{"Authorization":`Bearer ${env.VTUAGENT_API_KEY}`,"Content-Type":"application/json","Accept":"application/json"},
+          body:JSON.stringify({webhook_url:webhookUrl})
+        });
+        const result=await response.json().catch(()=>({}));
+        if(!response.ok || !["success","successful"].includes(String(result.status||"").toLowerCase())) {
+          console.error("VTUAgent webhook registration failed:",result?.message||response.status);
+          return jsonError("VTUAgent could not register the FAME webhook. Please try again.",502);
+        }
+        await auditInsert(env,admin.id,"vtuagent_webhook_registered","integration","vtuagent",{webhookUrl}).run();
+        return Response.json({success:true,message:"VTUAgent delivery notifications are now registered for FAME."},{headers:privateHeaders()});
+      } catch(error) {
+        console.error("FAME VTUAgent webhook registration error:",error);
+        return jsonError("Unable to register the supplier webhook.",502);
+      }
+    }
+
     // RECONCILE A PENDING VTUAGENT PURCHASE WITHOUT RESUBMITTING IT
     if (path === "/api/customer/direct-vtu/status" && method === "POST") {
       try {
