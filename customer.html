@@ -945,6 +945,29 @@ async function loadCustomerEducationPackages(){
   }
 }
 
+async function viewExamPinOrder(orderId,card){
+  const button=card.querySelector("[data-view-exam-pin]");
+  if(!button)return;
+  button.disabled=true;
+  button.textContent="Loading secure PIN...";
+  try{
+    const result=await apiRequest("/api/customer/education/orders/"+encodeURIComponent(orderId));
+    const output=document.createElement("pre");
+    output.className="exam-pin-delivery";
+    output.style.whiteSpace="pre-wrap";
+    output.style.overflowWrap="anywhere";
+    output.textContent=JSON.stringify(result.order?.pinData??{},null,2);
+    const existing=card.querySelector(".exam-pin-delivery");
+    if(existing)existing.replaceWith(output);else card.appendChild(output);
+    button.textContent="Refresh PIN details";
+  }catch(error){
+    button.textContent="View PIN";
+    const notice=document.createElement("p");
+    notice.textContent=error.message||"Your Exam PIN is not available yet.";
+    card.appendChild(notice);
+  }finally{button.disabled=false}
+}
+
 async function loadExamPinOrders(){
   const message=document.getElementById("examPinOrdersMessage");
   const list=document.getElementById("examPinOrders");
@@ -977,6 +1000,14 @@ async function loadExamPinOrders(){
         const failure=document.createElement("p");
         failure.textContent="Update: "+String(order.failure_reason);
         card.appendChild(failure);
+      }
+      if(order.status==="successful"){
+        const viewButton=document.createElement("button");
+        viewButton.type="button";
+        viewButton.textContent="View PIN";
+        viewButton.dataset.viewExamPin="true";
+        viewButton.addEventListener("click",()=>viewExamPinOrder(String(order.id),card));
+        card.appendChild(viewButton);
       }
       list.appendChild(card);
     });
