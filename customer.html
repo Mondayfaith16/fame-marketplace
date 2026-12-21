@@ -397,7 +397,7 @@ main>section{margin-bottom:28px}
     <div id="giftCardSelectionSummary" class="notice" role="status">Choose an action, brand, region, face value and quantity.</div>
     <div id="giftCardBuyNote" class="notice">Gift card purchasing will open after FAME connects an approved supplier, confirms available denominations and completes secure payment and delivery testing.</div>
     <div id="giftCardSellNote" class="notice" hidden>Selling requests will open after FAME confirms a secure review and payout process. Do not enter or send gift card codes, PINs, photos or redemption links through this page.</div>
-    <button class="gold-button" id="giftCardContinueButton" type="button" disabled aria-disabled="true" style="width:100%;margin-top:12px">Gift Cards — Setup Pending</button>
+    <button class="gold-button" id="giftCardContinueButton" type="button" style="width:100%;margin-top:12px">Submit Gift Card Request</button><p id="giftCardRequestMessage" class="notice" role="status">Requests are reviewed manually. No payment, payout or card-code submission occurs here.</p><h3>My Gift Card Requests</h3><div id="giftCardRequestsMessage" class="notice" role="status">Your requests will appear here.</div><div id="giftCardRequests" class="marketplace"></div>
   </section>
 
   <section class="panel" id="airtimeToCashSection">
@@ -696,6 +696,52 @@ function updateAirtimeCashSummary(){
 });
 updateAirtimeCashSummary();
 
+async function loadGiftCardRequests(){
+  const message=document.getElementById("giftCardRequestsMessage");
+  const container=document.getElementById("giftCardRequests");
+  if(!message||!container)return;
+  try{
+    const result=await apiRequest("/api/customer/gift-cards/requests");
+    const requests=Array.isArray(result.requests)?result.requests:[];
+    container.replaceChildren();
+    message.textContent=requests.length?"Your submitted requests are listed below.":"No gift card requests yet.";
+    requests.forEach(item=>{
+      const card=document.createElement("article");
+      card.className="marketplace-card";
+      const heading=document.createElement("h4");
+      heading.textContent=(item.action==="sell"?"Sell":"Buy")+" · "+String(item.brand||"").replaceAll("-"," ");
+      const details=document.createElement("p");
+      details.textContent=item.currency+" "+Number(item.face_value).toLocaleString()+" × "+item.quantity+" · "+String(item.region||"").toUpperCase();
+      const status=document.createElement("p");
+      status.textContent="Status: "+String(item.status||"submitted").replaceAll("_"," ");
+      card.append(heading,details,status);
+      container.append(card);
+    });
+  }catch(error){message.textContent=error.message||"Unable to load gift card requests.";}
+}
+async function submitGiftCardRequest(){
+  const button=document.getElementById("giftCardContinueButton");
+  const message=document.getElementById("giftCardRequestMessage");
+  const action=document.getElementById("giftCardAction")?.value;
+  const brand=document.getElementById("giftCardBrand")?.value;
+  const region=document.getElementById("giftCardRegion")?.value;
+  const faceValue=Number(document.getElementById("giftCardDenomination")?.value);
+  const quantity=Number(document.getElementById("giftCardQuantity")?.value);
+  const currencies={us:"USD",uk:"GBP",eu:"EUR",ng:"NGN",other:"OTHER"};
+  if(!action||!brand||!region||!Number.isFinite(faceValue)||faceValue<=0||faceValue>100000||!Number.isSafeInteger(quantity)||quantity<1||quantity>20){
+    message.textContent="Complete the gift card action, brand, region, face value and quantity first.";
+    return;
+  }
+  if(action==="sell"&&!confirm("Do not submit gift card codes, PINs, photos or redemption links. Submit only the card details for manual review?"))return;
+  button.disabled=true;
+  button.textContent="Submitting...";
+  try{
+    const result=await apiRequest("/api/customer/gift-cards/requests",{method:"POST",body:JSON.stringify({action,brand,region,currency:currencies[region],faceValue,quantity})});
+    message.textContent=result.message||"Gift card request submitted.";
+    await loadGiftCardRequests();
+  }catch(error){message.textContent=error.message||"Unable to submit your request.";}
+  finally{button.disabled=false;button.textContent="Submit Gift Card Request";}
+}
 function updateGiftCardSummary() {
   const action=document.getElementById("giftCardAction");
   const brand=document.getElementById("giftCardBrand");
@@ -721,6 +767,8 @@ function updateGiftCardAction() {
   document.getElementById("giftCardBuyNote").hidden = selling;
   document.getElementById("giftCardSellNote").hidden = !selling;
   updateGiftCardSummary();
+document.getElementById("giftCardContinueButton")?.addEventListener("click",submitGiftCardRequest);
+loadGiftCardRequests();
 }
 document.getElementById("giftCardAction").addEventListener("change", updateGiftCardAction);
 ["giftCardBrand","giftCardRegion","giftCardDenomination","giftCardQuantity"].forEach(id=>{
