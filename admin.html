@@ -878,7 +878,7 @@ async function loadEducationOrders(){
       '<td><span class="badge '+(order.status==="successful"?"success":order.status==="refund_required"?"danger":"pending")+'">'+esc(String(order.status||"unknown").replace(/_/g," "))+'</span></td>'+
       '<td>'+esc(order.created_at||"")+'</td>'+
       '<td>'+esc(order.supplier_transaction_id||"Not assigned")+'</td>'+
-      '<td>'+(order.status==="refund_required" ? '<button class="danger" onclick="recordEducationPinRefund(\\''+esc(order.id)+'\\')">Record Refund</button>' : "—")+'</td></tr>'
+      '<td>'+(order.status==="refund_required" ? '<button class="danger" onclick="recordEducationPinRefund(\''+esc(order.id)+'\')">Record Refund</button>' : "—")+'</td></tr>'
     );
     setRows("educationOrdersTable",rows.join(""));
     message.textContent=orders.length?orders.length+" Exam PIN order(s) found.":"No Exam PIN orders have been placed.";
