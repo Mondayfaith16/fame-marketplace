@@ -1116,7 +1116,7 @@ async function loadWithdrawals(){
   try{
     const d=await api("/api/admin/withdrawals");
     setRows("withdrawalTable",d.withdrawals.map(x=>`<tr>
-      <td>${esc(x.user_name)}<small>${esc(x.user_email)}</small></td>
+      <td>${esc(x.user_name)}<small>${esc(x.user_email)} · ${esc(x.account_type||"")}</small></td>
       <td>${money(x.amount_kobo)}</td><td>${esc(x.bank_name)}</td><td>${esc(x.account_name)}</td>
       <td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td>
       <td>${x.status==="pending"?`<div class="actions"><button class="success" onclick="reviewWithdrawal('${esc(x.id)}','approve')">Approve</button><button class="danger" onclick="reviewWithdrawal('${esc(x.id)}','reject')">Reject</button></div>`:["approved","processing"].includes(x.status)?`<button class="success" onclick="markVendorWithdrawalPaid('${esc(x.id)}')">Mark Paid</button>`:"—"}</td>
