@@ -4636,7 +4636,7 @@ export default {
     if (path === "/api/admin/transactions" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
-        const [payments, serviceTransactions, orders, marketplacePayments, marketplaceServiceTransactions, walletFundingPayments] = await Promise.all([
+        const [payments, serviceTransactions, orders, marketplacePayments, marketplaceServiceTransactions, walletFundingPayments, walletLedger] = await Promise.all([
           env.DB.prepare(`
             SELECT p.id, p.order_id, p.provider, p.provider_reference, p.amount_kobo,
                    p.currency, p.status, p.created_at,
@@ -4697,6 +4697,16 @@ export default {
             FROM wallet_funding_payments wfp
             LEFT JOIN users u ON u.id = wfp.user_id
             ORDER BY wfp.created_at DESC LIMIT 200
+          `).all(),
+          env.DB.prepare(`
+            SELECT wt.id, wt.transaction_type, wt.amount_kobo, wt.status,
+                   wt.reference, wt.description, wt.created_at,
+                   w.currency, u.full_name AS user_name, u.email AS user_email,
+                   u.account_type
+            FROM wallet_transactions wt
+            INNER JOIN wallets w ON w.id = wt.wallet_id
+            INNER JOIN users u ON u.id = wt.user_id
+            ORDER BY wt.created_at DESC LIMIT 300
           `).all()
         ]);
         return Response.json({
@@ -4706,6 +4716,7 @@ export default {
           serviceTransactions: serviceTransactions.results,
           marketplaceServiceTransactions: marketplaceServiceTransactions.results,
           walletFundingPayments: walletFundingPayments.results,
+          walletLedger: walletLedger.results,
           orders: orders.results
         }, { headers: privateHeaders() });
       } catch (error) {
