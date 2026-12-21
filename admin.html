@@ -424,7 +424,7 @@ th,td{padding:14px 12px;line-height:1.5}
       <p class="muted">Admin-only order review. PIN values are never displayed in this table. Purchases remain disabled until supplier and payment readiness are complete.</p>
       <div class="toolbar"><button type="button" onclick="loadRechargePinOrders()">Refresh Recharge PIN Orders</button></div>
       <p id="rechargePinOrdersMessage" class="notice" role="status">Recharge PIN order history has not been loaded.</p>
-      <div class="table-wrap"><table id="rechargePinOrdersTable"><thead><tr><th>Customer</th><th>Type / Network</th><th>Denomination</th><th>Quantity</th><th>Delivery</th><th>Customer Amount</th><th>Supplier Cost</th><th>Status</th><th>Created</th></tr></thead><tbody><tr><td colspan="9">Not loaded yet.</td></tr></tbody></table></div>
+      <div class="table-wrap"><table id="rechargePinOrdersTable"><thead><tr><th>Customer</th><th>Type / Network</th><th>Denomination</th><th>Quantity</th><th>Delivery</th><th>Customer Amount</th><th>Supplier Cost</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody><tr><td colspan="10">Not loaded yet.</td></tr></tbody></table></div>
       <p class="muted">NECO and NABTEB are not currently listed by this supplier. A separate authorised supplier is required before FAME can offer those PINs.</p>
       <h3>Activation safeguards</h3>
       <ul class="muted">
@@ -928,21 +928,42 @@ async function loadRechargePinOrders(){
   try{
     const d=await api("/api/admin/recharge-pins/orders");
     const orders=Array.isArray(d.orders)?d.orders:[];
-    setRows("rechargePinOrdersTable",orders.map(order=>
-      '<tr><td>'+esc(order.customer_name||order.customer_email||"Customer")+'</td>'+
-      '<td>'+esc(String(order.pin_type||"").toUpperCase())+' · '+esc(order.network_name||"")+'</td>'+
-      '<td>'+money(Number(order.denomination_naira||0)*100)+'</td>'+
-      '<td>'+esc(order.quantity)+'</td>'+
-      '<td>'+esc(order.delivery_format||"")+'</td>'+
-      '<td>'+money(order.amount_kobo)+'</td>'+
-      '<td>'+money(order.supplier_cost_kobo)+'</td>'+
-      '<td>'+statusBadge(order.status)+'</td>'+
-      '<td>'+esc(order.created_at||"")+'</td></tr>'
-    ).join(""));
+    setRows("rechargePinOrdersTable",orders.map(order=>{
+      const action=order.status==="refund_required"
+        ? '<button class="danger" onclick="recordRechargePinRefund(\''+esc(order.id)+'\')">Record Refund</button>'
+        : "—";
+      return '<tr><td>'+esc(order.customer_name||order.customer_email||"Customer")+'</td>'+
+        '<td>'+esc(String(order.pin_type||"").toUpperCase())+' · '+esc(order.network_name||"")+'</td>'+
+        '<td>'+money(Number(order.denomination_naira||0)*100)+'</td>'+
+        '<td>'+esc(order.quantity)+'</td>'+
+        '<td>'+esc(order.delivery_format||"")+'</td>'+
+        '<td>'+money(order.amount_kobo)+'</td>'+
+        '<td>'+money(order.supplier_cost_kobo)+'</td>'+
+        '<td>'+statusBadge(order.status)+'</td>'+
+        '<td>'+esc(order.created_at||"")+'</td><td>'+action+'</td></tr>';
+    }).join(""));
     message.textContent=orders.length?orders.length+" Recharge PIN order(s) found.":"No Recharge PIN orders have been placed.";
   }catch(error){
     message.textContent=error.message||"Unable to load Recharge PIN orders.";
     message.className="notice error";
+  }
+}
+
+async function recordRechargePinRefund(orderId){
+  const reference=prompt("Enter the actual bank or payment refund reference. Only continue after you have sent the refund.");
+  if(!reference)return;
+  if(reference.trim().length<4){showMessage("Enter a valid refund transfer reference.","error");return;}
+  if(!confirm("Have you already sent the customer's refund? This action only records the transfer; it does not send money."))return;
+  try{
+    const result=await api("/api/admin/recharge-pins/refund-complete",{
+      method:"POST",
+      body:JSON.stringify({orderId,refundReference:reference.trim()})
+    });
+    showMessage(result.message||"Recharge PIN refund completion recorded.");
+    await loadRechargePinOrders();
+    await loadAuditLogs();
+  }catch(error){
+    showMessage(error.message||"Unable to record the Recharge PIN refund.","error");
   }
 }
 
