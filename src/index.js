@@ -3465,18 +3465,50 @@ export default {
         const finalState = await env.DB.prepare(`
           SELECT o.status AS order_status,
                  cp.status AS payment_status,
-                 mst.status AS transaction_status
+                 mst.status AS transaction_status,
+                 mvc.sale_amount_kobo AS commission_sale_amount_kobo,
+                 mvc.commission_amount_kobo,
+                 mvc.commission_rate,
+                 (
+                   SELECT wt.amount_kobo
+                   FROM wallet_transactions wt
+                   WHERE wt.reference = ?
+                     AND wt.user_id = ?
+                     AND wt.transaction_type = 'vendor_earning'
+                   LIMIT 1
+                 ) AS recorded_vendor_earning_kobo
           FROM customer_orders o
           INNER JOIN customer_order_payments cp ON cp.customer_order_id = o.id
           LEFT JOIN marketplace_service_transactions mst ON mst.customer_order_id = o.id
+          LEFT JOIN marketplace_vendor_commissions mvc ON mvc.customer_order_id = o.id
           WHERE o.id = ? AND cp.id = ?
           LIMIT 1
-        `).bind(payment.customer_order_id, payment.id).first();
+        `).bind(
+          `FAME-EARNING-${payment.customer_order_id}`,
+          order.vendor_user_id,
+          payment.customer_order_id,
+          payment.id
+        ).first();
+
+        const commissionLedgerMatches =
+          Number(finalState?.commission_sale_amount_kobo) === saleAmount &&
+          Number(finalState?.commission_amount_kobo) === commissionAmount &&
+          Number(finalState?.commission_rate) === commissionRate;
+        const vendorEarningLedgerMatches = vendorEarning === 0
+          ? finalState?.recorded_vendor_earning_kobo == null
+          : Number(finalState?.recorded_vendor_earning_kobo) === vendorEarning;
 
         if (finalState?.payment_status !== "successful" ||
             !["paid", "processing", "completed"].includes(finalState?.order_status) ||
-            !["processing", "successful"].includes(finalState?.transaction_status)) {
-          return jsonError("Payment was verified but the marketplace records need attention. Please contact FAME support before trying to pay again.", 500);
+            !["processing", "successful"].includes(finalState?.transaction_status) ||
+            !commissionLedgerMatches || !vendorEarningLedgerMatches) {
+          console.error("FAME marketplace payment ledger reconciliation mismatch:", {
+            orderId: payment.customer_order_id,
+            paymentId: payment.id,
+            commissionLedgerMatches,
+            vendorEarningLedgerMatches
+          });
+          return jsonError("Payment was verified but the marketplace accounting records need attention. Please contact FAME support before trying to pay again.", 500);
         }
 
         return Response.json({
