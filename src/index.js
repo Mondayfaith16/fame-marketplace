@@ -4311,9 +4311,13 @@ export default {
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,paid_at TEXT,fulfilled_at TEXT
           )
         `).run();
+        const billColumns=await env.DB.prepare("PRAGMA table_info(fame_direct_bill_orders)").all();
+        if(!billColumns.results.some(column=>column.name==="subscription_type")){
+          await env.DB.prepare("ALTER TABLE fame_direct_bill_orders ADD COLUMN subscription_type TEXT NOT NULL DEFAULT 'renew'").run();
+        }
         const rows=await env.DB.prepare(`
           SELECT id,service_type,provider,account_number,account_type,subscriber_name,
-                 package_name,amount_kobo,status,supplier_result,failure_reason,
+                 package_name,subscription_type,amount_kobo,status,supplier_result,failure_reason,
                  created_at,fulfilled_at
           FROM fame_direct_bill_orders WHERE user_id=?
           ORDER BY created_at DESC LIMIT 100
@@ -4343,9 +4347,13 @@ export default {
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,paid_at TEXT,fulfilled_at TEXT
           )
         `).run();
+        const billColumns=await env.DB.prepare("PRAGMA table_info(fame_direct_bill_orders)").all();
+        if(!billColumns.results.some(column=>column.name==="subscription_type")){
+          await env.DB.prepare("ALTER TABLE fame_direct_bill_orders ADD COLUMN subscription_type TEXT NOT NULL DEFAULT 'renew'").run();
+        }
         const rows=await env.DB.prepare(`
           SELECT o.id,o.service_type,o.provider,o.account_number,o.account_type,
-                 o.subscriber_name,o.package_name,o.amount_kobo,o.status,
+                 o.subscriber_name,o.package_name,o.subscription_type,o.amount_kobo,o.status,
                  o.supplier_transaction_id,o.failure_reason,o.created_at,o.paid_at,o.fulfilled_at,
                  u.full_name AS customer_name,u.email AS customer_email
           FROM fame_direct_bill_orders o LEFT JOIN users u ON u.id=o.user_id
