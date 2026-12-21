@@ -96,7 +96,7 @@ async function ensureVendorApiKeyTable(env) {
 }
 
 async function ensureSupportTicketReplyColumns(env) {
-  await env.DB.prepare(\`CREATE TABLE IF NOT EXISTS support_tickets (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', priority TEXT NOT NULL DEFAULT 'normal', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)\`).run();
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS support_tickets (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', priority TEXT NOT NULL DEFAULT 'normal', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
   const columns = await env.DB.prepare("PRAGMA table_info(support_tickets)").all();
   const names = new Set((columns.results || []).map(column => column.name));
   if (!names.has("admin_reply")) await env.DB.prepare("ALTER TABLE support_tickets ADD COLUMN admin_reply TEXT").run();
