@@ -1864,7 +1864,7 @@ export default {
 
         if (payment.status === "successful") {
           const existingCredit = await env.DB.prepare(`
-            SELECT id FROM wallet_transactions
+            SELECT id, wallet_id, amount_kobo FROM wallet_transactions
             WHERE reference = ? AND user_id = ?
               AND transaction_type = 'deposit'
               AND status = 'successful'
@@ -1872,6 +1872,13 @@ export default {
           `).bind(walletTransactionReference, user.id).first();
 
           if (existingCredit) {
+            if (
+              existingCredit.wallet_id !== payment.wallet_id ||
+              Number(existingCredit.amount_kobo) !== Number(payment.amount_kobo)
+            ) {
+              console.error("FAME wallet duplicate ledger mismatch:", payment.id);
+              return jsonError("Wallet deposit ledger mismatch detected. Contact FAME support before retrying.", 409);
+            }
             return Response.json({
               success: true,
               paymentStatus: "successful",
@@ -1982,7 +1989,7 @@ export default {
         ]);
 
         const credited = await env.DB.prepare(`
-          SELECT id, amount_kobo
+          SELECT id, wallet_id, amount_kobo
           FROM wallet_transactions
           WHERE reference = ? AND user_id = ?
             AND transaction_type = 'deposit'
@@ -1990,8 +1997,13 @@ export default {
           LIMIT 1
         `).bind(walletTransactionReference, user.id).first();
 
-        if (!credited) {
-          return jsonError("Payment was verified but wallet credit needs attention. Contact FAME support.", 500);
+        if (
+          !credited ||
+          credited.wallet_id !== payment.wallet_id ||
+          Number(credited.amount_kobo) !== Number(payment.amount_kobo)
+        ) {
+          console.error("FAME wallet credit reconciliation mismatch:", payment.id);
+          return jsonError("Payment verification completed but the wallet ledger does not match the exact payment. Contact FAME support.", 500);
         }
 
         return Response.json({
