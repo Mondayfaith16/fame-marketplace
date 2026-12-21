@@ -4846,8 +4846,7 @@ export default {
             LEFT JOIN vendor_products p ON p.id = t.product_id
             ORDER BY t.created_at DESC LIMIT 200
           `).all()
-,
-          env.DB.prepare(`
+          ,env.DB.prepare(`
             SELECT wfp.id, wfp.payment_reference, wfp.provider,
                    wfp.amount_kobo, wfp.currency, wfp.status,
                    wfp.created_at, wfp.verified_at,
@@ -4867,7 +4866,7 @@ export default {
             INNER JOIN users u ON u.id = wt.user_id
             ORDER BY wt.created_at DESC LIMIT 300
           `).all()
-,          env.DB.prepare(`
+          ,env.DB.prepare(`
             SELECT cp.id, cp.customer_order_id AS order_id,
                    cp.payment_reference, cp.amount_kobo, cp.currency,
                    cp.created_at, u.full_name AS customer_name,
