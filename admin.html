@@ -256,7 +256,7 @@ th,td{padding:14px 12px;line-height:1.5}
       <h2>Uncertain Marketplace Checkouts — Recovery Review</h2>
       <p class="notice">These are pending Flutterwave payment records where FAME did not save a checkout link. Review each reference in the Flutterwave dashboard before taking action. Do not create another checkout or mark a payment failed based only on its age. This panel is read-only.</p>
       <div class="toolbar"><button onclick="loadTransactions()">Refresh recovery list</button></div>
-      <div class="table-wrap"><table id="checkoutRecoveryTable"><thead><tr><th>Payment Reference</th><th>Customer</th><th>Order</th><th>Amount</th><th>Order Status</th><th>Created</th></tr></thead><tbody></tbody></table></div>
+      <div class="table-wrap"><table id="checkoutRecoveryTable"><thead><tr><th>Payment Reference</th><th>Customer</th><th>Order</th><th>Amount</th><th>Order Status</th><th>Created</th><th>Provider Check</th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="panel">
       <h2>Service Fulfilment Transactions</h2>
@@ -837,12 +837,40 @@ async function reviewProduct(id,decision){
   }catch(e){showMessage(e.message,"error")}
 }
 
-async function loadTransactions(){
+async async function verifyUncertainCheckout(paymentReference,button){
+  if(!confirm("Check this reference directly with Flutterwave? This is read-only and will not mark the FAME order as paid."))return;
+  const row=button.closest("tr");
+  const resultCell=row?row.querySelector(".recovery-result"):null;
+  button.disabled=true;
+  button.textContent="Checking...";
+  if(resultCell)resultCell.textContent="";
+  try{
+    const result=await api("/api/admin/transactions/checkout-recovery/verify",{
+      method:"POST",
+      body:JSON.stringify({paymentReference})
+    });
+    if(resultCell){
+      resultCell.textContent=result.providerVerified
+        ? "Provider confirms payment. Customer must verify from My Orders."
+        : "Not confirmed: "+String(result.providerPaymentStatus||"unknown");
+    }
+    showMessage(result.message||"Flutterwave check completed.");
+    if(result.providerVerified)await loadAuditLogs();
+  }catch(error){
+    if(resultCell)resultCell.textContent=error.message;
+    showMessage(error.message,"error");
+  }finally{
+    button.disabled=false;
+    button.textContent="Verify with Flutterwave";
+  }
+}
+
+function loadTransactions(){
   try{
     const d=await api("/api/admin/transactions");
     setRows("paymentTable",(d.payments||[]).map(x=>`<tr><td>${esc(x.provider_reference)}<small>${esc(x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)} · ${esc(x.account_type||'account')}</small></td><td>${esc(x.provider)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
     setRows("marketplacePaymentTable",(d.marketplacePayments||[]).map(x=>`<tr><td>${esc(x.provider_reference)}<small>${esc(x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.provider)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
-    setRows("checkoutRecoveryTable",(d.checkoutRecovery||[]).map(x=>`<tr><td>${esc(x.payment_reference)}<small>${esc(x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.order_id)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.order_status)}</td><td>${date(x.created_at)}</td></tr>`).join("")||'<tr><td colspan="6">No uncertain marketplace checkouts need review.</td></tr>');
+    setRows("checkoutRecoveryTable",(d.checkoutRecovery||[]).map(x=>`<tr><td>${esc(x.payment_reference)}<small>${esc(x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.order_id)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.order_status)}</td><td>${date(x.created_at)}</td><td><button type="button" onclick="verifyUncertainCheckout('${esc(x.payment_reference)}',this)">Verify with Flutterwave</button><small class="recovery-result"></small></td></tr>`).join("")||'<tr><td colspan="7">No uncertain marketplace checkouts need review.</td></tr>');
     setRows("walletFundingPaymentTable",(d.walletFundingPayments||[]).map(x=>`<tr><td>${esc(x.payment_reference)}<small>${esc(x.flutterwave_transaction_id||x.id)}</small></td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.provider)}</td><td>${money(x.amount_kobo)} ${esc(x.currency)}</td><td>${statusBadge(x.status)}</td><td>${date(x.verified_at)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
     setRows("walletLedgerTable",(d.walletLedger||[]).map(x=>`<tr><td>${date(x.created_at)}</td><td>${esc(x.user_name)}<small>${esc(x.user_email)} · ${esc(x.account_type)}</small></td><td>${esc(x.transaction_type)}</td><td>${esc(x.description||"—")}</td><td>${money(x.amount_kobo)} ${esc(x.currency||"NGN")}</td><td>${statusBadge(x.status)}</td><td>${esc(x.reference||x.id)}</td></tr>`).join(""));
     setRows("serviceTransactionTable",(d.serviceTransactions||[]).map(x=>`<tr><td>${esc(x.provider_reference||x.id)}</td><td>${esc(x.customer_name)}<small>${esc(x.customer_email)}</small></td><td>${esc(x.service_name||x.service_id)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${date(x.created_at)}</td></tr>`).join(""));
