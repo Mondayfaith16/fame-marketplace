@@ -718,7 +718,7 @@ export default {
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         const data = await request.json().catch(() => ({}));
         const network = String(data.network || "").toLowerCase();
-        const phone = String(data.phone || "").replace(/\\D/g, "");
+        const phone = String(data.phone || "").replace(/\D/g, "");
         const amount = Number(data.amountNaira);
         if (!["mtn","airtel","glo","9mobile"].includes(network)) return jsonError("Choose a supported Nigerian mobile network.");
         if (!/^0[789][01][0-9]{8}$/.test(phone)) return jsonError("Enter a valid Nigerian 11-digit mobile number.");
