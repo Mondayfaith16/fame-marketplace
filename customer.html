@@ -340,11 +340,7 @@ main>section{margin-bottom:28px}
     <p>Prepare a request for printed or downloadable airtime recharge PINs.</p>
     <label for="rechargePinNetwork">Mobile network</label>
     <select id="rechargePinNetwork">
-      <option value="">Choose network</option>
-      <option value="mtn">MTN</option>
-      <option value="airtel">Airtel</option>
-      <option value="glo">Glo</option>
-      <option value="9mobile">9mobile</option>
+      <option value="">Loading supported networks...</option>
     </select>
     <label for="rechargePinQuantity">Number of PINs</label>
     <input id="rechargePinQuantity" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="Enter quantity">
@@ -353,7 +349,7 @@ main>section{margin-bottom:28px}
       <option value="digital">Digital PIN list</option>
       <option value="printable">Printable recharge sheet</option>
     </select>
-    <div class="notice" role="status">Recharge PIN stock and printing supplier are not yet connected. This request is a preparation screen only; no payment or PIN generation will occur.</div>
+    <div id="rechargePinMessage" class="notice" role="status">Checking supported networks. PIN generation and payment remain disabled.</div>
     <button class="gold-button" type="button" disabled aria-disabled="true" style="width:100%">Prepare PIN Order — Coming Soon</button>
   </section>
 
@@ -722,6 +718,26 @@ async function loadElectricityProviders(){
     document.getElementById("electricityVerifyMessage").textContent=error.message||"Unable to load electricity providers.";
   }
 }
+async function loadRechargePinNetworks(){
+  const select=document.getElementById("rechargePinNetwork");
+  const message=document.getElementById("rechargePinMessage");
+  if(!select||!message)return;
+  try{
+    const data=await apiRequest("/api/customer/accessvtu/pin-networks");
+    const networks=Array.isArray(data.networks)?data.networks:[];
+    select.replaceChildren(new Option("Choose network",""));
+    networks.forEach(network=>select.add(new Option(network.name, String(network.id))));
+    select.disabled=networks.length===0;
+    message.textContent=networks.length
+      ?"AccessVtu network list loaded. Choose a network to prepare your request. Prices, payment and PIN generation are not enabled yet."
+      :"The supplier has not returned any supported recharge PIN networks.";
+  }catch(error){
+    select.replaceChildren(new Option("Network list unavailable",""));
+    select.disabled=true;
+    message.textContent=error.message||"Unable to load supported recharge PIN networks.";
+  }
+}
+
 async function loadCustomerEducationPackages(){
   const examSelect=document.getElementById("examPinProvider");
   const packageSelect=document.getElementById("examPinPackage");
@@ -1840,6 +1856,7 @@ async function initializeDashboard() {
   await loadDirectVtuOrders();
   await loadDirectBillOrders();
   await loadCustomerEducationPackages();
+loadRechargePinNetworks();
   await loadFameCablePrices();
   await loadElectricityProviders();
   await loadOrders();
