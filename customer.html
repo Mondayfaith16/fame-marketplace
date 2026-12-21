@@ -21,7 +21,8 @@
 *{box-sizing:border-box;scroll-behavior:smooth}
 body{margin:0;background:var(--black);color:var(--white);font-family:Arial,sans-serif}
 header{background:#120c19;border-bottom:1px solid var(--border);padding:18px 5%;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.brand{color:var(--gold);font-size:25px;font-weight:900;letter-spacing:2px;display:flex;align-items:center;gap:9px}\n.fame-crown{width:72px;height:48px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 1px 2px #000)}
+.brand{color:var(--gold);font-size:25px;font-weight:900;letter-spacing:2px;display:flex;align-items:center;gap:9px}
+.fame-crown{width:72px;height:48px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 1px 2px #000)}
 .tagline{color:#ddd;font-size:10px;letter-spacing:2px;margin-top:4px}
 .header-actions{display:flex;align-items:center;gap:9px}
 button,input{font:inherit}
@@ -609,7 +610,8 @@ async function verifyElectricityMeter(){
     const details=data.verification||{};
     message.textContent="Meter verified. Please confirm the details belong to you.";
     const lines=Object.entries(details).map(([key,value])=>key.replaceAll("_"," ")+": "+String(value));
-    result.textContent=lines.join("\n")||"The provider verified this meter.";
+    result.textContent=lines.join("
+")||"The provider verified this meter.";
   }catch(error){message.textContent=error.message||"Meter verification failed."}
   finally{button.disabled=false;button.textContent="Verify Meter"}
 }
