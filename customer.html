@@ -787,6 +787,7 @@ async function loadDirectBillOrders(){
       const heading=document.createElement("h3");heading.textContent=String(order.provider||"").toUpperCase()+" · "+(order.package_name||order.service_type);card.appendChild(heading);
       const acct=document.createElement("p");acct.textContent="Account: "+order.account_number;card.appendChild(acct);
       if(order.subscriber_name){const subscriber=document.createElement("p");subscriber.textContent="Verified subscriber: "+order.subscriber_name;card.appendChild(subscriber)}
+      if(order.service_type==="cabletv"){const action=document.createElement("p");action.textContent="Subscription action: "+(order.subscription_type==="change"?"Change package":"Renew current package");card.appendChild(action)}
       const amount=document.createElement("p");amount.textContent="Amount: "+formatNaira(order.amount_kobo);card.appendChild(amount);
       const status=document.createElement("p");status.textContent="Status: "+formatStatus(order.status);card.appendChild(status);
       if(order.status==="successful" && order.supplier_result){
