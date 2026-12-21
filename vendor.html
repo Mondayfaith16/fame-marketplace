@@ -70,6 +70,27 @@ main{padding:15px 12px 40px}
 .stat-number{font-size:22px}
 }
 section[hidden]{display:none!important}
+
+/* Dashboard spacing and mobile form layout */
+main{padding-top:28px}
+.section{margin-top:32px}
+.section>h2{margin-bottom:18px}
+.panel{padding:22px;margin-bottom:20px}
+.grid{gap:16px}
+.panel p{margin:0 0 16px;line-height:1.65}
+.panel label{display:block;margin:16px 0 7px;font-weight:700}
+.panel input,.panel select,.panel textarea{display:block;width:100%;max-width:100%;margin:0 0 16px;min-height:48px;padding:12px 14px}
+.panel button{min-height:44px;max-width:100%;white-space:normal;line-height:1.35}
+.product-card,.order-card{padding:19px;margin:16px 0}
+@media(max-width:700px){
+ main{padding:20px 13px 42px}
+ .section{margin-top:26px}
+ .panel{padding:18px;margin-bottom:17px}
+ .grid{grid-template-columns:1fr;gap:12px}
+ .product-actions{display:grid;grid-template-columns:1fr}
+ .product-actions button{width:100%;min-height:44px}
+}
+
 </style>
 </head>
 <body>
