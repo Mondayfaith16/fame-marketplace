@@ -4446,6 +4446,193 @@ export default {
       }
     }
 
+    // FLUTTERWAVE CHECKOUT FOR AN EXAM PIN ORDER (DISABLED UNTIL EXPLICITLY ENABLED)
+    if (path === "/api/customer/education/checkout" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (env.FAME_EDUCATION_PURCHASES_ENABLED !== "true") return jsonError("Exam PIN checkout is not enabled yet. FAME is completing payment and supplier readiness first.", 503);
+        if (!env.FLW_SECRET_KEY || !env.VTUAGENT_API_KEY) return jsonError("Exam PIN payment or supplier service is not configured.", 503);
+        const data = await request.json().catch(() => ({}));
+        const orderId = String(data.orderId || "").trim();
+        if (!orderId || orderId.length > 100) return jsonError("A valid Exam PIN order ID is required.");
+        await ensureEducationOrdersTable(env);
+        const order = await env.DB.prepare(`
+          SELECT id, amount_kobo, status, payment_reference
+          FROM fame_education_orders
+          WHERE id = ? AND user_id = ?
+          LIMIT 1
+        `).bind(orderId, user.id).first();
+        if (!order) return jsonError("Exam PIN order not found.", 404);
+        if (order.status !== "pending_payment" || order.payment_reference) return jsonError("This Exam PIN order is not available for a new payment attempt.", 409);
+        const amountKobo = Number(order.amount_kobo);
+        if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) return jsonError("The Exam PIN order amount is not configured correctly.", 409);
+        const customer = await env.DB.prepare("SELECT full_name, email, phone FROM users WHERE id = ? AND account_type = 'customer' AND status = 'active' LIMIT 1").bind(user.id).first();
+        if (!customer?.email) return jsonError("Your customer account details could not be verified.", 403);
+        const paymentReference = "FAME-EDU-" + crypto.randomUUID();
+        const reserved = await env.DB.prepare(`
+          UPDATE fame_education_orders SET payment_reference = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND user_id = ? AND status = 'pending_payment' AND payment_reference IS NULL
+        `).bind(paymentReference, order.id, user.id).run();
+        if (Number(reserved.meta?.changes || 0) !== 1) return jsonError("A payment attempt already exists. Refresh your order history.", 409);
+        let providerResponse;
+        try {
+          providerResponse = await fetch("https://api.flutterwave.com/v3/payments", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + env.FLW_SECRET_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              tx_ref: paymentReference,
+              amount: amountKobo / 100,
+              currency: "NGN",
+              redirect_url: url.origin + "/customer.html?payment=return",
+              customer: { email: customer.email, name: customer.full_name, phonenumber: customer.phone || undefined },
+              customizations: { title: "FAME", description: "FAME Exam PIN purchase" }
+            })
+          });
+        } catch (providerError) {
+          console.error("FAME Exam PIN Flutterwave checkout connection error:", providerError);
+          await env.DB.prepare("UPDATE fame_education_orders SET payment_reference = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'").bind(order.id, user.id, paymentReference).run();
+          return jsonError("Unable to connect to the payment service. Please try again.", 502);
+        }
+        const providerData = await providerResponse.json().catch(() => ({}));
+        const checkoutUrl = providerData?.data?.link;
+        if (!providerResponse.ok || providerData.status !== "success" || typeof checkoutUrl !== "string" || !checkoutUrl.startsWith("https://")) {
+          console.error("FAME Exam PIN checkout rejected:", providerData?.message || providerResponse.status);
+          await env.DB.prepare("UPDATE fame_education_orders SET payment_reference = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'").bind(order.id, user.id, paymentReference).run();
+          return jsonError("Flutterwave could not create Exam PIN checkout. Please try again.", 502);
+        }
+        return Response.json({ success: true, checkoutUrl, paymentReference, message: "Secure Exam PIN checkout created." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Exam PIN checkout error:", error);
+        return jsonError("Unable to start Exam PIN payment.", 500);
+      }
+    }
+
+    // VERIFY EXACT FLUTTERWAVE PAYMENT, THEN SUBMIT ONE EXAM PIN PURCHASE
+    if (path === "/api/customer/education/verify" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (env.FAME_EDUCATION_PURCHASES_ENABLED !== "true") return jsonError("Exam PIN purchases are not enabled yet.", 503);
+        if (!env.FLW_SECRET_KEY || !env.VTUAGENT_API_KEY) return jsonError("Exam PIN payment or supplier service is not configured.", 503);
+        if (!env.FAME_EDUCATION_ENCRYPTION_KEY) return jsonError("Secure Exam PIN storage is not configured.", 503);
+        const data = await request.json().catch(() => ({}));
+        const paymentReference = String(data.tx_ref || "").trim();
+        if (!paymentReference.startsWith("FAME-EDU-") || paymentReference.length > 150) return jsonError("A valid Exam PIN payment reference is required.");
+        await ensureEducationOrdersTable(env);
+        const order = await env.DB.prepare(`
+          SELECT id, user_id, exam_type, package_code, package_name, profile_id, candidate_name,
+                 phone, amount_kobo, supplier_cost_kobo, status, payment_reference, supplier_request_ref
+          FROM fame_education_orders WHERE payment_reference = ? AND user_id = ? LIMIT 1
+        `).bind(paymentReference, user.id).first();
+        if (!order) return jsonError("Exam PIN payment record not found in your account.", 404);
+        if (order.status === "successful" || order.status === "processing" || order.status === "refund_required" || order.status === "refunded") {
+          return Response.json({ success: true, paymentStatus: "successful", orderStatus: order.status, message: "Payment is already confirmed. Your Exam PIN order is being handled." }, { headers: privateHeaders() });
+        }
+        if (order.status !== "pending_payment") return jsonError("This Exam PIN order cannot be paid in its current state.", 409);
+        const verifyResponse = await fetch("https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=" + encodeURIComponent(paymentReference), {
+          headers: { Authorization: "Bearer " + env.FLW_SECRET_KEY, Accept: "application/json" }
+        });
+        const verification = await verifyResponse.json().catch(() => ({}));
+        const paid = verification?.data;
+        if (!verifyResponse.ok || verification.status !== "success" || !paid) return jsonError("Payment verification is not available yet. Please try again.", 502);
+        const expectedAmountKobo = Number(order.amount_kobo);
+        if (paid.status !== "successful" || paid.tx_ref !== paymentReference || String(paid.currency || "").toUpperCase() !== "NGN" ||
+            !Number.isSafeInteger(expectedAmountKobo) || expectedAmountKobo <= 0 ||
+            !Number.isFinite(Number(paid.amount)) || Math.round(Number(paid.amount) * 100) !== expectedAmountKobo) {
+          return Response.json({ success: false, paymentStatus: "pending", message: "Flutterwave has not confirmed the exact Exam PIN payment yet." }, { status: 202, headers: privateHeaders() });
+        }
+        const claimed = await env.DB.prepare(`
+          UPDATE fame_education_orders SET status = 'processing', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'
+        `).bind(order.id, user.id, paymentReference).run();
+        if (Number(claimed.meta?.changes || 0) !== 1) {
+          const latest = await env.DB.prepare("SELECT status FROM fame_education_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
+          return Response.json({ success: true, paymentStatus: "successful", orderStatus: latest?.status || "processing", message: "Payment is confirmed; your Exam PIN order is being processed." }, { headers: privateHeaders() });
+        }
+        const phone = String(order.phone || "");
+        if (!/^0[789][01]\d{8}$/.test(phone) || !["jamb", "waec_result_checker", "waec_registration"].includes(order.exam_type) ||
+            !order.package_code || !order.supplier_request_ref || order.supplier_request_ref.length > 50 ||
+            (order.exam_type === "jamb" && !/^\d{10}$/.test(String(order.profile_id || "")))) {
+          await env.DB.prepare("UPDATE fame_education_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing'").bind("Required Exam PIN purchase details are incomplete or invalid. Customer refund review is required.", order.id).run();
+          return Response.json({ success: true, paymentStatus: "successful", orderStatus: "refund_required", message: "Payment is confirmed, but the Exam PIN details need review. FAME support will review your refund." }, { headers: privateHeaders() });
+        }
+        try {
+          const catalogueResponse = await fetch("https://api.vtuagent.com/v1/education/packages?exam_type=" + encodeURIComponent(order.exam_type), {
+            headers: { Authorization: "Bearer " + env.VTUAGENT_API_KEY, Accept: "application/json" }
+          });
+          const catalogue = await catalogueResponse.json().catch(() => ({}));
+          const exam = catalogue?.data?.exams?.find(item => item.exam_type === order.exam_type && item.available === true);
+          const pkg = exam?.packages?.find(item => item.package_code === order.package_code);
+          const liveSupplierCostKobo = pkg ? Math.round(Number(pkg.price) * 100) : NaN;
+          if (!catalogueResponse.ok || catalogue.status !== "successful" || !Number.isSafeInteger(liveSupplierCostKobo) ||
+              liveSupplierCostKobo <= 0 || liveSupplierCostKobo !== Number(order.supplier_cost_kobo)) {
+            await env.DB.prepare("UPDATE fame_education_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing'").bind("Supplier package is unavailable or its cost changed after order creation. Customer refund review is required.", order.id).run();
+            return Response.json({ success: true, paymentStatus: "successful", orderStatus: "refund_required", message: "The supplier package is unavailable or its cost changed. FAME support must review your refund." }, { headers: privateHeaders() });
+          }
+          const supplierPayload = {
+            exam_type: order.exam_type,
+            package_code: order.package_code,
+            phone,
+            request_ref: order.supplier_request_ref,
+            ...(order.exam_type === "jamb" ? { profile_id: order.profile_id } : {})
+          };
+          const supplierResponse = await fetch("https://api.vtuagent.com/v1/education/purchase", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + env.VTUAGENT_API_KEY, "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify(supplierPayload)
+          });
+          const supplierResult = await supplierResponse.json().catch(() => ({}));
+          if (supplierResult.reference && supplierResult.reference !== order.supplier_request_ref) {
+            console.error("FAME Exam PIN supplier reference mismatch:", order.id);
+            return Response.json({ success: true, paymentStatus: "successful", orderStatus: "processing", message: "Payment is confirmed. Supplier confirmation is being checked." }, { headers: privateHeaders() });
+          }
+          if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful") {
+            const supplierAmountKobo = Math.round(Number(supplierResult.data?.amount) * 100);
+            const pins = Array.isArray(supplierResult.data?.pins) ? supplierResult.data.pins : [];
+            const validPins = pins.length > 0 && pins.length <= 10 && pins.every(pin =>
+              pin && typeof pin.pin === "string" && pin.pin.trim().length >= 4 && pin.pin.trim().length <= 120 &&
+              (pin.serial_number === undefined || (typeof pin.serial_number === "string" && pin.serial_number.length <= 120))
+            );
+            if (!Number.isSafeInteger(supplierAmountKobo) || supplierAmountKobo !== Number(order.supplier_cost_kobo) ||
+                supplierResult.data?.exam_type !== order.exam_type || supplierResult.data?.package_code !== order.package_code || !validPins) {
+              console.error("FAME Exam PIN purchase result failed validation:", order.id);
+              return Response.json({ success: true, paymentStatus: "successful", orderStatus: "processing", message: "Your payment is confirmed. Supplier details are being checked securely." }, { headers: privateHeaders() });
+            }
+            const encryptedPins = await encryptEducationPayload(env, order.id, { pins: pins.map(pin => ({
+              pin: pin.pin.trim(),
+              ...(typeof pin.serial_number === "string" ? { serial_number: pin.serial_number } : {})
+            })) });
+            await env.DB.prepare(`
+              UPDATE fame_education_orders SET status = 'successful', supplier_transaction_id = ?,
+                supplier_platform_reference = ?, pin_payload_encrypted = ?,
+                fulfilled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, failure_reason = NULL
+              WHERE id = ? AND user_id = ? AND status = 'processing'
+            `).bind(order.supplier_request_ref, String(supplierResult.platform_reference || "").slice(0, 150), encryptedPins, order.id, user.id).run();
+          } else if (supplierResponse.status === 202 || supplierResult.status === "pending") {
+            // Leave processing; the customer status endpoint safely reconciles the same request_ref.
+          } else if (supplierResponse.status === 424 || supplierResult.status === "failed" || supplierResponse.status === 400 || supplierResponse.status === 401 || supplierResponse.status >= 500) {
+            await env.DB.prepare("UPDATE fame_education_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing'").bind(String(supplierResult.message || "Supplier could not complete the Exam PIN purchase. Customer refund review is required.").slice(0, 500), order.id).run();
+          }
+        } catch (supplierError) {
+          console.error("FAME Exam PIN supplier purchase connection error:", supplierError);
+          // Do not resubmit after an uncertain network result; reconcile the original unique reference.
+        }
+        const finalOrder = await env.DB.prepare("SELECT status FROM fame_education_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
+        return Response.json({
+          success: true, paymentStatus: "successful", orderStatus: finalOrder?.status || "processing",
+          message: finalOrder?.status === "successful" ? "Payment confirmed and your Exam PIN is ready in order history." :
+            finalOrder?.status === "refund_required" ? "Payment confirmed, but the supplier could not complete the purchase. FAME support must review your refund." :
+            "Payment confirmed. Your Exam PIN is processing; check your order history for updates."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Exam PIN payment verification/purchase error:", error);
+        return jsonError("Unable to verify or process this Exam PIN payment.", 500);
+      }
+    }
+
     // RECONCILE A PAID EXAM PIN PURCHASE WITHOUT EVER SUBMITTING IT AGAIN
     if (path === "/api/customer/education/status" && method === "POST") {
       try {
