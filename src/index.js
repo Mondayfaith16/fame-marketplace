@@ -4302,6 +4302,7 @@ export default {
             id TEXT PRIMARY KEY,user_id TEXT NOT NULL,service_type TEXT NOT NULL,
             provider TEXT NOT NULL,account_number TEXT NOT NULL,account_type TEXT,
             subscriber_name TEXT,package_code TEXT,package_name TEXT,
+            subscription_type TEXT NOT NULL DEFAULT 'renew',
             amount_kobo INTEGER NOT NULL,supplier_cost_kobo INTEGER NOT NULL,
             phone TEXT NOT NULL,payment_reference TEXT UNIQUE,
             supplier_request_ref TEXT NOT NULL UNIQUE,supplier_transaction_id TEXT,
@@ -4333,6 +4334,7 @@ export default {
             id TEXT PRIMARY KEY,user_id TEXT NOT NULL,service_type TEXT NOT NULL,
             provider TEXT NOT NULL,account_number TEXT NOT NULL,account_type TEXT,
             subscriber_name TEXT,package_code TEXT,package_name TEXT,
+            subscription_type TEXT NOT NULL DEFAULT 'renew',
             amount_kobo INTEGER NOT NULL,supplier_cost_kobo INTEGER NOT NULL,
             phone TEXT NOT NULL,payment_reference TEXT UNIQUE,
             supplier_request_ref TEXT NOT NULL UNIQUE,supplier_transaction_id TEXT,
@@ -4375,6 +4377,7 @@ export default {
             id TEXT PRIMARY KEY,user_id TEXT NOT NULL,service_type TEXT NOT NULL,
             provider TEXT NOT NULL,account_number TEXT NOT NULL,account_type TEXT,
             subscriber_name TEXT,package_code TEXT,package_name TEXT,
+            subscription_type TEXT NOT NULL DEFAULT 'renew',
             amount_kobo INTEGER NOT NULL,supplier_cost_kobo INTEGER NOT NULL,
             phone TEXT NOT NULL,payment_reference TEXT UNIQUE,
             supplier_request_ref TEXT NOT NULL UNIQUE,supplier_transaction_id TEXT,
@@ -4383,7 +4386,12 @@ export default {
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,paid_at TEXT,fulfilled_at TEXT
           )
         `).run();
+        const billColumns=await env.DB.prepare("PRAGMA table_info(fame_direct_bill_orders)").all();
+        if(!billColumns.results.some(column=>column.name==="subscription_type")){
+          await env.DB.prepare("ALTER TABLE fame_direct_bill_orders ADD COLUMN subscription_type TEXT NOT NULL DEFAULT 'renew'").run();
+        }
         let provider="",accountNumber="",accountType=null,subscriberName=null,packageCode=null,packageName=null;
+        let subscriptionType="renew";
         let amountKobo=0,supplierCostKobo=0;
         if(service==="electricity"){
           provider=String(data.disco||"");
@@ -4402,7 +4410,7 @@ export default {
           provider=String(data.provider||"").toLowerCase();
           accountNumber=String(data.smartcardNumber||"").trim();
           packageCode=String(data.packageCode||"").trim();
-          const subscriptionType=String(data.subscriptionType||"renew").toLowerCase();
+          subscriptionType=String(data.subscriptionType||"renew").toLowerCase();
           if(!["dstv","gotv","startimes"].includes(provider) || !/^[0-9]{6,20}$/.test(accountNumber) || !packageCode || packageCode.length>160 || !["renew","change"].includes(subscriptionType)) return jsonError("Enter valid cable TV details and choose a package.");
           const pkg=await env.DB.prepare("SELECT package_name,supplier_price_kobo,customer_price_kobo FROM fame_cable_plan_prices WHERE provider=? AND package_code=? AND is_active=1").bind(provider,packageCode).first();
           if(!pkg || !Number.isSafeInteger(Number(pkg.customer_price_kobo)) || Number(pkg.customer_price_kobo)<=0) return jsonError("This cable package is not yet available for customer purchase.",409);
@@ -4420,9 +4428,9 @@ export default {
         await env.DB.prepare(`
           INSERT INTO fame_direct_bill_orders
           (id,user_id,service_type,provider,account_number,account_type,subscriber_name,package_code,package_name,
-           amount_kobo,supplier_cost_kobo,phone,supplier_request_ref,status)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'pending_payment')
-        `).bind(id,user.id,service,provider,accountNumber,accountType,subscriberName,packageCode,packageName,amountKobo,supplierCostKobo,phone,supplierRef).run();
+           subscription_type,amount_kobo,supplier_cost_kobo,phone,supplier_request_ref,status)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending_payment')
+        `).bind(id,user.id,service,provider,accountNumber,accountType,subscriberName,packageCode,packageName,subscriptionType,amountKobo,supplierCostKobo,phone,supplierRef).run();
         return Response.json({success:true,order:{id,service_type:service,provider,account_number:accountNumber,subscriber_name:subscriberName,package_name:packageName,amount_kobo:amountKobo,status:"pending_payment"},message:"Your verified bill order has been created. No payment has been taken."},{headers:privateHeaders()});
       }catch(error){
         console.error("FAME direct bill order creation error:",error);
@@ -4487,7 +4495,7 @@ export default {
         const supplierUrl=order.service_type==="electricity"?"https://api.vtuagent.com/v1/electricity/purchase":"https://api.vtuagent.com/v1/cabletv/purchase";
         const supplierPayload=order.service_type==="electricity"
           ? {disco:order.provider,meter_number:order.account_number,meter_type:order.account_type,amount:Number(order.amount_kobo)/100,phone:order.phone,request_ref:order.supplier_request_ref}
-          : {product_type:order.provider,smartcard_number:order.account_number,package_code:order.package_code,amount:Number(order.supplier_cost_kobo)/100,phone:order.phone,subscription_type:"renew",request_ref:order.supplier_request_ref};
+          : {product_type:order.provider,smartcard_number:order.account_number,package_code:order.package_code,amount:Number(order.supplier_cost_kobo)/100,phone:order.phone,subscription_type:order.subscription_type||"renew",request_ref:order.supplier_request_ref};
         try{
           const sr=await fetch(supplierUrl,{method:"POST",headers:{Authorization:"Bearer "+env.VTUAGENT_API_KEY,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(supplierPayload)});
           const result=await sr.json().catch(()=>({}));
