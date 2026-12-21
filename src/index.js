@@ -967,7 +967,7 @@ export default {
           )
         `).run();
         if (method === "GET") {
-          const result = await env.DB.prepare("SELECT id,request_type,details_json,status,created_at,updated_at FROM fame_travel_requests WHERE user_id=? ORDER BY created_at DESC LIMIT 50").bind(user.id).all();
+          const result = await env.DB.prepare("SELECT id,request_type,details_json,status,admin_note,created_at,updated_at FROM fame_travel_requests WHERE user_id=? ORDER BY created_at DESC LIMIT 50").bind(user.id).all();
           return Response.json({ success:true, requests:(result.results||[]).map(row=>({...row,details:JSON.parse(row.details_json)})) },{headers:privateHeaders()});
         }
         if (!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
@@ -1029,7 +1029,42 @@ export default {
       }
     }
 
-    if (path === "/api/health" && method === "GET") {
+    // ADMIN TRAVEL ENQUIRY REVIEW. These statuses never imply a confirmed booking.
+    if(path==="/api/admin/travel/requests/update" && method==="POST"){
+      try{
+        const adminUser=await requireAdmin(request,env);
+        if(!adminUser)return jsonError("Administrator access required.",403);
+        if(!validMutationOrigin(request,url))return jsonError("Request origin is not permitted.",403);
+        const data=await request.json().catch(()=>({}));
+        const requestId=String(data.requestId||"").trim();
+        const status=String(data.status||"").toLowerCase();
+        const note=String(data.adminNote||"").trim();
+        const allowed=["reviewing","awaiting_customer","declined","closed"];
+        if(!requestId||requestId.length>150)return jsonError("A valid travel enquiry ID is required.");
+        if(!allowed.includes(status))return jsonError("Choose a valid review status.");
+        if(note.length>1000)return jsonError("Admin note is too long.");
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_travel_requests (
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL, request_type TEXT NOT NULL,
+            details_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'received',
+            admin_note TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        const result=await env.DB.prepare(`
+          UPDATE fame_travel_requests SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP
+          WHERE id=? AND status IN ('received','reviewing','awaiting_customer')
+        `).bind(status,note||null,requestId).run();
+        if(Number(result?.meta?.changes||0)!==1)return jsonError("Travel enquiry not found or no longer eligible for review.",404);
+        await auditInsert(env,adminUser.id,"travel_enquiry_status_updated","travel_request",requestId,{status,adminNote:note}).run();
+        return Response.json({success:true,message:"Travel enquiry review updated. No reservation, ticket or payment was created."},{headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME admin travel enquiry update error:",error);
+        return jsonError("Unable to update this travel enquiry.",500);
+      }
+    }
+
+    if (path === "/api/health" && method === "GET") {    if (path === "/api/health" && method === "GET") {
       return Response.json({ success: true, message: "FAME backend is running" });
     }
 
