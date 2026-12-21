@@ -422,25 +422,21 @@ main>section{margin-bottom:28px}
 
   <section class="panel" id="posAgentsSection">
     <h2>POS & Agent Services</h2>
-    <p>FAME is preparing authorised agent services for eligible customers and business operators.</p>
+    <p>Prepare your interest in FAME's future authorised agent services.</p>
     <div class="marketplace">
-      <div class="product-card">
-        <h3>POS Services</h3>
-        <p>POS terminal access and card payment services through approved providers.</p>
-        <span class="status">Coming Soon</span>
-      </div>
-      <div class="product-card">
-        <h3>Cash In & Cash Out</h3>
-        <p>Cash deposit and withdrawal services through authorised agents.</p>
-        <span class="status">Coming Soon</span>
-      </div>
-      <div class="product-card">
-        <h3>Bank Transfers & Bill Payments</h3>
-        <p>Supported transfers and bill payments through approved agent-banking partners.</p>
-        <span class="status">Coming Soon</span>
-      </div>
+      <div class="product-card"><h3>POS Services</h3><p>POS terminal access and card payment services through approved providers.</p><span class="status">Provider pending</span></div>
+      <div class="product-card"><h3>Cash In & Cash Out</h3><p>Cash deposit and withdrawal services through authorised agents.</p><span class="status">Provider pending</span></div>
+      <div class="product-card"><h3>Bank Transfers & Bill Payments</h3><p>Supported transfers and bill payments through approved agent-banking partners.</p><span class="status">Provider pending</span></div>
     </div>
-    <p class="notice">These services are not active. FAME has not appointed an agent-banking provider yet. Do not send money or share banking details with anyone claiming to activate POS services through this page.</p>
+    <label for="posAgentInterest">Service you are interested in</label>
+    <select id="posAgentInterest"><option value="">Choose service</option><option value="pos">POS terminal and card payments</option><option value="cash">Cash in and cash out</option><option value="transfers">Bank transfers</option><option value="bills">Bill payments</option><option value="all">All agent services</option></select>
+    <label for="posAgentBusinessType">Applicant type</label>
+    <select id="posAgentBusinessType"><option value="">Choose applicant type</option><option value="individual">Individual</option><option value="business">Registered business</option></select>
+    <label for="posAgentLocation">City / state where you plan to operate</label>
+    <input id="posAgentLocation" type="text" maxlength="100" placeholder="e.g. Ajah, Lagos">
+    <div id="posAgentInterestSummary" class="notice" role="status">Choose a service and applicant type to review your interest.</div>
+    <p class="notice">Interest preparation only. FAME has not selected an authorised agent-banking provider and is not accepting applications or payments yet. Do not submit identity documents, bank details, OTPs or money through this page.</p>
+    <button class="gold-button" id="posAgentInterestButton" type="button" disabled aria-disabled="true" style="width:100%">Agent Applications — Not Open Yet</button>
   </section>
 
   <section class="panel" id="travelSection">
@@ -578,6 +574,25 @@ main>section{margin-bottom:28px}
 <footer>YOUR SERVICE. YOUR CHOICE. YOUR FAME.</footer>
 
 <script>
+function updatePosAgentInterestSummary(){
+  const service=document.getElementById("posAgentInterest");
+  const type=document.getElementById("posAgentBusinessType");
+  const location=document.getElementById("posAgentLocation");
+  const summary=document.getElementById("posAgentInterestSummary");
+  if(!summary)return;
+  if(!service?.value||!type?.value||!location?.value.trim()){
+    summary.textContent="Choose a service and applicant type, then enter your intended operating location.";
+    return;
+  }
+  const labels={pos:"POS terminal and card payments",cash:"Cash in and cash out",transfers:"Bank transfers",bills:"Bill payments",all:"All agent services"};
+  summary.textContent="Interest: "+labels[service.value]+" · "+(type.value==="business"?"Registered business":"Individual")+" · "+location.value.trim()+". This is not an application and nothing has been submitted.";
+}
+["posAgentInterest","posAgentBusinessType","posAgentLocation"].forEach(id=>{
+  const element=document.getElementById(id);
+  element?.addEventListener(element.tagName==="SELECT"?"change":"input",updatePosAgentInterestSummary);
+});
+updatePosAgentInterestSummary();
+
 function updateAirtimeCashSummary(){
   const network=document.getElementById("airtimeCashNetwork");
   const phone=document.getElementById("airtimeCashPhone");
