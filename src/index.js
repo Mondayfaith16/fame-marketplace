@@ -4054,6 +4054,7 @@ export default {
         if(!user || user.account_type!=="customer") return jsonError("Customer access required.",403);
         if(!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
         if(!env.VTUAGENT_API_KEY) return jsonError("VTUAgent is not configured.",503);
+        if(env.FAME_BILL_PURCHASES_ENABLED!=="true") return jsonError("Electricity and cable TV ordering is still being prepared. No order or payment has been created.",503);
         const data=await request.json().catch(()=>({}));
         const service=String(data.serviceType||"").toLowerCase();
         const phone=String(data.phone||"").replace(/\s+/g,"");
