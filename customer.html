@@ -348,6 +348,9 @@ main>section{margin-bottom:28px}
     <p class="muted">NECO and NABTEB are not currently available from this supplier. We are keeping them listed as pending until an authorised supplier is connected.</p>
     <div class="notice">Exam PIN ordering and payment are locked until FAME completes supplier, payment and secure PIN-delivery checks. No PIN will be purchased from this screen.</div>
     <button class="gold-button" id="examPinPurchaseButton" type="button" disabled aria-disabled="true" style="width:100%">Exam PIN Checkout — Setup Pending</button>
+    <h3>My Exam PIN Orders</h3>
+    <div id="examPinOrdersMessage" class="notice" role="status">Loading your Exam PIN orders...</div>
+    <div id="examPinOrders" class="marketplace"></div>
   </section>
 
   <section class="panel" id="rechargePinsSection">
@@ -939,6 +942,46 @@ async function loadCustomerEducationPackages(){
     examSelect.replaceChildren(new Option("Supplier catalogue unavailable",""));
     packageSelect.disabled=true;
     message.textContent=error.message||"Unable to load education services.";
+  }
+}
+
+async function loadExamPinOrders(){
+  const message=document.getElementById("examPinOrdersMessage");
+  const list=document.getElementById("examPinOrders");
+  if(!message||!list)return;
+  try{
+    const result=await apiRequest("/api/customer/education/orders");
+    const orders=Array.isArray(result.orders)?result.orders:[];
+    list.replaceChildren();
+    if(!orders.length){
+      message.textContent="You have no Exam PIN orders yet.";
+      return;
+    }
+    message.textContent="Your latest Exam PIN orders are shown below.";
+    orders.forEach(order=>{
+      const card=document.createElement("article");
+      card.className="order-card";
+      const heading=document.createElement("h3");
+      heading.textContent=String(order.exam_type||"Exam").toUpperCase()+" · "+String(order.package_name||"PIN package");
+      card.appendChild(heading);
+      const status=document.createElement("p");
+      status.textContent="Status: "+String(order.status||"pending").replace(/_/g," ");
+      card.appendChild(status);
+      const amount=document.createElement("p");
+      amount.textContent="Amount: "+(Number.isSafeInteger(Number(order.amount_kobo))?"₦"+(Number(order.amount_kobo)/100).toLocaleString("en-NG"):"To be confirmed");
+      card.appendChild(amount);
+      const date=document.createElement("small");
+      date.textContent="Created: "+String(order.created_at||"");
+      card.appendChild(date);
+      if(order.failure_reason){
+        const failure=document.createElement("p");
+        failure.textContent="Update: "+String(order.failure_reason);
+        card.appendChild(failure);
+      }
+      list.appendChild(card);
+    });
+  }catch(error){
+    message.textContent=error.message||"Unable to load your Exam PIN orders.";
   }
 }
 
@@ -2159,6 +2202,7 @@ async function initializeDashboard() {
   await loadDirectVtuOrders();
   await loadDirectBillOrders();
   await loadCustomerEducationPackages();
+  await loadExamPinOrders();
 loadRechargePinNetworks();
   await loadFameCablePrices();
   await loadElectricityProviders();
