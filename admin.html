@@ -498,7 +498,12 @@ function toggleMenu(){
   $("menuToggle").textContent=nav.classList.contains("open")?"Close Admin Menu":"Open Admin Menu";
 }
 
-function nav(section){
+function nav(section, updateUrl=true){
+  if(updateUrl){
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set("page", section);
+    history.pushState({page:section}, "", nextUrl.pathname + nextUrl.search);
+  }
   document.querySelectorAll(".section").forEach(x=>x.classList.remove("active"));
   document.querySelectorAll(".nav button").forEach(x=>x.classList.toggle("active",x.dataset.section===section));
   $(section).classList.add("active");
@@ -532,6 +537,17 @@ function nav(section){
 $("navigation").addEventListener("click",e=>{
   const button=e.target.closest("button[data-section]");
   if(button) nav(button.dataset.section);
+});
+
+const adminPageParam = new URLSearchParams(location.search).get("page");
+if (adminPageParam) {
+  const pageButton = document.querySelector('#navigation button[data-section="' + CSS.escape(adminPageParam) + '"]');
+  if (pageButton) nav(adminPageParam, false);
+}
+window.addEventListener("popstate", () => {
+  const page = new URLSearchParams(location.search).get("page") || "overview";
+  const pageButton = document.querySelector('#navigation button[data-section="' + CSS.escape(page) + '"]');
+  if (pageButton) nav(page, false);
 });
 
 async function loadAdminStats(){
