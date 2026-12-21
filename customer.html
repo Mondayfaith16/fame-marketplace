@@ -100,6 +100,32 @@ footer{text-align:center;color:var(--gold);font-size:11px;letter-spacing:2px;pad
  .panel{padding:15px}
 }
 section[hidden]{display:none!important}
+
+/* Dashboard spacing and mobile form layout */
+main{max-width:1000px;margin:30px auto 56px}
+main>section{margin-bottom:28px}
+.panel{padding:24px;margin:26px 0}
+.panel h2,.panel h3{margin:0 0 14px;line-height:1.35}
+.panel p{margin:0 0 16px}
+.panel label{display:block;color:var(--muted);font-size:13px;font-weight:700;margin:16px 0 7px}
+.panel input,.panel select,.panel textarea{display:block;width:100%;max-width:100%;min-height:48px;padding:12px 14px;margin:0 0 14px;background:#100b16;color:#fff;border:1px solid var(--border);border-radius:8px;font-size:15px}
+.panel button{min-height:46px;max-width:100%;white-space:normal;line-height:1.3}
+.wallet-history{margin-top:26px!important;padding-top:22px;border-top:1px solid var(--border)}
+.wallet-history h3:not(:first-child){margin-top:26px}
+.wallet-form{display:grid;grid-template-columns:1fr;gap:12px;margin-top:18px}
+.wallet-form input,.wallet-form select{width:100%;min-width:0;margin:0}
+.wallet-history>button{margin-top:10px}
+#customerPayoutAccounts,#customerWithdrawalHistory,#walletTransactions{line-height:1.7;overflow-wrap:anywhere}
+.product-card,.order-card,.cashback-card{margin:16px 0;padding:19px}
+@media(max-width:600px){
+ main{width:94%;margin:20px auto 40px}
+ .panel{padding:18px;margin:18px 0}
+ .wallet{align-items:flex-start}
+ .wallet-form{grid-template-columns:1fr}
+ .gold-button{width:100%}
+ .balance{font-size:25px}
+}
+
 </style>
 </head>
 <body>
