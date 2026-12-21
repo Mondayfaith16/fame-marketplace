@@ -1338,9 +1338,14 @@ function showCustomerPage(page) {
     else link.removeAttribute("aria-current");
   });
   document.title = "FAME Customer - " + (page || "Overview").replaceAll("-"," ").replace(/\b\w/g,c=>c.toUpperCase());
+  const notice = document.getElementById("paymentNotice");
+  if (notice) notice.hidden = page !== "overview";
 }
 const customerPage = new URLSearchParams(location.search).get("page") || "overview";
 showCustomerPage(customerPage);
+window.addEventListener("popstate", () => {
+  showCustomerPage(new URLSearchParams(location.search).get("page") || "overview");
+});
 
 async function initializeDashboard() {
   await verifyReturnedPayment();
