@@ -115,6 +115,8 @@ main{padding-top:28px}
 <a href="?page=recharge-pins" onclick="closeDashboardMenu()">Recharge PIN Printing</a>
 <a href="?page=gift-cards" onclick="closeDashboardMenu()">Gift Cards</a>
 <a href="?page=travel" onclick="closeDashboardMenu()">FAME Travel</a>
+<a href="?page=airtime-to-cash" onclick="closeDashboardMenu()">Airtime-to-Cash</a>
+<a href="?page=pos-agents" onclick="closeDashboardMenu()">POS & Agent Services</a>
 <a href="?page=data-prices" onclick="closeDashboardMenu()">FAME Data & Cable Prices</a>
 <a href="?page=orders" onclick="closeDashboardMenu()">My Orders</a>
 <a href="?page=transactions" onclick="closeDashboardMenu()">Transactions</a>
@@ -353,6 +355,20 @@ main{padding-top:28px}
   </div>
 </div>
 <p class="notice">Travel bookings cannot be sold or fulfilled from this dashboard yet. Do not collect customer payments or promise reservations until FAME activates an approved partner integration.</p>
+</section>
+
+<section class="section panel" id="vendorAirtimeCashSection">
+<h2>Airtime-to-Cash Partner Services</h2>
+<p>FAME is preparing a controlled airtime conversion service for supported Nigerian networks.</p>
+<div class="notice">Vendor participation will open only after an authorised conversion partner, verified transfer confirmation, conversion rates, fees, limits and wallet reconciliation are in place.</div>
+<button class="gold-btn" type="button" disabled aria-disabled="true">Airtime-to-Cash Vendor Tools — Coming Soon</button>
+</section>
+
+<section class="section panel" id="vendorPosAgentsSection">
+<h2>POS & Agent Services</h2>
+<p>FAME plans to support approved agents with POS services, cash-in and cash-out, transfers and bill payments.</p>
+<div class="notice">Agent onboarding and POS operations are not active. FAME must first select an authorised provider and complete agent verification, settlement, transaction monitoring and support arrangements.</div>
+<button class="gold-btn" type="button" disabled aria-disabled="true">POS & Agent Workspace — Coming Soon</button>
 </section>
 
 <section class="section panel" id="fameDataPricesSection">
@@ -1115,7 +1131,7 @@ const pages = {
  overview:"overviewSection", services:"servicesSection", electricity:"electricitySection",
  "cable-tv":"cableTvSection", "exam-pins":"vendorExamPinsSection",
  "recharge-pins":"vendorRechargePinsSection", "gift-cards":"vendorGiftCardsSection",
- travel:"vendorTravelSection", "data-prices":"fameDataPricesSection",
+ travel:"vendorTravelSection", "airtime-to-cash":"vendorAirtimeCashSection", "pos-agents":"vendorPosAgentsSection", "data-prices":"fameDataPricesSection",
  orders:"ordersSection", transactions:"transactionsSection", wallet:"walletSection",
  commissions:"commissionSection", profile:"profileSection", api:"apiSection", support:"supportSection"
 };
