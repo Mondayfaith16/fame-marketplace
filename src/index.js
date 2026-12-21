@@ -1681,7 +1681,7 @@ export default {
         const eventName = String(event.event||"").toLowerCase();
         const eventStatus = String(event.status||"").toLowerCase();
         const productType = String(event.product_type||"").toUpperCase();
-        if(productType==="EDUCATION" && eventName.startsWith("education.purchase.")) {
+        if((productType==="EDUCATION" || eventName.startsWith("education.purchase.")) && eventName.startsWith("education.purchase.")) {
           await ensureEducationOrdersTable(env);
           const order = await env.DB.prepare("SELECT id, status, supplier_cost_kobo FROM fame_education_orders WHERE supplier_request_ref = ? LIMIT 1").bind(reference).first();
           if(!order || order.status !== "processing") return new Response("OK", {status:200});
