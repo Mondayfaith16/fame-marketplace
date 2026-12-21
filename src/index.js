@@ -4422,7 +4422,8 @@ export default {
           env.DB.prepare(`
             SELECT
               (SELECT COUNT(*) FROM payment_records) +
-              (SELECT COUNT(*) FROM customer_order_payments) AS total
+              (SELECT COUNT(*) FROM customer_order_payments) +
+              (SELECT COUNT(*) FROM wallet_funding_payments) AS total
           `).first(),
           env.DB.prepare("SELECT COUNT(*) AS total FROM customer_orders WHERE status = 'pending_payment'").first()
         ]);
