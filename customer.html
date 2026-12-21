@@ -452,7 +452,7 @@ main>section{margin-bottom:28px}
       <label for="travelFlightDepart">Departure date</label><input id="travelFlightDepart" type="date">
       <label for="travelFlightReturn">Return date</label><input id="travelFlightReturn" type="date">
       <label for="travelFlightPassengers">Passengers</label><input id="travelFlightPassengers" type="number" min="1" max="9" value="1">
-      <div id="travelFlightSummary" class="notice" role="status">Enter your route and travel date.</div><button class="gold-button" type="button" disabled>Flight Search — Not Open Yet</button>
+      <div id="travelFlightSummary" class="notice" role="status">Enter your route and travel date.</div><button class="gold-button" id="submitTravelFlight" type="button">Send Flight Enquiry</button>
     </div>
     <div class="product-card"><h3>Hotel Search</h3>
       <label for="travelHotelCity">City or destination</label><input id="travelHotelCity" maxlength="100" placeholder="Where do you need accommodation?">
@@ -460,14 +460,14 @@ main>section{margin-bottom:28px}
       <label for="travelHotelCheckout">Check-out date</label><input id="travelHotelCheckout" type="date">
       <label for="travelHotelRooms">Rooms</label><input id="travelHotelRooms" type="number" min="1" max="8" value="1">
       <label for="travelHotelGuests">Guests</label><input id="travelHotelGuests" type="number" min="1" max="16" value="1">
-      <div id="travelHotelSummary" class="notice" role="status">Enter your destination and stay dates.</div><button class="gold-button" type="button" disabled>Hotel Search — Not Open Yet</button>
+      <div id="travelHotelSummary" class="notice" role="status">Enter your destination and stay dates.</div><button class="gold-button" id="submitTravelHotel" type="button">Send Hotel Enquiry</button>
     </div>
     <div class="product-card"><h3>Intercity Bus Tickets</h3>
       <label for="travelBusFrom">Departure city or terminal</label><input id="travelBusFrom" maxlength="100" placeholder="e.g. Lagos">
       <label for="travelBusTo">Destination city or terminal</label><input id="travelBusTo" maxlength="100" placeholder="e.g. Benin City">
       <label for="travelBusDate">Travel date</label><input id="travelBusDate" type="date">
       <label for="travelBusPassengers">Passengers</label><input id="travelBusPassengers" type="number" min="1" max="10" value="1">
-      <div id="travelBusSummary" class="notice" role="status">Enter your route and travel date.</div><button class="gold-button" type="button" disabled>Bus Search — Not Open Yet</button>
+      <div id="travelBusSummary" class="notice" role="status">Enter your route and travel date.</div><button class="gold-button" id="submitTravelBus" type="button">Send Bus Enquiry</button>
     </div>
     <div class="product-card"><h3>Airport Transfers</h3>
       <label for="travelTransferAirport">Airport name or code</label><input id="travelTransferAirport" maxlength="100" placeholder="e.g. Murtala Muhammed Airport">
@@ -476,9 +476,9 @@ main>section{margin-bottom:28px}
       <label for="travelTransferDate">Pickup date</label><input id="travelTransferDate" type="date">
       <label for="travelTransferTime">Pickup time</label><input id="travelTransferTime" type="time">
       <label for="travelTransferPassengers">Passengers</label><input id="travelTransferPassengers" type="number" min="1" max="8" value="1">
-      <div id="travelTransferSummary" class="notice" role="status">Enter airport, pickup and destination details.</div><button class="gold-button" type="button" disabled>Transfer Booking — Not Open Yet</button>
+      <div id="travelTransferSummary" class="notice" role="status">Enter airport, pickup and destination details.</div><button class="gold-button" id="submitTravelTransfer" type="button">Send Transfer Enquiry</button>
     </div>
-    <p class="notice">These forms only prepare a summary on this page; nothing is submitted or reserved. Travel is not bookable yet. No payment is collected. Do not enter passport numbers or payment details here.</p>
+    <p class="notice">Enquiries are sent to FAME for review only. This does not search live availability, reserve a ticket or room, or collect payment. Do not enter passport numbers or payment details here.</p><h3>My Travel Enquiries</h3><div id="travelRequestsMessage" class="notice" role="status">Loading your travel enquiries...</div><div id="travelRequestsList" class="marketplace"></div>
   </section>
 
   <section class="panel" id="fameDataPricesSection">
@@ -602,6 +602,54 @@ function updateTravelSummaries(){
 }
 ["travelFlightType","travelFlightFrom","travelFlightTo","travelFlightDepart","travelFlightReturn","travelFlightPassengers","travelHotelCity","travelHotelCheckin","travelHotelCheckout","travelHotelRooms","travelHotelGuests","travelBusFrom","travelBusTo","travelBusDate","travelBusPassengers","travelTransferAirport","travelTransferPickup","travelTransferDropoff","travelTransferDate","travelTransferTime","travelTransferPassengers"].forEach(id=>{const e=document.getElementById(id);e?.addEventListener("input",updateTravelSummaries);e?.addEventListener("change",updateTravelSummaries);});
 updateTravelSummaries();
+async function submitTravelRequest(type,buttonId){
+  const button=document.getElementById(buttonId);
+  const message=document.getElementById("travelRequestsMessage");
+  const value=id=>document.getElementById(id)?.value?.trim()||"";
+  let details={};
+  if(type==="flight")details={tripType:value("travelFlightType"),from:value("travelFlightFrom"),to:value("travelFlightTo"),depart:value("travelFlightDepart"),returnDate:value("travelFlightReturn"),passengers:Number(value("travelFlightPassengers"))};
+  if(type==="hotel")details={city:value("travelHotelCity"),checkin:value("travelHotelCheckin"),checkout:value("travelHotelCheckout"),rooms:Number(value("travelHotelRooms")),guests:Number(value("travelHotelGuests"))};
+  if(type==="bus")details={from:value("travelBusFrom"),to:value("travelBusTo"),travelDate:value("travelBusDate"),passengers:Number(value("travelBusPassengers"))};
+  if(type==="transfer")details={airport:value("travelTransferAirport"),pickup:value("travelTransferPickup"),dropoff:value("travelTransferDropoff"),pickupDate:value("travelTransferDate"),pickupTime:value("travelTransferTime"),passengers:Number(value("travelTransferPassengers"))};
+  button.disabled=true;button.textContent="Sending Enquiry...";
+  if(message){message.className="notice";message.textContent="Sending your travel enquiry securely...";}
+  try{
+    const result=await apiRequest("/api/customer/travel/requests",{method:"POST",body:JSON.stringify({requestType:type,details})});
+    if(message){message.className="success";message.textContent=result.message||"Your travel enquiry has been sent to FAME.";}
+    await loadTravelRequests();
+  }catch(error){
+    if(message){message.className="error";message.textContent=error.message||"Unable to send your travel enquiry.";}
+  }finally{
+    button.disabled=false;
+    button.textContent=type==="flight"?"Send Flight Enquiry":type==="hotel"?"Send Hotel Enquiry":type==="bus"?"Send Bus Enquiry":"Send Transfer Enquiry";
+  }
+}
+async function loadTravelRequests(){
+  const message=document.getElementById("travelRequestsMessage");
+  const list=document.getElementById("travelRequestsList");
+  if(!message||!list)return;
+  try{
+    const result=await apiRequest("/api/customer/travel/requests");
+    const requests=Array.isArray(result.requests)?result.requests:[];
+    list.replaceChildren();
+    if(!requests.length){message.textContent="You have no travel enquiries yet.";return;}
+    message.textContent=requests.length+" travel enquiry/enquiries.";
+    for(const request of requests){
+      const card=document.createElement("article");card.className="order-card";
+      const title=document.createElement("h3");title.textContent=({flight:"Flight",hotel:"Hotel",bus:"Bus",transfer:"Airport transfer"}[request.request_type]||"Travel")+" enquiry";card.appendChild(title);
+      const details=document.createElement("p");details.textContent=Object.entries(request.details||{}).filter(([,v])=>v!==null&&v!=="").map(([k,v])=>k.replace(/[A-Z]/g," x=>x").replace(/([A-Z])/g," $1")+": "+v).join(" · ");card.appendChild(details);
+      const status=document.createElement("p");status.textContent="Status: "+String(request.status||"received").replace(/_/g," ");card.appendChild(status);
+      const created=document.createElement("p");created.textContent="Received: "+String(request.created_at||"");card.appendChild(created);
+      list.appendChild(card);
+    }
+  }catch(error){message.textContent=error.message||"Unable to load your travel enquiries.";}
+}
+document.getElementById("submitTravelFlight")?.addEventListener("click",()=>submitTravelRequest("flight","submitTravelFlight"));
+document.getElementById("submitTravelHotel")?.addEventListener("click",()=>submitTravelRequest("hotel","submitTravelHotel"));
+document.getElementById("submitTravelBus")?.addEventListener("click",()=>submitTravelRequest("bus","submitTravelBus"));
+document.getElementById("submitTravelTransfer")?.addEventListener("click",()=>submitTravelRequest("transfer","submitTravelTransfer"));
+loadTravelRequests();
+
 function updatePosAgentInterestSummary(){
   const service=document.getElementById("posAgentInterest");
   const type=document.getElementById("posAgentBusinessType");
