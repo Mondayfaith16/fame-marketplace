@@ -356,8 +356,10 @@ section[hidden]{display:none!important}
   </section>
 
   <section class="panel" id="transactionsSection">
-    <h2>Recent Transactions</h2>
-    <p class="notice">Your wallet transactions appear in My Wallet. Your order payment status appears in My Orders.</p>
+    <h2>Transactions</h2>
+    <p>View your wallet activity and service order payment records together.</p>
+    <div id="transactionsMessage" class="notice" role="status">Loading your transactions...</div>
+    <div id="transactionsList"></div>
   </section>
 
   <section class="panel" id="supportSection">
@@ -965,6 +967,71 @@ async function loadOrders() {
   }
 }
 
+async function loadTransactions() {
+  const message = document.getElementById("transactionsMessage");
+  const list = document.getElementById("transactionsList");
+  if (!message || !list) return;
+  message.textContent = "Loading your transactions...";
+  list.innerHTML = "";
+  try {
+    const [walletResult, orderResult] = await Promise.all([
+      apiRequest("/api/customer/wallet"),
+      apiRequest("/api/customer/orders")
+    ]);
+    const walletTransactions = Array.isArray(walletResult.transactions) ? walletResult.transactions : [];
+    const orders = Array.isArray(orderResult) ? orderResult : (orderResult.orders || []);
+    const entries = [
+      ...walletTransactions.map(item => ({
+        kind:"Wallet",
+        title:item.description || item.transaction_type || "Wallet transaction",
+        status:item.status || "pending",
+        amount:Number(item.amount_kobo || 0),
+        date:item.created_at || "",
+        debit:["payment","withdrawal"].includes(String(item.transaction_type || "").toLowerCase()),
+        reference:item.reference || ""
+      })),
+      ...orders.map(order => ({
+        kind:"Service order",
+        title:order.service_name || order.product_name || "FAME service order",
+        status:order.payment_status || order.status || "pending",
+        amount:Number(order.total_amount_kobo || 0),
+        date:order.created_at || "",
+        debit:false,
+        reference:order.id || ""
+      }))
+    ].sort((a,b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
+    if (!entries.length) {
+      message.textContent = "You do not have any transactions yet.";
+      return;
+    }
+    message.textContent = entries.length + " transaction record(s).";
+    entries.forEach(entry => {
+      const row = document.createElement("article");
+      row.className = "cashback-row";
+      const details = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = entry.title;
+      const meta = document.createElement("div");
+      meta.className = "cashback-meta";
+      meta.textContent = entry.kind + " · " + formatStatus(entry.status) + " · " + formatCashbackDate(entry.date);
+      details.append(title, meta);
+      if (entry.reference) {
+        const ref = document.createElement("small");
+        ref.className = "cashback-meta";
+        ref.textContent = "Reference: " + entry.reference;
+        details.appendChild(ref);
+      }
+      const amount = document.createElement("div");
+      amount.className = "cashback-amount";
+      amount.textContent = (entry.debit ? "−" : "") + formatNaira(entry.amount);
+      row.append(details, amount);
+      list.appendChild(row);
+    });
+  } catch (error) {
+    message.textContent = error.message || "Unable to load your transactions.";
+  }
+}
+
 function renderCashbackRates(rates) {
   cashbackRates.innerHTML = "";
 
@@ -1173,6 +1240,7 @@ async function verifyReturnedWalletFunding() {
       message.textContent =
         result.message || "Your wallet deposit has been credited.";
       await loadWallet();
+  await loadTransactions();
     } else if (result.testPayment) {
       message.className = "notice";
       message.textContent =
