@@ -295,7 +295,7 @@ main>section{margin-bottom:28px}
     <input id="electricityPhone" type="tel" inputmode="numeric" maxlength="11" placeholder="11-digit Nigerian phone number">
     <div class="notice">Electricity orders and payment are still locked until FAME completes supplier-wallet and payment readiness checks. No money will be taken from this screen.</div>
     <div id="electricityBillOrders" class="marketplace"></div>
-    <button class="gold-button" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%">Electricity Checkout — Setup Pending</button>
+    <button class="gold-button" id="electricityCheckoutButton" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%" onclick="startDirectBillCheckout('electricity')">Electricity Checkout — Setup Pending</button>
   </section>
 
   <section class="panel" id="cableTvSection">
@@ -323,7 +323,7 @@ main>section{margin-bottom:28px}
     <input id="cableTvPhone" type="tel" inputmode="numeric" maxlength="11" placeholder="11-digit Nigerian phone number">
     <div class="notice" style="margin-top:12px">Choose whether you are renewing or changing your package, verify the smartcard, and enter a contact phone number. FAME will use these details when cable subscriptions are enabled. No payment or subscription is made at this stage.</div>
     <div id="cableBillOrders" class="marketplace"></div>
-    <button class="gold-button" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%">Cable TV Checkout — Setup Pending</button>
+    <button class="gold-button" id="cableTvCheckoutButton" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%" onclick="startDirectBillCheckout('cabletv')">Cable TV Checkout — Setup Pending</button>
   </section>
 
   <section class="panel" id="examPinsSection">
@@ -855,7 +855,7 @@ async function loadDirectBillOrders(){
 function clearElectricityVerification(){
   const result=document.getElementById("electricityVerifyResult");
   const message=document.getElementById("electricityVerifyMessage");
-  if(result)result.textContent="";
+  if(result){result.textContent="";delete result.dataset.verifiedKey}
   if(message)message.textContent="Your meter details changed. Verify the meter again before proceeding.";
 }
 ["electricityDisco","electricityMeterType"].forEach(id=>{
@@ -866,11 +866,70 @@ document.getElementById("electricityMeterNumber")?.addEventListener("input",clea
 function clearCableVerification(){
   const result=document.getElementById("cableTvVerifyResult");
   const message=document.getElementById("cableTvVerifyMessage");
-  if(result)result.replaceChildren();
+  if(result){result.replaceChildren();delete result.dataset.verifiedKey}
   if(message)message.textContent="Your smartcard details changed. Verify the smartcard again before proceeding.";
 }
 document.getElementById("cableTvProvider")?.addEventListener("change",clearCableVerification);
 document.getElementById("cableTvSmartcard")?.addEventListener("input",clearCableVerification);
+
+function directBillVerificationKey(serviceType){
+  if(serviceType==="electricity"){
+    return [
+      document.getElementById("electricityDisco").value,
+      document.getElementById("electricityMeterType").value,
+      document.getElementById("electricityMeterNumber").value.trim()
+    ].join("|");
+  }
+  return [
+    document.getElementById("cableTvProvider").value,
+    document.getElementById("cableTvSmartcard").value.trim()
+  ].join("|");
+}
+
+async function startDirectBillCheckout(serviceType){
+  const button=document.getElementById(serviceType==="electricity"?"electricityCheckoutButton":"cableTvCheckoutButton");
+  const message=document.getElementById(serviceType==="electricity"?"electricityVerifyMessage":"cableTvVerifyMessage");
+  if(!button||button.disabled)return;
+  const phone=String(document.getElementById(serviceType==="electricity"?"electricityPhone":"cableTvPhone").value||"").replace(/\\s+/g,"");
+  if(!/^0[789][01]\\d{8}$/.test(phone)){message.textContent="Enter a valid 11-digit Nigerian phone number.";return}
+  const verification=serviceType==="electricity"?document.getElementById("electricityVerifyResult"):document.getElementById("cableTvVerifyResult");
+  if(!verification?.dataset.verifiedKey || verification.dataset.verifiedKey!==directBillVerificationKey(serviceType)){
+    message.textContent="Verify the account details again before checkout.";
+    return;
+  }
+  const payload={serviceType,phone};
+  if(serviceType==="electricity"){
+    const amount=Number(document.getElementById("electricityAmount").value);
+    if(!Number.isSafeInteger(amount)||amount<1000||amount>500000){message.textContent="Enter an amount between ₦1,000 and ₦500,000.";return}
+    payload.disco=document.getElementById("electricityDisco").value;
+    payload.meterType=document.getElementById("electricityMeterType").value;
+    payload.meterNumber=document.getElementById("electricityMeterNumber").value.trim();
+    payload.amountNaira=amount;
+  }else{
+    payload.provider=document.getElementById("cableTvProvider").value;
+    payload.smartcardNumber=document.getElementById("cableTvSmartcard").value.trim();
+    payload.packageCode=document.getElementById("cableTvPackage").value;
+    payload.subscriptionType=document.getElementById("cableTvSubscriptionType").value;
+    if(!payload.provider||!payload.packageCode){message.textContent="Choose a provider and an available package.";return}
+  }
+  button.disabled=true;
+  const original=button.textContent;
+  button.textContent="Preparing secure checkout...";
+  try{
+    const created=await apiRequest("/api/customer/direct-bills/orders",{method:"POST",body:JSON.stringify(payload)});
+    if(!created?.order?.id)throw new Error("The order was not created. No payment has been started.");
+    const checkout=await apiRequest("/api/customer/direct-bills/checkout",{method:"POST",body:JSON.stringify({orderId:created.order.id})});
+    if(!checkout.checkoutUrl||!checkout.checkoutUrl.startsWith("https://"))throw new Error("Secure payment link was not returned. Please contact support before retrying.");
+    window.location.assign(checkout.checkoutUrl);
+  }catch(error){
+    message.textContent=error.message||"Unable to prepare bill checkout.";
+    await loadDirectBillOrders();
+  }finally{
+    button.disabled=true;
+    button.setAttribute("aria-disabled","true");
+    button.textContent=original;
+  }
+}
 
 async function verifyElectricityMeter(){
   const button=document.getElementById("verifyElectricityMeterButton");
@@ -888,6 +947,7 @@ async function verifyElectricityMeter(){
   try{
     const data=await apiRequest("/api/services/electricity/verify",{method:"POST",body:JSON.stringify(payload)});
     const details=data.verification||{};
+    result.dataset.verifiedKey=directBillVerificationKey("electricity");
     message.textContent="Meter verified. Please confirm the details belong to you.";
     const lines=Object.entries(details).map(([key,value])=>key.replaceAll("_"," ")+": "+String(value));
     result.textContent=lines.join("\n")||"The provider verified this meter.";
@@ -976,6 +1036,7 @@ async function verifyCableTv(){
   try{
     const data=await apiRequest("/api/services/cabletv/verify",{method:"POST",body:JSON.stringify(payload)});
     showVerifiedDetails(result,data.verification||{});
+    result.dataset.verifiedKey=directBillVerificationKey("cabletv");
     message.textContent="Smartcard verified. Confirm the subscriber details above.";
   }catch(error){message.textContent=error.message||"Smartcard verification failed."}
   finally{button.disabled=false;button.textContent="Verify Smartcard"}
