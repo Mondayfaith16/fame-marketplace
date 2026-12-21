@@ -692,6 +692,7 @@ async function startDirectVtuPurchase(serviceType, item) {
 
 async function loadDirectVtuOrders(){
   const container=document.getElementById("directVtuOrders");
+  const message=document.getElementById("directVtuMessage");
   if(!container) return;
   container.replaceChildren();
   try{
