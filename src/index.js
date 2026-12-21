@@ -3008,20 +3008,89 @@ export default {
         if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) {
           return jsonError("The order amount is invalid.", 409);
         }
+
+        // Reuse an existing pending checkout instead of creating another provider charge.
+        const existingPayment = await env.DB.prepare(`
+          SELECT id, payment_reference, amount_kobo, currency, checkout_url, status
+          FROM customer_order_payments
+          WHERE customer_order_id = ? AND user_id = ?
+            AND provider = 'flutterwave' AND status = 'pending'
+          ORDER BY created_at DESC
+          LIMIT 1
+        `).bind(order.id, user.id).first();
+
+        if (existingPayment) {
+          if (Number(existingPayment.amount_kobo) !== amountKobo || existingPayment.currency !== "NGN") {
+            return jsonError("An existing payment record does not match this order. Please contact FAME support.", 409);
+          }
+          if (typeof existingPayment.checkout_url === "string" &&
+              existingPayment.checkout_url.startsWith("https://")) {
+            return Response.json({
+              success: true,
+              checkoutUrl: existingPayment.checkout_url,
+              paymentReference: existingPayment.payment_reference,
+              reusedCheckout: true,
+              message: "Your existing secure checkout is ready."
+            }, { headers: privateHeaders() });
+          }
+          return jsonError("A checkout for this order is already being prepared. Please wait briefly and try again; do not start another payment.", 409);
+        }
+
         const customer = await env.DB.prepare(`
           SELECT full_name, email, phone FROM users
           WHERE id = ? AND account_type = 'customer' AND status = 'active'
           LIMIT 1
         `).bind(user.id).first();
         if (!customer) return jsonError("Your customer account could not be verified.", 403);
+
         const paymentReference = `FAME-${crypto.randomUUID()}`;
         const paymentId = crypto.randomUUID();
-        await env.DB.prepare(`
+        const inserted = await env.DB.prepare(`
           INSERT INTO customer_order_payments (
             id, customer_order_id, user_id, provider,
             payment_reference, amount_kobo, currency, status
-          ) VALUES (?, ?, ?, 'flutterwave', ?, ?, 'NGN', 'pending')
-        `).bind(paymentId, order.id, user.id, paymentReference, amountKobo).run();
+          )
+          SELECT ?, ?, ?, 'flutterwave', ?, ?, 'NGN', 'pending'
+          WHERE NOT EXISTS (
+            SELECT 1 FROM customer_order_payments
+            WHERE customer_order_id = ? AND user_id = ?
+              AND provider = 'flutterwave' AND status = 'pending'
+          )
+          AND EXISTS (
+            SELECT 1 FROM customer_orders
+            WHERE id = ? AND customer_user_id = ?
+              AND status = 'pending_payment' AND total_amount_kobo = ?
+          )
+        `).bind(
+          paymentId, order.id, user.id, paymentReference, amountKobo,
+          order.id, user.id, order.id, user.id, amountKobo
+        ).run();
+
+        if (Number(inserted.meta?.changes || 0) !== 1) {
+          const racedPayment = await env.DB.prepare(`
+            SELECT payment_reference, amount_kobo, currency, checkout_url
+            FROM customer_order_payments
+            WHERE customer_order_id = ? AND user_id = ?
+              AND provider = 'flutterwave' AND status = 'pending'
+            ORDER BY created_at DESC
+            LIMIT 1
+          `).bind(order.id, user.id).first();
+          if (racedPayment &&
+              Number(racedPayment.amount_kobo) === amountKobo &&
+              racedPayment.currency === "NGN" &&
+              typeof racedPayment.checkout_url === "string" &&
+              racedPayment.checkout_url.startsWith("https://")) {
+            return Response.json({
+              success: true,
+              checkoutUrl: racedPayment.checkout_url,
+              paymentReference: racedPayment.payment_reference,
+              reusedCheckout: true,
+              message: "Your existing secure checkout is ready."
+            }, { headers: privateHeaders() });
+          }
+          return jsonError("A checkout for this order is already being prepared or the order has changed. Please check your orders before trying again.", 409);
+        }
+
         let providerResponse;
         try {
           providerResponse = await fetch("https://api.flutterwave.com/v3/payments", {
@@ -3076,6 +3145,7 @@ export default {
           success: true,
           checkoutUrl,
           paymentReference,
+          reusedCheckout: false,
           message: "Secure payment checkout created."
         }, { headers: privateHeaders() });
       } catch (error) {
@@ -3083,6 +3153,7 @@ export default {
         return jsonError("Unable to start payment. Please try again.", 500);
       }
     }
+
     // FLUTTERWAVE PAYMENT VERIFICATION AND MARKETPLACE ACCOUNTING
     if (path === "/api/customer/payments/verify" && method === "POST") {
       try {
