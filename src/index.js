@@ -2916,6 +2916,29 @@ export default {
         return jsonError("Unable to retrieve customer accounts.", 500);
       }
     }
+    // ADMIN CUSTOMER ACCOUNT STATUS
+    if (path === "/api/admin/customer-status" && method === "PATCH") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json();
+        const userId = String(data.userId || "").trim();
+        const status = String(data.status || "").trim().toLowerCase();
+        if (!userId || userId.length > 100) return jsonError("A valid customer account is required.");
+        if (!["active", "inactive"].includes(status)) return jsonError("Choose active or inactive account status.");
+        const customer = await env.DB.prepare("SELECT id, status FROM users WHERE id = ? AND account_type = 'customer' LIMIT 1").bind(userId).first();
+        if (!customer) return jsonError("Customer account not found.", 404);
+        if (customer.status === status) return jsonError("The customer account already has this status.", 409);
+        const result = await env.DB.prepare("UPDATE users SET status = ? WHERE id = ? AND account_type = 'customer'").bind(status, userId).run();
+        if (Number(result.meta?.changes || 0) !== 1) return jsonError("Customer account status could not be changed.", 409);
+        await auditInsert(env, admin.id, status === "inactive" ? "customer_suspended" : "customer_reactivated", "customer", userId, { previousStatus: customer.status, newStatus: status }).run();
+        return Response.json({ success: true, userId, status, message: status === "inactive" ? "Customer account suspended." : "Customer account reactivated." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME customer account status error:", error);
+        return jsonError("Unable to update the customer account. Please try again.", 500);
+      }
+    }
     // ADMIN VENDORS
     if (path === "/api/admin/vendors" && method === "GET") {
       try {
