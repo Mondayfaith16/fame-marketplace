@@ -3982,6 +3982,44 @@ export default {
       }
     }
 
+
+    // ADMIN-ONLY LIVE VTUAGENT EDUCATION PACKAGE CATALOGUE (READ-ONLY)
+    if (path === "/api/admin/education/packages" && method === "GET") {
+      try {
+        if(!await requireAdmin(request,env)) return jsonError("Administrator access required.",403);
+        if(!env.VTUAGENT_API_KEY) return jsonError("VTUAgent API key is not configured.",503);
+        const response=await fetch("https://api.vtuagent.com/v1/education/packages",{
+          method:"GET",
+          headers:{Authorization:"Bearer "+env.VTUAGENT_API_KEY,Accept:"application/json"}
+        });
+        const payload=await response.json().catch(()=>({}));
+        if(!response.ok || payload.status!=="successful" || !Array.isArray(payload.data?.exams)){
+          console.error("VTUAgent education catalogue error:",response.status,payload.message||"Unexpected supplier response");
+          return jsonError("Unable to retrieve the live education PIN catalogue from VTUAgent.",502);
+        }
+        const exams=payload.data.exams.map(exam=>({
+          exam_type:String(exam.exam_type||""),
+          name:String(exam.name||""),
+          available:exam.available===true,
+          message:String(exam.message||""),
+          packages:Array.isArray(exam.packages)?exam.packages.map(pkg=>({
+            package_code:String(pkg.package_code||""),
+            package_name:String(pkg.package_name||""),
+            supplier_price_kobo:Math.round(Number(pkg.price)*100)
+          })).filter(pkg=>pkg.package_code && Number.isSafeInteger(pkg.supplier_price_kobo) && pkg.supplier_price_kobo>0):[]
+        }));
+        return Response.json({
+          success:true,
+          exams,
+          unsupported:["neco","nabteb"],
+          note:"This supplier currently lists WAEC result checker, WAEC registration and JAMB only. Supplier prices are admin-only wholesale costs; FAME selling prices have not been set."
+        },{headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME education catalogue error:",error);
+        return jsonError("Unable to load the education PIN catalogue.",502);
+      }
+    }
+
     // CUSTOMER BILL ORDER HISTORY
     if (path === "/api/customer/direct-bills/orders" && method === "GET") {
       try{
