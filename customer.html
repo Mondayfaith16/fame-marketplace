@@ -819,7 +819,7 @@ async function verifyJambProfile(){
   const button=document.getElementById("verifyJambProfileButton");
   const state=document.getElementById("jambProfileFields");
   delete state.dataset.verifiedKey;
-  if(!/^\\d{10}$/.test(profileId)){message.textContent="Enter the 10-digit JAMB profile ID.";return}
+  if(!/^\d{10}$/.test(profileId)){message.textContent="Enter the 10-digit JAMB profile ID.";return}
   if(!packageCode){message.textContent="Choose a JAMB package first.";return}
   button.disabled=true;message.textContent="Verifying JAMB profile...";
   try{
