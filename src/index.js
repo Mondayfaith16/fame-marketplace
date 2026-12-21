@@ -108,6 +108,8 @@ async function ensurePayoutBankTables(env) {
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vendor_payout_bank_accounts (id TEXT PRIMARY KEY, vendor_user_id TEXT NOT NULL, bank_name TEXT NOT NULL, bank_code TEXT NOT NULL, account_name TEXT NOT NULL, account_number_encrypted TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_vendor_payout_bank_accounts_user ON vendor_payout_bank_accounts(vendor_user_id, is_default, created_at)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS customer_payout_bank_accounts (id TEXT PRIMARY KEY, customer_user_id TEXT NOT NULL, bank_name TEXT NOT NULL, bank_code TEXT NOT NULL, account_name TEXT NOT NULL, account_number_encrypted TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_payout_bank_accounts_user ON customer_payout_bank_accounts(customer_user_id, is_default, created_at)"),
     env.DB.prepare("INSERT INTO vendor_payout_bank_accounts (id, vendor_user_id, bank_name, bank_code, account_name, account_number_encrypted, is_default) SELECT id, vendor_user_id, bank_name, bank_code, account_name, account_number_encrypted, 1 FROM vendor_payout_accounts old WHERE NOT EXISTS (SELECT 1 FROM vendor_payout_bank_accounts n WHERE n.vendor_user_id = old.vendor_user_id)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS platform_payout_bank_accounts (id TEXT PRIMARY KEY, admin_user_id TEXT NOT NULL, bank_name TEXT NOT NULL, bank_code TEXT NOT NULL, account_name TEXT NOT NULL, account_number_encrypted TEXT NOT NULL, is_default INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_platform_payout_bank_accounts_admin ON platform_payout_bank_accounts(admin_user_id, is_default, created_at)"),
@@ -156,7 +158,7 @@ export default {
     if (path === "/api/banks/ng" && method === "GET") {
       try {
         const user = await getSessionUser(request, env);
-        if (!user || !["admin", "vendor"].includes(user.account_type)) return jsonError("Please sign in to view supported payout banks.", 403);
+        if (!user || !["admin", "vendor", "customer"].includes(user.account_type)) return jsonError("Please sign in to view supported payout banks.", 403);
         if (!env.FLW_SECRET_KEY) return jsonError("Bank directory is temporarily unavailable. Payment provider setup is incomplete.", 503);
         const upstream = await fetch("https://api.flutterwave.com/v3/banks/NG", {
           headers: { Authorization: `Bearer ${env.FLW_SECRET_KEY}`, Accept: "application/json" }
@@ -749,6 +751,54 @@ export default {
         return jsonError("Unable to load marketplace services.", 500);
       }
     }
+
+    // CUSTOMER BANK ACCOUNT VERIFICATION AND SECURE STORAGE
+    if (path === "/api/customer/payout-account" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.FLW_SECRET_KEY || !env.FAME_BANK_ENCRYPTION_KEY) return jsonError("Secure bank verification is not configured.", 503);
+        const data = await request.json();
+        const bankCode = String(data.bankCode || "").trim();
+        const accountNumber = String(data.accountNumber || "").replace(/\s/g, "");
+        if (!bankCode || bankCode.length > 20 || !/^\d{10}$/.test(accountNumber)) return jsonError("Choose a bank and enter a valid 10-digit account number.");
+        const bankResponse = await fetch("https://api.flutterwave.com/v3/banks/NG", {
+          headers: { Authorization: "Bearer " + env.FLW_SECRET_KEY, Accept: "application/json" }
+        });
+        const bankPayload = await bankResponse.json().catch(() => ({}));
+        const bank = (bankPayload.data || []).find(item => String(item.code) === bankCode);
+        if (!bankResponse.ok || bankPayload.status !== "success" || !bank) return jsonError("Choose a valid supported Nigerian bank.");
+        const resolveResponse = await fetch("https://api.flutterwave.com/v3/accounts/resolve", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + env.FLW_SECRET_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ account_number: accountNumber, account_bank: bankCode })
+        });
+        const resolved = await resolveResponse.json().catch(() => ({}));
+        const accountName = String(resolved && resolved.data && resolved.data.account_name || "").trim();
+        if (!resolveResponse.ok || resolved.status !== "success" || !accountName) return jsonError("Flutterwave could not verify this account. Check the bank and account number.", 422);
+        const keyBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.FAME_BANK_ENCRYPTION_KEY));
+        const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt"]);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(accountNumber));
+        const bytes = new Uint8Array(iv.length + encrypted.byteLength);
+        bytes.set(iv, 0);
+        bytes.set(new Uint8Array(encrypted), iv.length);
+        let binary = "";
+        for (const byte of bytes) binary += String.fromCharCode(byte);
+        const stored = btoa(binary);
+        await ensurePayoutBankTables(env);
+        const accountId = crypto.randomUUID();
+        const existing = await env.DB.prepare("SELECT COUNT(*) AS total FROM customer_payout_bank_accounts WHERE customer_user_id = ?").bind(user.id).first();
+        await env.DB.prepare("INSERT INTO customer_payout_bank_accounts (id, customer_user_id, bank_name, bank_code, account_name, account_number_encrypted, is_default) VALUES (?, ?, ?, ?, ?, ?, ?)")
+          .bind(accountId, user.id, String(bank.name), bankCode, accountName, stored, Number(existing && existing.total || 0) === 0 ? 1 : 0).run();
+        return Response.json({ success: true, account: { id: accountId, bankName: String(bank.name), accountName: accountName }, message: "Bank account verified and saved securely." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME customer payout account error:", error);
+        return jsonError("Unable to verify and save your bank account.", 500);
+      }
+    }
+
     // CUSTOMER WALLET BALANCE
     if (path === "/api/customer/wallet" && method === "GET") {
       try {
@@ -2838,6 +2888,55 @@ export default {
       }
     }
 
+
+    // CUSTOMER WALLET WITHDRAWAL REQUESTS
+    if (path === "/api/customer/wallet/withdrawals" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        await ensurePayoutBankTables(env);
+        const wallet = await env.DB.prepare("SELECT id FROM wallets WHERE user_id = ? AND currency = 'NGN' AND status = 'active' LIMIT 1").bind(user.id).first();
+        if (!wallet) return jsonError("Your wallet is unavailable.", 404);
+        const [balance, accounts, withdrawals] = await Promise.all([
+          env.DB.prepare("SELECT COALESCE((SELECT SUM(CASE WHEN transaction_type IN ('deposit','refund') THEN amount_kobo WHEN transaction_type IN ('payment','withdrawal') THEN -amount_kobo ELSE 0 END) FROM wallet_transactions WHERE user_id = ? AND wallet_id = ? AND status = 'successful'),0) - COALESCE((SELECT SUM(amount_kobo) FROM withdrawal_requests WHERE user_id = ? AND status IN ('pending','approved','processing')),0) AS available").bind(user.id, wallet.id, user.id).first(),
+          env.DB.prepare("SELECT id, bank_name, account_name, is_default FROM customer_payout_bank_accounts WHERE customer_user_id = ? ORDER BY is_default DESC, created_at DESC").bind(user.id).all(),
+          env.DB.prepare("SELECT id, amount_kobo, bank_name, account_name, status, payout_reference, created_at FROM withdrawal_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 50").bind(user.id).all()
+        ]);
+        return Response.json({ success: true, availableBalanceKobo: Math.max(0, Number(balance && balance.available || 0)), accounts: accounts.results, withdrawals: withdrawals.results }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME customer withdrawals load error:", error);
+        return jsonError("Unable to load your withdrawal details.", 500);
+      }
+    }
+    if (path === "/api/customer/wallet/withdrawals" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json();
+        const amountKobo = Number(data.amountKobo);
+        const payoutAccountId = String(data.payoutAccountId || "").trim();
+        if (!Number.isSafeInteger(amountKobo) || amountKobo < 10000) return jsonError("The minimum withdrawal is ₦100.");
+        if (!payoutAccountId || payoutAccountId.length > 100) return jsonError("Choose a saved bank account.");
+        await ensurePayoutBankTables(env);
+        const [wallet, payout, balance] = await Promise.all([
+          env.DB.prepare("SELECT id FROM wallets WHERE user_id = ? AND currency = 'NGN' AND status = 'active' LIMIT 1").bind(user.id).first(),
+          env.DB.prepare("SELECT bank_name, account_name, account_number_encrypted FROM customer_payout_bank_accounts WHERE id = ? AND customer_user_id = ? LIMIT 1").bind(payoutAccountId, user.id).first(),
+          env.DB.prepare("SELECT COALESCE((SELECT SUM(CASE WHEN transaction_type IN ('deposit','refund') THEN amount_kobo WHEN transaction_type IN ('payment','withdrawal') THEN -amount_kobo ELSE 0 END) FROM wallet_transactions WHERE user_id = ? AND status = 'successful'),0) - COALESCE((SELECT SUM(amount_kobo) FROM withdrawal_requests WHERE user_id = ? AND status IN ('pending','approved','processing')),0) AS available").bind(user.id, user.id).first()
+        ]);
+        if (!wallet) return jsonError("Your wallet is unavailable.", 409);
+        if (!payout) return jsonError("Choose a bank account saved to your profile.", 404);
+        if (amountKobo > Number(balance && balance.available || 0)) return jsonError("Your withdrawal is greater than your available wallet balance.", 409);
+        const id = crypto.randomUUID();
+        await env.DB.prepare("INSERT INTO withdrawal_requests (id, user_id, wallet_id, amount_kobo, bank_name, account_name, account_number_encrypted, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')")
+          .bind(id, user.id, wallet.id, amountKobo, payout.bank_name, payout.account_name, payout.account_number_encrypted).run();
+        return Response.json({ success: true, withdrawalId: id, message: "Your withdrawal request has been submitted for FAME review. No money has been transferred." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME customer withdrawal request error:", error);
+        return jsonError("Unable to submit your withdrawal request.", 500);
+      }
+    }
+
     // VENDOR WALLET, PAYOUT ACCOUNT AND WITHDRAWAL REQUESTS
     if (path === "/api/vendor/wallet" && method === "GET") {
       try {
@@ -4503,7 +4602,7 @@ export default {
         const result = await env.DB.prepare(`
           SELECT w.id, w.user_id, w.wallet_id, w.amount_kobo, w.bank_name,
                  w.account_name, w.status, w.payout_reference, w.created_at,
-                 u.full_name AS user_name, u.email AS user_email
+                 u.full_name AS user_name, u.email AS user_email, u.account_type
           FROM withdrawal_requests w
           LEFT JOIN users u ON u.id = w.user_id
           ORDER BY w.created_at DESC LIMIT 200
@@ -4561,16 +4660,16 @@ export default {
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         const data = await request.json(), id = String(data.withdrawalId || "").trim(), payoutReference = String(data.payoutReference || "").trim();
         if (!id || !payoutReference || payoutReference.length > 120) return jsonError("Enter the withdrawal ID and actual bank transfer reference.");
-        const withdrawal = await env.DB.prepare("SELECT id, user_id, wallet_id, amount_kobo, status FROM withdrawal_requests WHERE id=? LIMIT 1").bind(id).first();
-        if (!withdrawal || !["approved","processing"].includes(withdrawal.status)) return jsonError("Only an approved or processing vendor withdrawal can be marked paid.", 409);
+        const withdrawal = await env.DB.prepare("SELECT w.id, w.user_id, w.wallet_id, w.amount_kobo, w.status, u.account_type FROM withdrawal_requests w LEFT JOIN users u ON u.id = w.user_id WHERE w.id=? LIMIT 1").bind(id).first();
+        if (!withdrawal || !["approved","processing"].includes(withdrawal.status)) return jsonError("Only an approved or processing withdrawal can be marked paid.", 409);
         const results = await env.DB.batch([
           env.DB.prepare(`INSERT OR IGNORE INTO wallet_transactions (id, wallet_id, user_id, transaction_type, amount_kobo, status, reference, description)
-            SELECT ?, wallet_id, user_id, 'withdrawal', ?, 'successful', ?, 'Vendor withdrawal paid' FROM withdrawal_requests
-            WHERE id=? AND status IN ('approved','processing')`).bind(crypto.randomUUID(), withdrawal.amount_kobo, "FAME-VENDOR-WITHDRAWAL-" + id, id),
+            SELECT ?, wallet_id, user_id, 'withdrawal', ?, 'successful', ?, ? FROM withdrawal_requests
+            WHERE id=? AND status IN ('approved','processing')`).bind(crypto.randomUUID(), withdrawal.amount_kobo, "FAME-" + (withdrawal.account_type === "customer" ? "CUSTOMER" : "VENDOR") + "-WITHDRAWAL-" + id, withdrawal.account_type === "customer" ? "Customer wallet withdrawal paid" : "Vendor withdrawal paid", id),
           env.DB.prepare("UPDATE withdrawal_requests SET status='paid', payout_reference=? WHERE id=? AND status IN ('approved','processing')").bind(payoutReference, id)
         ]);
         if (Number(results[1]?.meta?.changes || 0) !== 1) return jsonError("The vendor withdrawal payment could not be confirmed. Refresh and check its status.", 409);
-        await auditInsert(env, user.id, "vendor_withdrawal_paid", "withdrawal", id, { amountKobo: withdrawal.amount_kobo, payoutReference }).run();
+        await auditInsert(env, user.id, withdrawal.account_type === "customer" ? "customer_withdrawal_paid" : "vendor_withdrawal_paid", "withdrawal", id, { amountKobo: withdrawal.amount_kobo, payoutReference }).run();
         return Response.json({ success: true, message: "Vendor withdrawal marked paid and recorded in the wallet ledger." }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME vendor withdrawal paid error:", error);
