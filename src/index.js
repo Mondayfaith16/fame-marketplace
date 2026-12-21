@@ -164,7 +164,25 @@ async function decryptAirtimeCashPhone(env, requestId, stored) {
   const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData }, key, ciphertext);
   return new TextDecoder().decode(plaintext);
 }
-async function ensureAirtimeCashRequestsTable(env) {
+async function ensurePosAgentApplicationsTable(env) {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS fame_pos_agent_applications (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      service_interest TEXT NOT NULL CHECK(service_interest IN ('pos','cash','transfers','bills','all')),
+      applicant_type TEXT NOT NULL CHECK(applicant_type IN ('individual','business')),
+      operating_location TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'submitted',
+      admin_note TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_pos_agent_user_created ON fame_pos_agent_applications(user_id, created_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_pos_agent_status_created ON fame_pos_agent_applications(status, created_at)").run();
+}
+
+async function ensureAirtimeCashRequestsTable(env) {async function ensureAirtimeCashRequestsTable(env) {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS fame_airtime_cash_requests (
       id TEXT PRIMARY KEY,
@@ -694,7 +712,94 @@ export default {
       }
     }
 
-    // AIRTIME-TO-CASH REQUEST INTAKE ONLY. No transfer instructions, conversion quote or wallet credit.
+    // POS & AGENT SERVICE INTEREST APPLICATIONS. No provider onboarding, money movement or KYC document collection.
+    if (path === "/api/customer/pos-agent/applications" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        await ensurePosAgentApplicationsTable(env);
+        const rows = await env.DB.prepare(`
+          SELECT id,service_interest,applicant_type,operating_location,status,admin_note,created_at,updated_at
+          FROM fame_pos_agent_applications WHERE user_id=?
+          ORDER BY created_at DESC LIMIT 100
+        `).bind(user.id).all();
+        return Response.json({success:true,applications:rows.results},{headers:privateHeaders()});
+      } catch (error) {
+        console.error("FAME customer POS/agent application history error:",error);
+        return jsonError("Unable to load your agent service applications.",500);
+      }
+    }
+    if (path === "/api/customer/pos-agent/applications" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.",403);
+        if (!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
+        const data = await request.json().catch(()=>({}));
+        const service = String(data.serviceInterest||"").toLowerCase();
+        const applicantType = String(data.applicantType||"").toLowerCase();
+        const location = String(data.operatingLocation||"").trim().replace(/\\s+/g," ");
+        if (!["pos","cash","transfers","bills","all"].includes(service)) return jsonError("Choose a valid agent service.");
+        if (!["individual","business"].includes(applicantType)) return jsonError("Choose an applicant type.");
+        if (location.length<2 || location.length>100 || /[<>]/.test(location)) return jsonError("Enter a valid city and state, up to 100 characters.");
+        await ensurePosAgentApplicationsTable(env);
+        const id="FAME-AGENT-"+crypto.randomUUID();
+        await env.DB.prepare(`
+          INSERT INTO fame_pos_agent_applications
+            (id,user_id,service_interest,applicant_type,operating_location,status)
+          VALUES (?,?,?,?,?,'submitted')
+        `).bind(id,user.id,service,applicantType,location).run();
+        return Response.json({success:true,applicationId:id,status:"submitted",message:"Your agent-service interest application has been submitted for review. This is not provider approval or permission to begin agent banking. No fee or payment is required."},{headers:privateHeaders()});
+      } catch(error) {
+        console.error("FAME POS/agent application submission error:",error);
+        return jsonError("Unable to submit your agent-service application.",500);
+      }
+    }
+    if (path === "/api/admin/pos-agent/applications" && method === "GET") {
+      try {
+        const adminUser=await requireAdmin(request,env);
+        if(!adminUser)return jsonError("Administrator access required.",403);
+        await ensurePosAgentApplicationsTable(env);
+        const rows=await env.DB.prepare(`
+          SELECT a.id,a.user_id,a.service_interest,a.applicant_type,a.operating_location,a.status,
+                 a.admin_note,a.created_at,a.updated_at,u.full_name AS customer_name,u.email AS customer_email
+          FROM fame_pos_agent_applications a LEFT JOIN users u ON u.id=a.user_id
+          ORDER BY CASE a.status WHEN 'submitted' THEN 0 WHEN 'reviewing' THEN 1 WHEN 'awaiting_customer' THEN 2 ELSE 3 END,
+                   a.created_at DESC LIMIT 300
+        `).all();
+        return Response.json({success:true,applications:rows.results},{headers:privateHeaders()});
+      } catch(error) {
+        console.error("FAME admin POS/agent application list error:",error);
+        return jsonError("Unable to load agent-service applications.",500);
+      }
+    }
+    if (path === "/api/admin/pos-agent/applications/update" && method === "POST") {
+      try {
+        const adminUser=await requireAdmin(request,env);
+        if(!adminUser)return jsonError("Administrator access required.",403);
+        if(!validMutationOrigin(request,url))return jsonError("Request origin is not permitted.",403);
+        const data=await request.json().catch(()=>({}));
+        const applicationId=String(data.applicationId||"").trim();
+        const status=String(data.status||"").toLowerCase();
+        const note=String(data.adminNote||"").trim();
+        const allowed=["reviewing","awaiting_customer","shortlisted","declined","closed"];
+        if(!applicationId||applicationId.length>150)return jsonError("A valid application ID is required.");
+        if(!allowed.includes(status))return jsonError("Choose a valid review status.");
+        if(note.length>1000)return jsonError("Admin note is too long.");
+        await ensurePosAgentApplicationsTable(env);
+        const result=await env.DB.prepare(`
+          UPDATE fame_pos_agent_applications SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP
+          WHERE id=? AND status IN ('submitted','reviewing','awaiting_customer','shortlisted')
+        `).bind(status,note||null,applicationId).run();
+        if(Number(result?.meta?.changes||0)!==1)return jsonError("Application not found or no longer eligible for this update.",404);
+        await auditInsert(env,adminUser.id,"pos_agent_application_status_updated","pos_agent_application",applicationId,{status,adminNote:note}).run();
+        return Response.json({success:true,message:"Agent-service application review updated. No provider access or financial service was activated."},{headers:privateHeaders()});
+      } catch(error) {
+        console.error("FAME admin POS/agent application update error:",error);
+        return jsonError("Unable to update this agent-service application.",500);
+      }
+    }
+
+    // AIRTIME-TO-CASH REQUEST INTAKE ONLY.    // AIRTIME-TO-CASH REQUEST INTAKE ONLY. No transfer instructions, conversion quote or wallet credit.
     if (path === "/api/customer/airtime-cash/requests" && method === "GET") {
       try {
         const user = await getSessionUser(request, env);
