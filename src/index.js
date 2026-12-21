@@ -78,6 +78,48 @@ function auditInsert(env, adminId, action, targetType, targetId, details) {
   `).bind(crypto.randomUUID(), adminId, action, targetType, targetId, JSON.stringify(details));
 }
 
+async function ensureEducationOrdersTable(env) {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS fame_education_orders (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      exam_type TEXT NOT NULL,
+      package_code TEXT NOT NULL,
+      package_name TEXT NOT NULL,
+      profile_id TEXT,
+      candidate_name TEXT,
+      phone TEXT,
+      amount_kobo INTEGER NOT NULL,
+      supplier_cost_kobo INTEGER NOT NULL,
+      payment_reference TEXT UNIQUE,
+      supplier_request_ref TEXT NOT NULL UNIQUE,
+      supplier_transaction_id TEXT,
+      supplier_platform_reference TEXT,
+      pin_payload_encrypted TEXT,
+      status TEXT NOT NULL DEFAULT 'pending_payment',
+      failure_reason TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      paid_at TEXT,
+      fulfilled_at TEXT,
+      pin_delivered_at TEXT
+    )
+  `).run();
+  const result = await env.DB.prepare("PRAGMA table_info(fame_education_orders)").all();
+  const columns = new Set((result.results || []).map(column => column.name));
+  const additions = [
+    ["phone", "TEXT"],
+    ["supplier_platform_reference", "TEXT"],
+    ["pin_payload_encrypted", "TEXT"],
+    ["pin_delivered_at", "TEXT"]
+  ];
+  for (const [name, type] of additions) {
+    if (!columns.has(name)) await env.DB.prepare(`ALTER TABLE fame_education_orders ADD COLUMN ${name} ${type}`).run();
+  }
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_education_orders_user_created ON fame_education_orders(user_id, created_at)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_education_orders_status_created ON fame_education_orders(status, created_at)").run();
+}
+
 async function ensureVendorApiKeyTable(env) {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS vendor_api_keys (
@@ -4321,28 +4363,7 @@ export default {
       try {
         const user = await getSessionUser(request, env);
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
-        await env.DB.prepare(`
-          CREATE TABLE IF NOT EXISTS fame_education_orders (
-            id TEXT PRIMARY KEY,
-            user_id TEXT NOT NULL,
-            exam_type TEXT NOT NULL,
-            package_code TEXT NOT NULL,
-            package_name TEXT NOT NULL,
-            profile_id TEXT,
-            candidate_name TEXT,
-            amount_kobo INTEGER NOT NULL,
-            supplier_cost_kobo INTEGER NOT NULL,
-            payment_reference TEXT UNIQUE,
-            supplier_request_ref TEXT NOT NULL UNIQUE,
-            supplier_transaction_id TEXT,
-            status TEXT NOT NULL DEFAULT 'pending_payment',
-            failure_reason TEXT,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            paid_at TEXT,
-            fulfilled_at TEXT
-          )
-        `).run();
+        await ensureEducationOrdersTable(env);
         const rows = await env.DB.prepare(`
           SELECT id, exam_type, package_name, amount_kobo, status,
                  failure_reason, created_at, paid_at, fulfilled_at
@@ -4362,28 +4383,7 @@ export default {
     if (path === "/api/admin/education/orders" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
-        await env.DB.prepare(`
-          CREATE TABLE IF NOT EXISTS fame_education_orders (
-            id TEXT PRIMARY KEY,
-            user_id TEXT NOT NULL,
-            exam_type TEXT NOT NULL,
-            package_code TEXT NOT NULL,
-            package_name TEXT NOT NULL,
-            profile_id TEXT,
-            candidate_name TEXT,
-            amount_kobo INTEGER NOT NULL,
-            supplier_cost_kobo INTEGER NOT NULL,
-            payment_reference TEXT UNIQUE,
-            supplier_request_ref TEXT NOT NULL UNIQUE,
-            supplier_transaction_id TEXT,
-            status TEXT NOT NULL DEFAULT 'pending_payment',
-            failure_reason TEXT,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            paid_at TEXT,
-            fulfilled_at TEXT
-          )
-        `).run();
+        await ensureEducationOrdersTable(env);
         const rows = await env.DB.prepare(`
           SELECT o.id, o.exam_type, o.package_name, o.amount_kobo, o.status,
                  o.supplier_transaction_id, o.failure_reason, o.created_at,
