@@ -232,6 +232,8 @@ th,td{padding:14px 12px;line-height:1.5}
         <div class="stat"><span>Referred Vendors</span><strong id="referralVendors">0</strong></div>
         <div class="stat"><span>Rewards Credited</span><strong id="referralRewardsCount">0</strong></div>
         <div class="stat"><span>Total Reward Cost</span><strong id="referralRewardsCost">₦0.00</strong></div>
+        <div class="stat"><span>Referrer Rewards</span><strong id="referralReferrerCost">₦0.00</strong></div>
+        <div class="stat"><span>Welcome Rewards</span><strong id="referralWelcomeCost">₦0.00</strong></div>
       </div>
       <div class="toolbar"><input placeholder="Search referrals..." oninput="filterTable('referralTable',this.value)"><button onclick="loadReferrals()">Refresh</button></div>
       <p id="referralAdminMessage" class="muted" role="status">Referral records have not been loaded.</p>
@@ -795,6 +797,8 @@ async function loadReferrals(){
     $("referralVendors").textContent=Number(summary.referredVendors||0).toLocaleString();
     $("referralRewardsCount").textContent=Number(data.rewardSummary?.count||0).toLocaleString();
     $("referralRewardsCost").textContent=naira(Number(data.rewardSummary?.totalNaira||0));
+    $("referralReferrerCost").textContent=naira(Number(data.rewardSummary?.referrerNaira||0));
+    $("referralWelcomeCost").textContent=naira(Number(data.rewardSummary?.welcomeNaira||0));
     const rows=(data.referrals||[]).map(r=>`<tr>
       <td>${esc(r.referrer_name)}</td><td>${esc(r.referrer_type)}</td>
       <td>${esc(r.referral_code)}</td><td>${esc(r.referred_name)}</td>
