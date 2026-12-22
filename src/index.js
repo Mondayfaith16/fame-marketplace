@@ -4897,8 +4897,57 @@ export default {
 
         const finalState = await env.DB.prepare(`
           SELECT o.status AS order_status,
-                 mst.status AS transaction_status,
-                 mc.status AS commission_status,
+                 o.total_amount_kobo,
+                 COALESCE((
+                   SELECT COUNT(*) FROM marketplace_service_transactions mst
+                   WHERE mst.customer_order_id = o.id AND mst.vendor_id = o.vendor_id
+                 ), 0) AS transaction_count,
+                 (
+                   SELECT MAX(mst.status) FROM marketplace_service_transactions mst
+                   WHERE mst.customer_order_id = o.id AND mst.vendor_id = o.vendor_id
+                 ) AS transaction_status,
+                 COALESCE((
+                   SELECT COUNT(*) FROM marketplace_vendor_commissions mc
+                   WHERE mc.customer_order_id = o.id AND mc.vendor_id = o.vendor_id
+                 ), 0) AS commission_count,
+                 (
+                   SELECT MAX(mc.status) FROM marketplace_vendor_commissions mc
+                   WHERE mc.customer_order_id = o.id AND mc.vendor_id = o.vendor_id
+                 ) AS commission_status,
+                 (
+                   SELECT MAX(mc.sale_amount_kobo) FROM marketplace_vendor_commissions mc
+                   WHERE mc.customer_order_id = o.id AND mc.vendor_id = o.vendor_id
+                 ) AS commission_sale_amount_kobo,
+                 (
+                   SELECT MAX(mc.commission_amount_kobo) FROM marketplace_vendor_commissions mc
+                   WHERE mc.customer_order_id = o.id AND mc.vendor_id = o.vendor_id
+                 ) AS commission_amount_kobo,
+                 COALESCE((
+                   SELECT COUNT(*) FROM wallet_transactions wt
+                   WHERE wt.reference = 'FAME-EARNING-' || o.id
+                     AND wt.user_id = o.vendor_user_id
+                     AND wt.transaction_type = 'vendor_earning'
+                     AND wt.status = 'successful'
+                 ), 0) AS vendor_earning_count,
+                 (
+                   SELECT MAX(wt.amount_kobo) FROM wallet_transactions wt
+                   WHERE wt.reference = 'FAME-EARNING-' || o.id
+                     AND wt.user_id = o.vendor_user_id
+                     AND wt.transaction_type = 'vendor_earning'
+                     AND wt.status = 'successful'
+                 ) AS vendor_earning_amount_kobo,
+                 COALESCE((
+                   SELECT COUNT(*) FROM platform_wallet_transactions pwt
+                   WHERE pwt.reference = 'FAME-COMMISSION-' || o.id
+                     AND pwt.transaction_type = 'credit'
+                     AND pwt.status = 'successful'
+                 ), 0) AS platform_commission_count,
+                 (
+                   SELECT MAX(pwt.amount_kobo) FROM platform_wallet_transactions pwt
+                   WHERE pwt.reference = 'FAME-COMMISSION-' || o.id
+                     AND pwt.transaction_type = 'credit'
+                     AND pwt.status = 'successful'
+                 ) AS platform_commission_amount_kobo,
                  COALESCE((
                    SELECT SUM(cb.amount_kobo)
                    FROM customer_cashback_transactions cb
@@ -4907,17 +4956,41 @@ export default {
                      AND cb.status = 'successful'
                  ), 0) AS cashback_kobo
           FROM customer_orders o
-          INNER JOIN marketplace_service_transactions mst
-            ON mst.customer_order_id = o.id
-          LEFT JOIN marketplace_vendor_commissions mc
-            ON mc.customer_order_id = o.id AND mc.vendor_id = o.vendor_id
           WHERE o.id = ? AND o.vendor_id = ?
           LIMIT 1
         `).bind(orderId, vendor.id).first();
 
+        const saleAmount = Number(finalState?.total_amount_kobo);
+        const commissionAmount = Number(finalState?.commission_amount_kobo);
+        const expectedVendorEarning = saleAmount - commissionAmount;
+        const commissionLedgerValid =
+          Number(finalState?.commission_count) === 1 &&
+          Number(finalState?.commission_sale_amount_kobo) === saleAmount &&
+          Number.isSafeInteger(commissionAmount) &&
+          commissionAmount >= 0 && commissionAmount <= saleAmount &&
+          ["earned", "paid"].includes(finalState?.commission_status);
+        const vendorEarningLedgerValid = expectedVendorEarning === 0
+          ? Number(finalState?.vendor_earning_count) === 0
+          : Number(finalState?.vendor_earning_count) === 1 &&
+            Number(finalState?.vendor_earning_amount_kobo) === expectedVendorEarning;
+        const platformCommissionLedgerValid = commissionAmount === 0
+          ? Number(finalState?.platform_commission_count) === 0
+          : Number(finalState?.platform_commission_count) === 1 &&
+            Number(finalState?.platform_commission_amount_kobo) === commissionAmount;
+
         if (finalState?.order_status !== "completed" ||
-            finalState?.transaction_status !== "successful") {
-          return jsonError("Fulfilment records need attention. Please contact FAME support.", 500);
+            Number(finalState?.transaction_count) !== 1 ||
+            finalState?.transaction_status !== "successful" ||
+            !commissionLedgerValid ||
+            !vendorEarningLedgerValid ||
+            !platformCommissionLedgerValid) {
+          console.error("FAME vendor fulfilment ledger reconciliation mismatch:", {
+            orderId,
+            commissionLedgerValid,
+            vendorEarningLedgerValid,
+            platformCommissionLedgerValid
+          });
+          return jsonError("Fulfilment records need reconciliation. Please contact FAME support before retrying.", 500);
         }
 
         try {
