@@ -182,7 +182,7 @@ async function ensurePosAgentApplicationsTable(env) {
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_pos_agent_status_created ON fame_pos_agent_applications(status, created_at)").run();
 }
 
-async function ensureAirtimeCashRequestsTable(env) {async function ensureAirtimeCashRequestsTable(env) {
+async function ensureAirtimeCashRequestsTable(env) {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS fame_airtime_cash_requests (
       id TEXT PRIMARY KEY,
