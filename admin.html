@@ -165,6 +165,7 @@ th,td{padding:14px 12px;line-height:1.5}
     <button data-section="airtimePricing">Airtime Prices</button>
     <button data-section="cablePricing">Cable TV Prices</button>
     <button data-section="withdrawals">Withdrawals</button>
+    <button data-section="banking">Banking Readiness</button>
     <button data-section="platformWallet">FAME Revenue Wallet</button>
     <button data-section="tickets">Support Tickets</button>
     <button data-section="audit">Audit Logs</button>
@@ -603,6 +604,22 @@ th,td{padding:14px 12px;line-height:1.5}
     </div>
   </section>
 
+  <section id="banking" class="section">
+    <div class="panel">
+      <h2>FAME Banking Readiness</h2>
+      <p class="muted">Internal preparation only. FAME has not connected a licensed banking partner, and customer bank accounts, deposits, transfers and agent banking are not enabled.</p>
+      <div class="stats">
+        <div class="stat"><span>Partner Records</span><strong id="bankPartnerCount">0</strong></div>
+        <div class="stat"><span>Account References</span><strong id="bankAccountCount">0</strong></div>
+        <div class="stat"><span>Transfer Records</span><strong id="bankTransferCount">0</strong></div>
+        <div class="stat"><span>Agent Profiles</span><strong id="bankAgentCount">0</strong></div>
+      </div>
+      <div class="toolbar"><button onclick="loadBankingReadiness()">Refresh Banking Status</button></div>
+      <p id="bankingReadinessMessage" class="muted" role="status">Banking readiness has not been checked yet.</p>
+      <div class="table-wrap"><table id="bankingPartnerTable"><thead><tr><th>Partner</th><th>Integration Status</th><th>Customer Accounts</th><th>Transfers</th><th>Agent Banking</th></tr></thead><tbody><tr><td colspan="5" class="empty">No partner records have been added.</td></tr></tbody></table></div>
+    </div>
+  </section>
+
   <section id="audit" class="section">
     <div class="panel">
       <h2>Admin Audit Logs</h2>
@@ -750,6 +767,7 @@ function nav(section, updateUrl=true){
     dataPricing:loadDataPricing,
     cablePricing:loadCablePricing,
     withdrawals:loadWithdrawals,
+    banking:loadBankingReadiness,
     platformWallet:loadPlatformWallet,
     tickets:loadTickets,
     audit:loadAuditLogs,
@@ -1684,6 +1702,24 @@ function actionLabel(action){
     commission_rate_updated:"Commission rate updated"
   };
   return labels[action]||String(action||"").replaceAll("_"," ");
+}
+
+async function loadBankingReadiness(){
+  const message=$("bankingReadinessMessage");
+  if(!message)return;
+  message.textContent="Checking banking foundation...";
+  try{
+    const data=await api("/api/admin/banking-readiness");
+    $("bankPartnerCount").textContent=Number(data.partnerCount||0).toLocaleString();
+    $("bankAccountCount").textContent=Number(data.customerAccountRecords||0).toLocaleString();
+    $("bankTransferCount").textContent=Number(data.transferRecords||0).toLocaleString();
+    $("bankAgentCount").textContent=Number(data.agentProfiles||0).toLocaleString();
+    const partners=Array.isArray(data.partners)?data.partners:[];
+    setRows("bankingPartnerTable",partners.map(partner=>`<tr><td>${esc(partner.display_name)}<small>${esc(partner.partner_code)}</small></td><td>${esc(partner.integration_status)}</td><td>${partner.supports_customer_accounts?"Supported":"Not confirmed"}</td><td>${partner.supports_transfers?"Supported":"Not confirmed"}</td><td>${partner.supports_agent_banking?"Supported":"Not confirmed"}</td></tr>`).join(""));
+    message.textContent=data.message||"Banking readiness check complete.";
+  }catch(error){
+    message.textContent=error.message||"Unable to load banking readiness.";
+  }
 }
 
 async function loadAuditLogs(){
