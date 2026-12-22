@@ -7181,10 +7181,33 @@ export default {
         if (!id || id.length > 100) return jsonError("A valid withdrawal ID is required.");
         if (!["approve", "reject"].includes(decision)) return jsonError("Choose approve or reject.");
         const withdrawal = await env.DB.prepare(`
-          SELECT id, user_id, amount_kobo, status FROM withdrawal_requests WHERE id = ? LIMIT 1
+          SELECT w.id, w.user_id, w.wallet_id, w.amount_kobo, w.status,
+                 w.bank_name, w.account_name, w.account_number_encrypted,
+                 u.account_type,
+                 CASE WHEN EXISTS (
+                   SELECT 1 FROM wallets wallet_check
+                   WHERE wallet_check.id = w.wallet_id
+                     AND wallet_check.user_id = w.user_id
+                     AND wallet_check.currency = 'NGN'
+                 ) THEN 1 ELSE 0 END AS wallet_is_valid
+          FROM withdrawal_requests w
+          INNER JOIN users u ON u.id = w.user_id
+          WHERE w.id = ? LIMIT 1
         `).bind(id).first();
-        if (!withdrawal) return jsonError("Withdrawal request not found.", 404);
+        if (!withdrawal || !["customer", "vendor"].includes(withdrawal.account_type)) return jsonError("Withdrawal request or account type could not be verified.", 404);
         if (withdrawal.status !== "pending") return jsonError("This withdrawal request has already been reviewed.", 409);
+        if (decision === "approve") {
+          if (!Number.isSafeInteger(Number(withdrawal.amount_kobo)) ||
+              Number(withdrawal.amount_kobo) <= 0 ||
+              !withdrawal.wallet_id || Number(withdrawal.wallet_is_valid) !== 1) {
+            return jsonError("The withdrawal amount or linked NGN wallet is invalid. Do not approve this request.", 409);
+          }
+          if (!String(withdrawal.bank_name || "").trim() ||
+              !String(withdrawal.account_name || "").trim() ||
+              !String(withdrawal.account_number_encrypted || "").trim()) {
+            return jsonError("Saved payout bank details are incomplete. Do not approve this request.", 409);
+          }
+        }
         const status = decision === "approve" ? "approved" : "rejected";
         const details = {
           previousStatus: "pending",
