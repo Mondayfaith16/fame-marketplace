@@ -1219,7 +1219,7 @@ export default {
         if (!env.IACAFE_API_KEY) return jsonError("IA-Café API key is not configured in Cloudflare.", 503);
         const response = await fetch("https://iacafe.com.ng/devapi/v1/whoami", {
           method: "GET",
-          headers: { Authorization: "Bearer " + env.IACAFE_API_KEY, Accept: "application/json" }
+          headers: { Authorization: "Bearer " + String(env.IACAFE_API_KEY || "").trim(), Accept: "application/json" }
         });
         const responseText = await response.text();
         let payload = {};
@@ -1260,13 +1260,14 @@ export default {
         const results = await Promise.all(selected.map(async network => {
           const response = await fetch("https://iacafe.com.ng/devapi/v1/budget-data/plans?network_id=" + network.id, {
             method: "GET",
-            headers: { Authorization: "Bearer " + env.IACAFE_API_KEY, Accept: "application/json" }
+            headers: { Authorization: "Bearer " + String(env.IACAFE_API_KEY || "").trim(), Accept: "application/json" }
           });
           const responseText = await response.text();
           let payload = {};
           try { payload = JSON.parse(responseText); } catch {}
           if (!response.ok || payload.success !== true || !Array.isArray(payload.data?.plans)) {
-            const supplierMessage = String(payload.message || payload.error || payload.detail || "").replace(/[\\r\\n\\t]+/g, " ").slice(0, 180);
+            const errorValue = payload.error;
+            const supplierMessage = String(payload.message || (errorValue && typeof errorValue === "object" ? errorValue.message || errorValue.detail || errorValue.code : errorValue) || payload.detail || "").replace(/[\\r\\n\\t]+/g, " ").slice(0, 180);
             return {
               network: network.name,
               available: false,
