@@ -5632,6 +5632,81 @@ export default {
         return jsonError("Unable to retrieve transaction records.", 500);
       }
     }
+    // READ-ONLY MARKETPLACE COMMISSION RECONCILIATION
+    if (path === "/api/admin/commissions/integrity" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        const result = await env.DB.prepare(`
+          SELECT o.id AS order_id, o.total_amount_kobo, o.status AS order_status,
+                 cp.payment_reference, cp.status AS payment_status,
+                 mst.status AS service_status,
+                 COALESCE(mc.commission_count, 0) AS commission_count,
+                 mc.commission_amount_kobo,
+                 mc.commission_status,
+                 CASE
+                   WHEN COALESCE(mc.commission_count, 0) = 0
+                     THEN 'Successful payment has no commission record'
+                   WHEN mc.commission_count > 1
+                     THEN 'Multiple commission records exist for this order'
+                   WHEN mc.sale_amount_kobo <> o.total_amount_kobo
+                     THEN 'Commission sale amount differs from order total'
+                   WHEN mst.status = 'successful'
+                     AND mc.commission_status NOT IN ('earned','paid')
+                     THEN 'Fulfilled service commission is not marked earned or paid'
+                   WHEN mst.status <> 'successful'
+                     AND mc.commission_status IN ('earned','paid')
+                     THEN 'Commission is earned or paid before service completion'
+                   WHEN mst.status = 'successful'
+                     AND mc.commission_amount_kobo > 0
+                     AND NOT EXISTS (
+                       SELECT 1 FROM platform_wallet_transactions pwt
+                       WHERE pwt.reference = 'FAME-COMMISSION-' || o.id
+                         AND pwt.transaction_type = 'credit'
+                         AND pwt.status = 'successful'
+                     )
+                     THEN 'Earned commission is missing from FAME revenue ledger'
+                   ELSE 'Review required'
+                 END AS review_reason
+          FROM customer_orders o
+          INNER JOIN customer_order_payments cp
+            ON cp.customer_order_id = o.id AND cp.status = 'successful'
+          LEFT JOIN marketplace_service_transactions mst
+            ON mst.customer_order_id = o.id AND mst.vendor_id = o.vendor_id
+          LEFT JOIN (
+            SELECT customer_order_id, vendor_id, COUNT(*) AS commission_count,
+                   MAX(sale_amount_kobo) AS sale_amount_kobo,
+                   MAX(commission_amount_kobo) AS commission_amount_kobo,
+                   MAX(status) AS commission_status
+            FROM marketplace_vendor_commissions
+            GROUP BY customer_order_id, vendor_id
+          ) mc ON mc.customer_order_id = o.id AND mc.vendor_id = o.vendor_id
+          WHERE COALESCE(mc.commission_count, 0) <> 1
+             OR mc.sale_amount_kobo <> o.total_amount_kobo
+             OR (mst.status = 'successful' AND mc.commission_status NOT IN ('earned','paid'))
+             OR (mst.status <> 'successful' AND mc.commission_status IN ('earned','paid'))
+             OR (mst.status = 'successful' AND mc.commission_amount_kobo > 0
+                 AND NOT EXISTS (
+                   SELECT 1 FROM platform_wallet_transactions pwt
+                   WHERE pwt.reference = 'FAME-COMMISSION-' || o.id
+                     AND pwt.transaction_type = 'credit'
+                     AND pwt.status = 'successful'
+                 ))
+          ORDER BY cp.created_at DESC
+          LIMIT 100
+        `).all();
+        return Response.json({
+          success: true,
+          readOnly: true,
+          issues: result.results || [],
+          issueCount: (result.results || []).length,
+          message: "Read-only commission reconciliation. No commission, wallet or order records were changed."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME commission integrity report error:", error);
+        return jsonError("Unable to run the commission reconciliation report. No records were changed.", 500);
+      }
+    }
+
     // ADMIN COMMISSIONS
     if (path === "/api/admin/commissions" && method === "GET") {
       try {
