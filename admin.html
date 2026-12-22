@@ -689,6 +689,13 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="toolbar"><input placeholder="Search tickets..." oninput="filterTable('ticketTable',this.value)"><button onclick="loadTickets()">Refresh</button></div>
       <div class="table-wrap"><table id="ticketTable"><thead><tr><th>Account</th><th>Subject</th><th>Message</th><th>Priority</th><th>Status</th><th>Update Status</th><th>Reply to Account</th></tr></thead><tbody></tbody></table></div>
     </div>
+    <div class="panel">
+      <h2>FAME Support Ticket Integrity</h2>
+      <p class="muted">Read-only checks for invalid ticket states, missing account links, reply metadata problems and overdue support requests.</p>
+      <div class="toolbar"><button type="button" onclick="loadSupportTicketIntegrity()">Run Support Integrity Check</button></div>
+      <p id="supportIntegritySummary" class="muted" role="status">Run the check to review support records.</p>
+      <div class="table-wrap"><table id="supportIntegrityTable"><thead><tr><th>Ticket</th><th>Account</th><th>Status</th><th>Priority</th><th>Issue</th><th>Last Updated</th></tr></thead><tbody><tr><td colspan="6" class="empty">No report has been run.</td></tr></tbody></table></div>
+    </div>
   </section>
 
   <section id="banking" class="section">
@@ -2009,6 +2016,21 @@ async function loadTickets(){
       <td><textarea id="ticketReply_${esc(x.id)}" rows="3" maxlength="3000" placeholder="Write a reply">${esc(x.admin_reply||"")}</textarea><button type="button" onclick="sendTicketReply('${esc(x.id)}')">Send Reply</button></td>
     </tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
+}
+
+async function loadSupportTicketIntegrity(){
+  const summary=$("supportIntegritySummary");
+  if(!summary)return;
+  summary.textContent="Checking support ticket records...";
+  try{
+    const d=await api("/api/admin/support-tickets/integrity");
+    const s=d.summary||{};
+    summary.textContent=`${d.message||"Support integrity check complete."} Flagged: ${Number(s.totalFlagged||0)}; account links: ${Number(s.invalidOrMissingAccount||0)}; status/priority: ${Number(s.invalidStatusOrPriority||0)}; reply metadata: ${Number(s.replyMetadataIssues||0)}; overdue open: ${Number(s.staleOpen||0)}; overdue in progress: ${Number(s.staleInProgress||0)}.`;
+    const rows=Array.isArray(d.findings)?d.findings:[];
+    setRows("supportIntegrityTable",rows.map(x=>`<tr><td>${esc(x.subject)}<small>${esc(x.id)}</small></td><td>${esc(x.account_name||"Missing account")}<small>${esc(x.account_type||"")}</small></td><td>${statusBadge(x.status)}</td><td>${statusBadge(x.priority)}</td><td>${esc(x.issue)}</td><td>${esc(x.updated_at)}</td></tr>`).join(""));
+  }catch(e){
+    summary.textContent=e.message||"Unable to review support ticket integrity.";
+  }
 }
 
 async function changeTicketStatus(id,status){
