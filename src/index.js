@@ -6618,6 +6618,65 @@ export default {
       }
     }
 
+    // READ-ONLY EXAM AND RECHARGE PIN DELIVERY RECONCILIATION
+    if (path === "/api/admin/pin-services/integrity" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await ensureEducationOrdersTable(env);
+        await ensureRechargePinOrdersTable(env);
+        const education = await env.DB.prepare(`
+          SELECT id, 'Exam PIN' AS service_type, exam_type AS product,
+                 amount_kobo, supplier_cost_kobo, status, payment_reference,
+                 supplier_request_ref, supplier_transaction_id, failure_reason,
+                 pin_payload_encrypted, created_at, updated_at, paid_at,
+                 fulfilled_at, pin_delivered_at,
+                 CASE WHEN status='processing' AND julianday(updated_at) < julianday('now','-15 minutes') THEN 1 ELSE 0 END AS processing_too_long
+          FROM fame_education_orders ORDER BY updated_at DESC LIMIT 300
+        `).all();
+        const recharge = await env.DB.prepare(`
+          SELECT id, 'Recharge PIN' AS service_type, pin_type || ' · ' || network_name AS product,
+                 amount_kobo, supplier_cost_kobo, status, payment_reference,
+                 supplier_request_ref, supplier_transaction_id, failure_reason,
+                 pin_payload_encrypted, created_at, updated_at, paid_at,
+                 fulfilled_at, pin_delivered_at,
+                 CASE WHEN status='processing' AND julianday(updated_at) < julianday('now','-15 minutes') THEN 1 ELSE 0 END AS processing_too_long
+          FROM fame_recharge_pin_orders ORDER BY updated_at DESC LIMIT 300
+        `).all();
+        const all = [...(education.results || []), ...(recharge.results || [])];
+        const issues = [];
+        for (const row of all) {
+          const problems = [];
+          const amount = Number(row.amount_kobo);
+          const cost = Number(row.supplier_cost_kobo);
+          if (row.status === "processing" && !row.paid_at) problems.push("Processing order has no confirmed paid timestamp.");
+          if (row.status === "processing" && Number(row.processing_too_long) === 1) problems.push("Supplier processing has exceeded 15 minutes; manual supplier reconciliation required.");
+          if (row.status === "pending_payment" && row.paid_at) problems.push("Order has a paid timestamp but remains pending payment.");
+          if (row.status === "successful" && !row.fulfilled_at) problems.push("Successful order has no fulfilment timestamp.");
+          if (row.status === "successful" && !row.pin_payload_encrypted) problems.push("Successful order has no encrypted PIN delivery payload.");
+          if (row.status === "successful" && !row.supplier_transaction_id) problems.push("Successful order has no supplier transaction reference.");
+          if (row.status === "refund_required" && (!row.payment_reference || !row.paid_at)) problems.push("Refund review has no confirmed payment reference and paid timestamp.");
+          if (row.status === "refunded" && !row.refund_reference) problems.push("Refunded order has no recorded transfer reference.");
+          if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(cost) || cost <= 0 || cost > amount) problems.push("Invalid customer amount or supplier cost.");
+          if (problems.length) issues.push({
+            id: row.id, serviceType: row.service_type, product: row.product,
+            status: row.status, amountKobo: amount,
+            supplierRequestRef: row.supplier_request_ref,
+            supplierTransactionId: row.supplier_transaction_id,
+            updatedAt: row.updated_at, issues: problems
+          });
+        }
+        return Response.json({
+          success: true, checked: all.length, issueCount: issues.length,
+          educationOrders: (education.results || []).length,
+          rechargePinOrders: (recharge.results || []).length,
+          issues
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME PIN service integrity check error:", error);
+        return jsonError("Unable to run the Exam and Recharge PIN supplier check.", 500);
+      }
+    }
+
     // CUSTOMER BILL ORDER HISTORY
     if (path === "/api/customer/direct-bills/orders" && method === "GET") {
       try{
