@@ -5038,30 +5038,52 @@ export default {
         const admin = await requireAdmin(request, env);
         if (!admin) return jsonError("Administrator access required.", 403);
 
-        const duplicates = await env.DB.prepare(`
-          SELECT flutterwave_transaction_id AS transaction_id,
-                 COUNT(*) AS record_count,
-                 GROUP_CONCAT(source || ':' || record_id, ' | ') AS records
-          FROM (
-            SELECT flutterwave_transaction_id, 'wallet_funding_payments' AS source, id AS record_id
-            FROM wallet_funding_payments
-            WHERE provider = 'flutterwave'
-              AND flutterwave_transaction_id IS NOT NULL
-              AND TRIM(flutterwave_transaction_id) <> ''
-            UNION ALL
-            SELECT flutterwave_transaction_id, 'customer_order_payments' AS source, id AS record_id
-            FROM customer_order_payments
-            WHERE provider = 'flutterwave'
-              AND flutterwave_transaction_id IS NOT NULL
-              AND TRIM(flutterwave_transaction_id) <> ''
-          )
-          GROUP BY flutterwave_transaction_id
-          HAVING COUNT(*) > 1
-          ORDER BY record_count DESC
-          LIMIT 100
-        `).all();
+        const duplicateSourceSql = `
+          SELECT flutterwave_transaction_id, id
+          FROM wallet_funding_payments
+          WHERE provider = 'flutterwave'
+            AND flutterwave_transaction_id IS NOT NULL
+            AND TRIM(flutterwave_transaction_id) <> ''
+          UNION ALL
+          SELECT flutterwave_transaction_id, id
+          FROM customer_order_payments
+          WHERE provider = 'flutterwave'
+            AND flutterwave_transaction_id IS NOT NULL
+            AND TRIM(flutterwave_transaction_id) <> ''
+        `;
 
-        const [walletTotals, orderTotals] = await Promise.all([
+        const [duplicates, duplicateTotals, walletTotals, orderTotals] = await Promise.all([
+          env.DB.prepare(`
+            SELECT flutterwave_transaction_id AS transaction_id,
+                   COUNT(*) AS record_count,
+                   GROUP_CONCAT(source || ':' || record_id, ' | ') AS records
+            FROM (
+              SELECT flutterwave_transaction_id, 'wallet_funding_payments' AS source, id AS record_id
+              FROM wallet_funding_payments
+              WHERE provider = 'flutterwave'
+                AND flutterwave_transaction_id IS NOT NULL
+                AND TRIM(flutterwave_transaction_id) <> ''
+              UNION ALL
+              SELECT flutterwave_transaction_id, 'customer_order_payments' AS source, id AS record_id
+              FROM customer_order_payments
+              WHERE provider = 'flutterwave'
+                AND flutterwave_transaction_id IS NOT NULL
+                AND TRIM(flutterwave_transaction_id) <> ''
+            )
+            GROUP BY flutterwave_transaction_id
+            HAVING COUNT(*) > 1
+            ORDER BY record_count DESC
+            LIMIT 100
+          `).all(),
+          env.DB.prepare(`
+            SELECT COUNT(*) AS total_duplicate_groups
+            FROM (
+              SELECT flutterwave_transaction_id
+              FROM (${duplicateSourceSql})
+              GROUP BY flutterwave_transaction_id
+              HAVING COUNT(*) > 1
+            )
+          `).first(),
           env.DB.prepare(`
             SELECT COUNT(*) AS total,
                    SUM(CASE WHEN provider = 'flutterwave' AND status = 'successful' THEN 1 ELSE 0 END) AS successful,
@@ -5082,7 +5104,9 @@ export default {
           success: true,
           readOnly: true,
           duplicateTransactionIds: duplicates.results || [],
-          duplicateCount: (duplicates.results || []).length,
+          duplicateCount: Number(duplicateTotals?.total_duplicate_groups || 0),
+          duplicateResultsReturned: (duplicates.results || []).length,
+          duplicateResultsLimit: 100,
           walletFundingPayments: walletTotals || {},
           marketplacePayments: orderTotals || {},
           uniqueIndexesNotApplied: true,
