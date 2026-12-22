@@ -335,12 +335,12 @@ th,td{padding:14px 12px;line-height:1.5}
   <section id="defaultRate" class="section">
     <div class="panel rate-panel">
       <h2>Default Commission Rate</h2>
-      <p class="rate-help">This rate applies when no matching vendor, service or category override exists. The initial FAME rate is 2%.</p>
+      <p class="rate-help">Default commission is paused while FAME pricing is being finalised. The previously saved default rate is retained for reference but is not applied to new marketplace orders. Supplier/network discounts are separate from FAME commission.</p>
       <div class="field">
         <label for="defaultRateValue">Default commission percentage</label>
-        <input id="defaultRateValue" type="number" min="0" max="100" step="0.01" placeholder="2">
+        <input id="defaultRateValue" type="number" min="0" max="100" step="0.01" placeholder="Paused" disabled>
       </div>
-      <button class="gold" onclick="saveRate('default','all','defaultRateValue')">Save Default Rate</button>
+      <button class="gold" type="button" disabled>Default Rate Paused</button>
     </div>
     <div class="panel">
       <h3>Saved Default Rate</h3>
