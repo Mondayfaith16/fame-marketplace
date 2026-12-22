@@ -122,6 +122,7 @@ main{padding-top:28px}
 <a href="?page=transactions" onclick="closeDashboardMenu()">Transactions</a>
 <a href="?page=wallet" onclick="closeDashboardMenu()">Wallet & Withdrawals</a>
 <a href="?page=commissions" onclick="closeDashboardMenu()">Commissions</a>
+<a href="?page=referrals" onclick="closeDashboardMenu()">Refer & Earn</a>
 <a href="?page=profile" onclick="closeDashboardMenu()">Business Profile</a>
 <a href="?page=api" onclick="closeDashboardMenu()">FAME API</a>
 <a href="?page=support" onclick="closeDashboardMenu()">Support</a>
@@ -433,6 +434,23 @@ main{padding-top:28px}
 <div id="vendorSupportTicketsMessage" class="notice">Loading your support requests...</div>
 <div id="vendorSupportTicketsList"></div>
 </section>
+<section class="section" id="referralsSection" hidden>
+<h2>Refer & Earn</h2>
+<p>Invite customers and vendors to FAME using your personal referral link. Vendor referrals must pass FAME verification before they can qualify. Referral rewards are not yet activated.</p>
+<div class="grid">
+<div class="panel"><div class="small">Total Sign-ups</div><div class="stat-number" id="vendorReferralTotal">—</div></div>
+<div class="panel"><div class="small">Pending</div><div class="stat-number" id="vendorReferralPending">—</div></div>
+<div class="panel"><div class="small">Qualified</div><div class="stat-number" id="vendorReferralQualified">—</div></div>
+</div>
+<div class="panel">
+<label for="vendorReferralCode">Your referral code</label><input id="vendorReferralCode" type="text" readonly>
+<label for="vendorReferralLink">Your referral link</label><input id="vendorReferralLink" type="url" readonly>
+<button class="gold-btn" id="copyVendorReferralLink" type="button">Copy Referral Link</button>
+<div class="notice" id="vendorReferralMessage" role="status">Loading referral details...</div>
+</div>
+<div class="panel"><h3>People You Invited</h3><div id="vendorReferralList" class="notice">Loading referrals...</div></div>
+</section>
+
 </main>
 
 <footer><img class="fame-crown" src="/file_00000000e7648210aab9a6b38d605fe2.png?v=2" alt=""> FAME — EXCELLENCE WITHOUT LIMITS.</footer>
@@ -1126,6 +1144,37 @@ alert(error.message||"Unable to sign out. Please try again.");
 }
 }
 
+async function loadVendorReferrals(){
+ const message=$("vendorReferralMessage"), list=$("vendorReferralList");
+ if(!message||!list)return;
+ try{
+  const data=await apiRequest("/api/vendor/referrals");
+  $("vendorReferralTotal").textContent=String(data.totalReferrals||0);
+  $("vendorReferralPending").textContent=String(data.pendingReferrals||0);
+  $("vendorReferralQualified").textContent=String(data.qualifiedReferrals||0);
+  $("vendorReferralCode").value=data.referralCode||"";
+  $("vendorReferralLink").value=data.referralLink||"";
+  message.textContent=data.rewardStatus||"Referral details loaded.";
+  list.replaceChildren();
+  const referrals=Array.isArray(data.referrals)?data.referrals:[];
+  if(!referrals.length){list.textContent="You have not invited anyone yet.";return;}
+  referrals.forEach(item=>{
+   const row=document.createElement("div");row.className="order-card";
+   const name=document.createElement("strong");name.textContent=item.name||"FAME member";
+   const type=document.createElement("p");type.textContent="Account: "+(item.accountType||"—");
+   const status=document.createElement("p");status.textContent="Referral status: "+(item.status||"pending");
+   if(item.accountType==="vendor")status.textContent+=" | Vendor verification: "+(item.vendorVerificationStatus||"pending");
+   row.append(name,type,status);list.appendChild(row);
+  });
+ }catch(error){message.textContent=error.message||"Unable to load referral details.";list.textContent="Please try again later.";}
+}
+$("copyVendorReferralLink")?.addEventListener("click",async()=>{
+ const field=$("vendorReferralLink"), message=$("vendorReferralMessage");
+ if(!field?.value)return;
+ try{await navigator.clipboard.writeText(field.value);message.textContent="Your referral link has been copied.";}
+ catch(error){field.select();message.textContent="Select and copy your referral link.";}
+});
+
 function showVendorPage(page) {
 const pages = {
  overview:"overviewSection", services:"servicesSection", electricity:"electricitySection",
@@ -1133,7 +1182,7 @@ const pages = {
  "recharge-pins":"vendorRechargePinsSection", "gift-cards":"vendorGiftCardsSection",
  travel:"vendorTravelSection", "airtime-to-cash":"vendorAirtimeCashSection", "pos-agents":"vendorPosAgentsSection", "data-prices":"fameDataPricesSection",
  orders:"ordersSection", transactions:"transactionsSection", wallet:"walletSection",
- commissions:"commissionSection", profile:"profileSection", api:"apiSection", support:"supportSection"
+ commissions:"commissionSection", referrals:"referralsSection", profile:"profileSection", api:"apiSection", support:"supportSection"
 };
 const target = pages[page] || pages.overview;
 document.querySelectorAll("main > section").forEach(section => {
@@ -1151,6 +1200,7 @@ document.title = "FAME Vendor - " + (page || "Overview").replaceAll("-"," ").rep
 }
 const vendorPage = new URLSearchParams(location.search).get("page") || "overview";
 showVendorPage(vendorPage);
+if(vendorPage==="referrals")loadVendorReferrals();
 window.addEventListener("popstate", () => {
   showVendorPage(new URLSearchParams(location.search).get("page") || "overview");
 });
