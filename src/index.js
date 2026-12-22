@@ -5704,6 +5704,7 @@ export default {
     if (path === "/api/admin/wallets/integrity" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await ensurePayoutBankTables(env);
         const [wallets, ledgerIssues, platform] = await Promise.all([
           env.DB.prepare(`
             SELECT w.id AS wallet_id, w.user_id, w.currency, w.status AS wallet_status,
