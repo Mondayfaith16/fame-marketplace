@@ -1150,7 +1150,7 @@ async function loadVendorSupportTickets(){
   if(!tickets.length){message.textContent="You have not submitted any support requests yet.";list.innerHTML="";return}
   message.textContent="Your latest support requests are shown below.";
   list.innerHTML=tickets.map(function(ticket){
-   return '<article class="panel"><h4>'+walletSafe(ticket.subject)+'</h4><p>'+walletSafe(ticket.message)+'</p><p><strong>Status:</strong> '+walletSafe(readableStatus(ticket.status))+'</p>'+(ticket.admin_reply?'<div class="notice"><strong>FAME Support Reply</strong><p>'+walletSafe(ticket.admin_reply)+'</p><small>Replied: '+walletSafe(formatDate(ticket.replied_at))+'</small></div>':'')+'<small>Submitted: '+walletSafe(formatDate(ticket.created_at))+'</small></article>';
+   return '<article class="panel"><h4>'+walletSafe(ticket.subject)+'</h4><small>Support reference: '+walletSafe(ticket.id||"Unavailable")+'</small><p>'+walletSafe(ticket.message)+'</p><p><strong>Status:</strong> '+walletSafe(readableStatus(ticket.status))+'</p>'+(ticket.admin_reply?'<div class="notice"><strong>FAME Support Reply</strong><p>'+walletSafe(ticket.admin_reply)+'</p><small>Replied: '+walletSafe(formatDate(ticket.replied_at))+'</small></div>':'')+'<small>Submitted: '+walletSafe(formatDate(ticket.created_at))+'</small></article>';
   }).join("");
  }catch(error){message.textContent=error.message||"Unable to load your support requests."}
 }
@@ -1162,7 +1162,7 @@ $("vendorSupportForm").addEventListener("submit",async function(event){
  button.disabled=true;button.textContent="Submitting...";notice.textContent="";
  try{
   const data=await apiRequest("/api/customer/support-tickets",{method:"POST",body:JSON.stringify({subject,message})});
-  notice.textContent=data.message||"Your support request has been submitted.";
+  notice.textContent=(data.message||"Your support request has been submitted.")+(data.ticketId?" Support reference: "+data.ticketId:"");
   $("vendorSupportForm").reset();
   await loadVendorSupportTickets();
  }catch(error){notice.textContent=error.message||"Unable to submit your support request."}
