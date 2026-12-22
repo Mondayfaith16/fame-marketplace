@@ -304,7 +304,7 @@ footer {
       >
     </div>
 
-    <label for="password">Create Password</label>
+    <label for="referralCode">Referral Code (Optional)</label>\n    <input type="text" id="referralCode" maxlength="30" placeholder="Enter a referral code if you have one">\n    <small class="field-note">If someone invited you to FAME, enter their code here.</small>\n\n    <label for="password">Create Password</label>
     <input
       type="password"
       id="password"
@@ -379,7 +379,7 @@ function showMessage(text, type) {
   message.className = "message " + type;
 }
 
-accountType.addEventListener("change", updateBusinessFields);
+accountType.addEventListener("change", updateBusinessFields);\nconst referralInput = document.getElementById("referralCode");\nconst referralFromLink = new URLSearchParams(window.location.search).get("ref");\nif (referralFromLink && /^[A-Z0-9]{4,30}$/i.test(referralFromLink)) referralInput.value = referralFromLink.toUpperCase();
 
 form.addEventListener("submit", async function(event) {
   event.preventDefault();
@@ -393,7 +393,7 @@ form.addEventListener("submit", async function(event) {
   const country = document.getElementById("country").value;
   const selectedAccountType = accountType.value;
   const password = document.getElementById("password").value;
-  const confirmPassword = document.getElementById("confirmPassword").value;
+  const confirmPassword = document.getElementById("confirmPassword").value;\n  const referralCode = document.getElementById("referralCode").value.trim().toUpperCase();
 
   if (!fullName || !email || !phone || !country) {
     showMessage("Please complete all required fields.", "error");
