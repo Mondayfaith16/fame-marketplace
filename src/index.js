@@ -6292,8 +6292,8 @@ export default {
         }
         const rows=await env.DB.prepare(`
           SELECT id,service_type,provider,account_number,account_type,subscriber_name,
-                 package_name,subscription_type,amount_kobo,status,supplier_result,failure_reason,
-                 created_at,fulfilled_at
+                 package_name,subscription_type,amount_kobo,status,payment_reference,
+                 supplier_result,failure_reason,created_at,fulfilled_at
           FROM fame_direct_bill_orders WHERE user_id=?
           ORDER BY created_at DESC LIMIT 100
         `).bind(user.id).all();
