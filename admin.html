@@ -964,12 +964,19 @@ async function runPaymentIntegrityCheck(){
     const missing=Number(wallet.successful_without_transaction_id||0)+Number(marketplace.successful_without_transaction_id||0);
     message.textContent=duplicates.length===0&&missing===0
       ?"No duplicate Flutterwave transaction IDs or successful records missing transaction IDs were found in this check."
-      :"Review required: the report found duplicate IDs or successful records missing transaction IDs. Do not enable unique indexes until these records are investigated.";
+      :"Review required: the report found duplicate IDs or successful records missing transaction IDs. Investigate these records before proceeding.";
+    if(duplicates.length===0&&missing===0&&d.uniqueIndexesNotApplied){
+      message.textContent+=" Required database unique indexes are still missing.";
+      message.className="notice";
+    }
     message.className=duplicates.length===0&&missing===0?"notice success":"notice";
     $("paymentIntegrityTotals").textContent=
       "Wallet funding: "+Number(wallet.total||0)+" records; "+Number(wallet.successful||0)+" successful; "+Number(wallet.successful_without_transaction_id||0)+" successful missing IDs. "+
       "Marketplace payments: "+Number(marketplace.total||0)+" records; "+Number(marketplace.successful||0)+" successful; "+Number(marketplace.successful_without_transaction_id||0)+" successful missing IDs. "+
-      "Duplicate transaction ID groups: "+Number(d.duplicateCount||0)+". Database unique indexes have not been applied.";
+      "Duplicate transaction ID groups: "+Number(d.duplicateCount||0)+". "+
+      (d.uniqueIndexesNotApplied
+        ? "Missing database unique indexes: "+(d.missingUniqueIndexes||[]).join(", ")+". "
+        : "Both database unique indexes are applied.");
   }catch(e){
     message.textContent=e.message||"Unable to run the integrity check.";
     message.className="notice";
