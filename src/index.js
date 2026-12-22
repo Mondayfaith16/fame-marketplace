@@ -7005,17 +7005,18 @@ export default {
             INSERT INTO admin_audit_logs
               (id, admin_user_id, action, target_type, target_id, details)
             SELECT ?, ?, ?, 'withdrawal', ?, ?
-            WHERE EXISTS (
-              SELECT 1 FROM withdrawal_requests w
-              INNER JOIN wallet_transactions wt
-                ON wt.wallet_id = w.wallet_id
-               AND wt.user_id = w.user_id
-               AND wt.transaction_type = 'withdrawal'
-               AND wt.amount_kobo = w.amount_kobo
-               AND wt.status = 'successful'
-               AND wt.reference = ?
-              WHERE w.id = ? AND w.status = 'paid' AND w.payout_reference = ?
-            )
+            WHERE changes() = 1
+              AND EXISTS (
+                SELECT 1 FROM withdrawal_requests w
+                INNER JOIN wallet_transactions wt
+                  ON wt.wallet_id = w.wallet_id
+                 AND wt.user_id = w.user_id
+                 AND wt.transaction_type = 'withdrawal'
+                 AND wt.amount_kobo = w.amount_kobo
+                 AND wt.status = 'successful'
+                 AND wt.reference = ?
+                WHERE w.id = ? AND w.status = 'paid' AND w.payout_reference = ?
+              )
           `).bind(
             crypto.randomUUID(), user.id,
             withdrawal.account_type === "customer" ? "customer_withdrawal_paid" : "vendor_withdrawal_paid",
