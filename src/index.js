@@ -4884,7 +4884,11 @@ export default {
           return jsonError("Fulfilment records need attention. Please contact FAME support.", 500);
         }
 
-        await createFameNotification(env, order.customer_user_id, "order_fulfilled", "Order fulfilled", "Your marketplace order has been marked as fulfilled by the vendor.", orderId);
+        try {
+          await createFameNotification(env, order.customer_user_id, "order_fulfilled", "Order fulfilled", "Your marketplace order has been marked as fulfilled by the vendor.", orderId);
+        } catch (notificationError) {
+          console.error("FAME fulfilment notification error; fulfilment remains saved:", notificationError);
+        }
         return Response.json({
           success: true,
           orderId,
