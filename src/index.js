@@ -7189,6 +7189,7 @@ export default {
                    WHERE wallet_check.id = w.wallet_id
                      AND wallet_check.user_id = w.user_id
                      AND wallet_check.currency = 'NGN'
+                     AND wallet_check.status = 'active'
                  ) THEN 1 ELSE 0 END AS wallet_is_valid
           FROM withdrawal_requests w
           INNER JOIN users u ON u.id = w.user_id
@@ -7206,6 +7207,24 @@ export default {
               !String(withdrawal.account_name || "").trim() ||
               !String(withdrawal.account_number_encrypted || "").trim()) {
             return jsonError("Saved payout bank details are incomplete. Do not approve this request.", 409);
+          }
+          if (!env.FAME_BANK_ENCRYPTION_KEY) {
+            return jsonError("Secure bank details verification is unavailable. Do not approve this request.", 503);
+          }
+          try {
+            const keyBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.FAME_BANK_ENCRYPTION_KEY));
+            const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["decrypt"]);
+            const combined = Uint8Array.from(atob(withdrawal.account_number_encrypted), character => character.charCodeAt(0));
+            if (combined.length < 29) throw new Error("Encrypted account number is incomplete");
+            const plaintext = await crypto.subtle.decrypt(
+              { name: "AES-GCM", iv: combined.slice(0, 12) },
+              key,
+              combined.slice(12)
+            );
+            const accountNumber = new TextDecoder().decode(plaintext);
+            if (!/^\\d{10}$/.test(accountNumber)) throw new Error("Account number is invalid");
+          } catch (error) {
+            return jsonError("Saved payout bank details could not be securely verified. Do not approve this request.", 409);
           }
         }
         const status = decision === "approve" ? "approved" : "rejected";
