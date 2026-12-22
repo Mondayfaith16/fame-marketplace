@@ -889,9 +889,9 @@ function updateGiftCardAction() {
   document.getElementById("giftCardBuyNote").hidden = selling;
   document.getElementById("giftCardSellNote").hidden = !selling;
   updateGiftCardSummary();
+}
 document.getElementById("giftCardContinueButton")?.addEventListener("click",submitGiftCardRequest);
 loadGiftCardRequests();
-}
 document.getElementById("giftCardAction").addEventListener("change", updateGiftCardAction);
 ["giftCardBrand","giftCardRegion","giftCardDenomination","giftCardQuantity"].forEach(id=>{
   const element=document.getElementById(id);
