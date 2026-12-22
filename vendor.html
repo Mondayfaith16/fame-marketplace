@@ -557,6 +557,17 @@ return product.rejected_by_admin===true||Number(product.rejected_by_admin)===1;
 function walletSafe(value){
  return String(value??"").replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]});
 }
+function withdrawalStatusLabel(status){
+ const labels={
+  pending:"Received — awaiting FAME review",
+  approved:"Approved — awaiting payout",
+  processing:"Payout being processed",
+  paid:"Paid — transfer recorded",
+  rejected:"Declined — reserved funds released",
+  failed:"Payout failed — contact FAME Support"
+ };
+ return labels[String(status||"").toLowerCase()]||"Status needs review";
+}
 async function loadVendorWallet(){
  try{
   const d=await apiRequest("/api/vendor/wallet");
@@ -567,7 +578,7 @@ async function loadVendorWallet(){
   if(d.payoutAccount && $("vendorBankName").options.length>1) $("vendorBankName").value=d.payoutAccount.bankName;
   const savedAccounts=d.payoutAccounts||[];
   $("vendorWithdrawalBankAccount").innerHTML=savedAccounts.map(function(x){return '<option value="' + walletSafe(x.id) + '"' + (x.isDefault ? ' selected' : '') + '>' + walletSafe(x.bankName) + ' — ' + walletSafe(x.accountName) + (x.isDefault ? ' (Default)' : '') + '</option>';}).join('') || '<option value="">Save a bank account first</option>';
-  $("vendorWithdrawalRows").innerHTML=(d.withdrawals||[]).map(function(x){return "<tr><td>"+formatKobo(x.amount_kobo)+"</td><td>"+walletSafe(x.bank_name)+"</td><td>"+walletSafe(readableStatus(x.status))+"</td><td>"+formatDate(x.created_at)+"</td><td>"+walletSafe(x.payout_reference||"—")+"</td></tr>"}).join("")||"<tr><td colspan='5'>No withdrawal requests yet.</td></tr>";
+  $("vendorWithdrawalRows").innerHTML=(d.withdrawals||[]).map(function(x){return "<tr><td>"+formatKobo(x.amount_kobo)+"</td><td>"+walletSafe(x.bank_name)+"</td><td>"+walletSafe(withdrawalStatusLabel(x.status))+"</td><td>"+formatDate(x.created_at)+"</td><td>"+walletSafe(x.payout_reference||"—")+"</td></tr>"}).join("")||"<tr><td colspan='5'>No withdrawal requests yet.</td></tr>";
   $("vendorWalletRows").innerHTML=(d.transactions||[]).map(function(x){return "<tr><td>"+walletSafe(readableStatus(x.transaction_type))+"</td><td>"+formatKobo(x.amount_kobo)+"</td><td>"+walletSafe(readableStatus(x.status))+"</td><td>"+formatDate(x.created_at)+"</td><td>"+walletSafe(x.description||"—")+"</td></tr>"}).join("")||"<tr><td colspan='5'>No wallet transactions yet.</td></tr>";
   showMessage("vendorWalletMessage",d.verified?"Wallet updated.":"Wallet updated. Withdrawals are available after vendor verification.");
  }catch(error){showMessage("vendorWalletMessage",error.message,true)}
