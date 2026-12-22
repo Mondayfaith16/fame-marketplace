@@ -5621,6 +5621,56 @@ export default {
           `).all()
         ]);
 
+        const walletDepositMismatches = await env.DB.prepare(`
+          SELECT p.id AS payment_id, p.payment_reference, p.user_id,
+                 u.full_name AS customer_name, p.wallet_id, p.amount_kobo,
+                 p.currency, p.status AS payment_status, p.flutterwave_transaction_id,
+                 p.verified_at, p.created_at,
+                 w.id AS matched_wallet_id, w.status AS wallet_status,
+                 COALESCE(l.ledger_count, 0) AS ledger_count,
+                 l.ledger_amount_kobo, l.ledger_wallet_id,
+                 l.ledger_status,
+                 CASE
+                   WHEN u.id IS NULL THEN 'Wallet deposit references a missing customer'
+                   WHEN w.id IS NULL THEN 'Wallet deposit references a missing wallet'
+                   WHEN p.currency <> 'NGN' THEN 'Wallet deposit currency is not NGN'
+                   WHEN p.amount_kobo IS NULL OR p.amount_kobo <= 0 THEN 'Wallet deposit amount is invalid'
+                   WHEN p.status = 'successful' AND (p.flutterwave_transaction_id IS NULL OR TRIM(p.flutterwave_transaction_id) = '') THEN 'Successful deposit has no Flutterwave transaction ID'
+                   WHEN p.status = 'successful' AND COALESCE(l.ledger_count, 0) = 0 THEN 'Successful payment has no successful wallet deposit ledger entry'
+                   WHEN p.status = 'successful' AND COALESCE(l.ledger_count, 0) > 1 THEN 'Multiple successful wallet ledger entries match this deposit'
+                   WHEN p.status = 'successful' AND (l.ledger_amount_kobo <> p.amount_kobo OR l.ledger_wallet_id <> p.wallet_id) THEN 'Wallet ledger amount or wallet does not match the payment'
+                   WHEN p.status <> 'successful' AND COALESCE(l.ledger_count, 0) > 0 THEN 'Wallet ledger is credited although payment is not successful'
+                   WHEN p.status = 'pending' AND p.created_at < datetime('now', '-24 hours') THEN 'Wallet funding payment has remained pending for over 24 hours'
+                   WHEN p.status NOT IN ('pending','successful','failed','cancelled','reversed') THEN 'Wallet funding payment has an unrecognised status'
+                   ELSE 'Review required'
+                 END AS mismatch_reason
+          FROM wallet_funding_payments p
+          LEFT JOIN users u ON u.id = p.user_id
+          LEFT JOIN wallets w ON w.id = p.wallet_id AND w.user_id = p.user_id
+          LEFT JOIN (
+            SELECT user_id, reference, COUNT(*) AS ledger_count,
+                   MAX(amount_kobo) AS ledger_amount_kobo,
+                   MAX(wallet_id) AS ledger_wallet_id,
+                   MAX(status) AS ledger_status
+            FROM wallet_transactions
+            WHERE transaction_type = 'deposit' AND status = 'successful'
+            GROUP BY user_id, reference
+          ) l ON l.user_id = p.user_id
+             AND l.reference = 'FAME-WALLET-DEPOSIT-' || p.payment_reference
+          WHERE u.id IS NULL OR w.id IS NULL
+             OR p.currency <> 'NGN' OR p.amount_kobo IS NULL OR p.amount_kobo <= 0
+             OR (p.status = 'successful' AND (
+                  p.flutterwave_transaction_id IS NULL OR TRIM(p.flutterwave_transaction_id) = ''
+                  OR COALESCE(l.ledger_count, 0) <> 1
+                  OR l.ledger_amount_kobo <> p.amount_kobo
+                  OR l.ledger_wallet_id <> p.wallet_id
+                ))
+             OR (p.status <> 'successful' AND COALESCE(l.ledger_count, 0) > 0)
+             OR (p.status = 'pending' AND p.created_at < datetime('now', '-24 hours'))
+             OR p.status NOT IN ('pending','successful','failed','cancelled','reversed')
+          ORDER BY p.created_at DESC
+          LIMIT 300
+        `).all();
         const indexRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_wallet_funding_flutterwave_id_unique', 'idx_customer_order_flutterwave_id_unique')").all();
         const appliedIndexNames = new Set((indexRows.results || []).map(row => row.name));
         const requiredUniqueIndexes = ['idx_wallet_funding_flutterwave_id_unique', 'idx_customer_order_flutterwave_id_unique'];
@@ -5640,6 +5690,8 @@ export default {
           missingUniqueIndexes,
           orderPaymentMismatches: orderPaymentMismatches.results || [],
           orderPaymentMismatchCount: (orderPaymentMismatches.results || []).length,
+          walletDepositMismatches: walletDepositMismatches.results || [],
+          walletDepositMismatchCount: (walletDepositMismatches.results || []).length,
           message: "Read-only integrity report. No payment, wallet, order or database records were changed."
         }, { headers: privateHeaders() });
       } catch (error) {
