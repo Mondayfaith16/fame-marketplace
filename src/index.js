@@ -7973,6 +7973,19 @@ export default {
         if (Number(results[0]?.meta?.changes || 0) !== 1 || Number(results[1]?.meta?.changes || 0) !== 1) {
           return jsonError("The withdrawal decision could not be confirmed. Refresh and check its status.", 409);
         }
+        try {
+          await createFameNotification(
+            env, withdrawal.user_id,
+            decision === "approve" ? "withdrawal_approved" : "withdrawal_rejected",
+            decision === "approve" ? "Withdrawal approved" : "Withdrawal request declined",
+            decision === "approve"
+              ? "Your withdrawal request has been approved and is awaiting payout. No transfer has been made yet."
+              : "Your withdrawal request was declined. The reserved amount has been released back to your available wallet balance.",
+            id
+          );
+        } catch (notificationError) {
+          console.error("FAME withdrawal decision notification error:", notificationError);
+        }
         return Response.json({
           success: true,
           message: decision === "approve"
@@ -8069,6 +8082,15 @@ export default {
         ]);
         if (Number(results[1]?.meta?.changes || 0) !== 1 || Number(results[2]?.meta?.changes || 0) !== 1) {
           return jsonError("The payout could not be reconciled with its wallet ledger and audit record. Refresh and investigate before retrying.", 409);
+        }
+        try {
+          await createFameNotification(
+            env, withdrawal.user_id, "withdrawal_paid", "Withdrawal paid",
+            "Your withdrawal has been marked as paid after the bank transfer reference was verified and matched to the FAME wallet ledger.",
+            id
+          );
+        } catch (notificationError) {
+          console.error("FAME withdrawal paid notification error:", notificationError);
         }
         return Response.json({
           success: true,
