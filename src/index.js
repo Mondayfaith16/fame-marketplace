@@ -4174,7 +4174,7 @@ export default {
             ? env.DB.prepare("SELECT bank_name, account_name, account_number_encrypted FROM vendor_payout_bank_accounts WHERE id = ? AND vendor_user_id = ? LIMIT 1").bind(requestedPayoutId, user.id).first()
             : env.DB.prepare("SELECT bank_name, account_name, account_number_encrypted FROM vendor_payout_bank_accounts WHERE vendor_user_id = ? ORDER BY is_default DESC, created_at ASC LIMIT 1").bind(user.id).first(),
           env.DB.prepare("SELECT id FROM wallets WHERE user_id = ? AND currency = 'NGN' LIMIT 1").bind(user.id).first(),
-          env.DB.prepare(`SELECT COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'vendor_earning' AND status = 'successful'),0)
+          env.DB.prepare(`SELECT COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions WHERE user_id = ? AND transaction_type IN ('vendor_earning','referral_reward') AND status = 'successful'),0)
             - COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'withdrawal' AND status = 'successful'),0)
             - COALESCE((SELECT SUM(amount_kobo) FROM withdrawal_requests WHERE user_id = ? AND status IN ('pending','approved','processing')),0) AS total`).bind(user.id, user.id, user.id).first()
         ]);
@@ -4678,7 +4678,7 @@ export default {
           qualifiedReferrals: referrals.filter(item => item.status === "qualified").length,
           referralRewardsEarnedNaira: Number(rewardTotals?.total || 0) / 100,
           referrals,
-          rewardStatus: "Referral rewards are not yet activated. Qualifying rules and reward amounts must be configured and tested before any earnings are credited."
+          rewardStatus: "Referral rewards are credited to your FAME wallet after the invited member completes the qualifying activity."
         }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME customer referrals error:", error);
@@ -4716,7 +4716,7 @@ export default {
           env.DB.prepare("SELECT COALESCE(SUM(amount_kobo),0) AS total FROM fame_referral_rewards WHERE user_id = ? AND status = 'credited'").bind(user.id).first()
         ]);
         const referrals = rows.results.map(row => ({ name: row.full_name, accountType: row.account_type, vendorVerificationStatus: row.verification_status || null, status: row.status, joinedAt: row.created_at, qualifiedAt: row.qualified_at }));
-        return Response.json({ success: true, referralCode: profile.referral_code, referralLink: new URL("/register.html?ref=" + encodeURIComponent(profile.referral_code), url.origin).toString(), vendorVerificationStatus: vendor?.verification_status || "unknown", totalReferrals: referrals.length, pendingReferrals: referrals.filter(item => item.status === "pending").length, qualifiedReferrals: referrals.filter(item => item.status === "qualified").length, referralRewardsEarnedNaira: Number(rewardTotals?.total || 0) / 100, referrals, rewardStatus: "Referral rewards are not yet activated. Vendor referrals must pass verification and the qualifying rules before rewards can be credited." }, { headers: privateHeaders() });
+        return Response.json({ success: true, referralCode: profile.referral_code, referralLink: new URL("/register.html?ref=" + encodeURIComponent(profile.referral_code), url.origin).toString(), vendorVerificationStatus: vendor?.verification_status || "unknown", totalReferrals: referrals.length, pendingReferrals: referrals.filter(item => item.status === "pending").length, qualifiedReferrals: referrals.filter(item => item.status === "qualified").length, referralRewardsEarnedNaira: Number(rewardTotals?.total || 0) / 100, referrals, rewardStatus: "Referral rewards are credited to your FAME wallet after the invited member completes the qualifying activity." }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME vendor referrals error:", error);
         return jsonError("Unable to load your referral details.", 500);
