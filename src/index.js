@@ -7181,14 +7181,20 @@ export default {
         if (adminReply !== null && (!adminReply || adminReply.length > 3000)) return jsonError("A reply must contain between 1 and 3,000 characters.");
         if (status === null && adminReply === null) return jsonError("Provide a status update or an administrator reply.");
         await ensureSupportTicketReplyColumns(env);
-        const ticket = await env.DB.prepare("SELECT id, status, subject FROM support_tickets WHERE id = ? LIMIT 1").bind(id).first();
+        const ticket = await env.DB.prepare("SELECT id, status, subject, updated_at FROM support_tickets WHERE id = ? LIMIT 1").bind(id).first();
         if (!ticket) return jsonError("Support ticket not found.");
         const details = { subject: ticket.subject, previousStatus: ticket.status, newStatus: status || ticket.status, replySent: adminReply !== null };
         const results = await env.DB.batch([
-          env.DB.prepare("UPDATE support_tickets SET status = COALESCE(?, status), admin_reply = COALESCE(?, admin_reply), replied_at = CASE WHEN ? IS NOT NULL THEN CURRENT_TIMESTAMP ELSE replied_at END, replied_by = CASE WHEN ? IS NOT NULL THEN ? ELSE replied_by END, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(status, adminReply, adminReply, adminReply, user.id, id),
-          auditInsert(env, user.id, adminReply !== null ? "support_ticket_replied" : "support_ticket_status_changed", "support_ticket", id, details)
+          env.DB.prepare("UPDATE support_tickets SET status = COALESCE(?, status), admin_reply = COALESCE(?, admin_reply), replied_at = CASE WHEN ? IS NOT NULL THEN CURRENT_TIMESTAMP ELSE replied_at END, replied_by = CASE WHEN ? IS NOT NULL THEN ? ELSE replied_by END, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = ? AND updated_at = ?").bind(status, adminReply, adminReply, adminReply, user.id, id, ticket.status, ticket.updated_at),
+          env.DB.prepare(`
+            INSERT INTO admin_audit_logs (id, admin_user_id, action, target_type, target_id, details)
+            SELECT ?, ?, ?, 'support_ticket', ?, ?
+            WHERE changes() = 1
+          `).bind(crypto.randomUUID(), user.id, adminReply !== null ? "support_ticket_replied" : "support_ticket_status_changed", id, JSON.stringify(details))
         ]);
-        if (Number(results[0]?.meta?.changes || 0) !== 1) return jsonError("The support ticket could not be updated.", 409);
+        if (Number(results[0]?.meta?.changes || 0) !== 1 || Number(results[1]?.meta?.changes || 0) !== 1) {
+          return jsonError("This support ticket was updated elsewhere. Refresh it before making another change.", 409);
+        }
         return Response.json({ success: true, message: adminReply !== null ? "Reply saved and visible to the account holder." : "Support ticket status updated.", status: status || ticket.status }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME support ticket status update error:", error);
