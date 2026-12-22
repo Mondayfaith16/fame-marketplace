@@ -2642,7 +2642,13 @@ document.getElementById("signOutButton").addEventListener("click", async functio
 });
 
 function supportStatusLabel(status) {
-  return String(status || "open").replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+  const labels = {
+    open: "Received — awaiting review",
+    in_progress: "Being reviewed by FAME Support",
+    resolved: "Resolved",
+    closed: "Closed"
+  };
+  return labels[String(status || "open")] || "Status update pending";
 }
 
 async function loadSupportTickets() {
