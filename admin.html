@@ -630,7 +630,7 @@ th,td{padding:14px 12px;line-height:1.5}
   <section id="withdrawalIntegrity" class="section">
     <div class="panel">
       <h2>Withdrawal and Payout Integrity</h2>
-      <div class="notice">Read-only check. This report flags mismatches between withdrawal status, payout references and wallet ledger entries. It does not change balances or transfer money.</div>
+      <div class="notice">Read-only check. This report flags mismatches between withdrawal status, payout references and wallet ledger entries, including duplicate successful wallet debits for one paid withdrawal. It does not change balances or transfer money.</div>
       <button onclick="loadWithdrawalIntegrity()">Run withdrawal integrity check</button>
       <p id="withdrawalIntegritySummary" class="muted">Run the check to review up to 500 recent customer and vendor withdrawals.</p>
       <div class="table-wrap"><table id="withdrawalIntegrityTable"><thead><tr><th>Withdrawal ID</th><th>Account</th><th>Status</th><th>Amount</th><th>Transfer Reference</th><th>Issues</th></tr></thead><tbody></tbody></table></div>
