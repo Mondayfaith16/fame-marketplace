@@ -280,6 +280,19 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="table-wrap"><table id="walletFundingPaymentTable"><thead><tr><th>Payment Reference</th><th>Customer</th><th>Provider</th><th>Amount</th><th>Status</th><th>Verified At</th><th>Created</th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="panel">
+      <h2>Customer and Vendor Wallet Balance Audit</h2>
+      <p class="muted">Read-only ledger-derived balances, outstanding withdrawal reservations, inactive or unsupported wallets, and malformed or incorrectly linked ledger entries. These figures are not proof of bank settlement. Nothing is credited, debited or paid by this report.</p>
+      <div class="toolbar"><button type="button" onclick="runWalletBalanceAudit()">Run wallet balance audit</button></div>
+      <p id="walletBalanceAuditMessage" class="notice">Run the audit to inspect customer and vendor wallet records.</p>
+      <div id="walletBalanceAuditTotals" class="muted"></div>
+      <h3>Wallet balances requiring review</h3>
+      <div class="table-wrap"><table id="walletBalanceAuditTable"><thead><tr><th>Account</th><th>Wallet</th><th>Currency</th><th>Ledger Net</th><th>Reserved</th><th>Available</th><th>Issue</th></tr></thead><tbody><tr><td colspan="7">Not checked yet.</td></tr></tbody></table></div>
+      <h3>Ledger entries requiring review</h3>
+      <div class="table-wrap"><table id="walletLedgerAuditTable"><thead><tr><th>Account</th><th>Type</th><th>Amount</th><th>Status</th><th>Reference</th><th>Issue</th></tr></thead><tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody></table></div>
+      <h3>FAME revenue wallet summary</h3>
+      <p id="platformWalletAuditSummary" class="muted">Not checked yet.</p>
+    </div>
+    <div class="panel">
       <h2>Wallet Ledger</h2>
       <p class="muted">Read-only record of successful, pending and failed wallet movements. This is the wallet transaction ledger, not a bank statement or proof of external settlement.</p>
       <div class="toolbar"><input placeholder="Search wallet ledger..." oninput="filterTable('walletLedgerTable',this.value)"><button onclick="loadTransactions()">Refresh</button></div>
@@ -1059,6 +1072,31 @@ async function runPaymentIntegrityCheck(){
     message.className="notice";
     setRows("paymentIntegrityTable",'<tr><td colspan="3">Check failed. No records were changed.</td></tr>');
     showMessage(message.textContent,"error");
+  }
+}
+
+async function runWalletBalanceAudit(){
+  const message=$("walletBalanceAuditMessage");
+  message.textContent="Checking customer and vendor wallet ledgers...";
+  message.className="notice";
+  setRows("walletBalanceAuditTable",'<tr><td colspan="7">Checking...</td></tr>');
+  setRows("walletLedgerAuditTable",'<tr><td colspan="6">Checking...</td></tr>');
+  try{
+    const d=await api("/api/admin/wallets/integrity");
+    const wallets=d.flaggedWallets||[];
+    const ledger=d.ledgerIssues||[];
+    setRows("walletBalanceAuditTable",wallets.map(x=>`<tr><td>${esc((x.full_name||x.user_id)+" · "+(x.account_type||"unknown"))}</td><td>${esc(x.wallet_id)}</td><td>${esc(x.currency)}</td><td>${money(x.ledger_net_kobo)}</td><td>${money(x.reserved_withdrawals_kobo)}</td><td>${money(x.available_kobo)}</td><td>${esc(x.review_reason)}</td></tr>`).join("")||'<tr><td colspan="7">No wallet-level issues found in the returned records.</td></tr>');
+    setRows("walletLedgerAuditTable",ledger.map(x=>`<tr><td>${esc((x.full_name||x.user_id)+" · "+(x.account_type||"unknown"))}</td><td>${esc(x.transaction_type)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${esc(x.reference)}</td><td>${esc(x.review_reason)}</td></tr>`).join("")||'<tr><td colspan="6">No malformed or incorrectly linked ledger entries found in the returned records.</td></tr>');
+    const p=d.platform||{};
+    $("platformWalletAuditSummary").textContent="Credits: "+money(p.credits_kobo)+" · Debits: "+money(p.debits_kobo)+" · Reserved withdrawals: "+money(p.reserved_kobo)+" · Ledger-derived available: "+money(p.available_kobo)+". This is not bank settlement confirmation.";
+    $("walletBalanceAuditTotals").textContent="Wallets checked: "+Number(d.walletCount||0)+" · Wallets flagged: "+Number(d.flaggedWalletCount||0)+" · Ledger entries flagged: "+Number(d.ledgerIssueCount||0)+". Reports are limited to the latest 500 wallets and 300 ledger issues.";
+    message.textContent=wallets.length===0&&ledger.length===0?"No wallet-level or ledger-integrity issues were found in the returned records.":"Review required: wallet or ledger records were flagged. Investigate before enabling payouts.";
+    message.className=wallets.length===0&&ledger.length===0?"notice success":"notice";
+  }catch(e){
+    message.textContent=e.message||"Unable to run the wallet balance audit.";
+    message.className="notice";
+    setRows("walletBalanceAuditTable",'<tr><td colspan="7">Audit failed. No records were changed.</td></tr>');
+    setRows("walletLedgerAuditTable",'<tr><td colspan="6">Audit failed. No records were changed.</td></tr>');
   }
 }
 
