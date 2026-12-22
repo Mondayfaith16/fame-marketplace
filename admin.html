@@ -330,7 +330,9 @@ th,td{padding:14px 12px;line-height:1.5}
       <h2>Airtime & Data Orders</h2>
       <div class="notice">Review customer Airtime and Data orders and supplier delivery results. Supplier costs and API credentials are not shown here. A refund is only marked complete after the actual transfer is made and its reference is entered.</div>
       <div class="toolbar"><input placeholder="Search Airtime & Data orders..." oninput="filterTable('directVtuTable',this.value)"><button onclick="loadDirectVtuOrders()">Refresh Orders</button></div>
-      <div class="toolbar"><button onclick="registerVtuAgentWebhook()">Register Supplier Delivery Notifications</button></div>
+      <div class="toolbar"><button onclick="registerVtuAgentWebhook()">Register Supplier Delivery Notifications</button><button type="button" onclick="runDirectVtuIntegrityCheck()">Run Supplier Delivery Check</button></div>
+      <p id="directVtuIntegrityMessage" class="muted">The supplier check is read-only. It flags paid orders awaiting fulfilment, long-running supplier processing and record mismatches.</p>
+      <div class="table-wrap"><table id="directVtuIntegrityTable"><thead><tr><th>Order</th><th>Service</th><th>Status</th><th>Amount</th><th>Supplier Reference</th><th>Issues</th></tr></thead><tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody></table></div>
       <div class="table-wrap"><table id="directVtuTable"><thead><tr><th>Order</th><th>Customer</th><th>Service</th><th>Recipient</th><th>Paid Amount</th><th>Status</th><th>Supplier Reference</th><th>Failure / Refund</th><th>Action</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
@@ -1347,6 +1349,27 @@ async function registerVtuAgentWebhook(){
     showMessage(d.message);
     await loadAuditLogs();
   }catch(e){showMessage(e.message,"error")}
+}
+
+async function runDirectVtuIntegrityCheck(){
+  const message=$("directVtuIntegrityMessage");
+  if(message)message.textContent="Checking supplier delivery records...";
+  setRows("directVtuIntegrityTable",'<tr><td colspan="6">Checking...</td></tr>');
+  try{
+    const d=await api("/api/admin/direct-vtu/integrity");
+    const issues=Array.isArray(d.issues)?d.issues:[];
+    setRows("directVtuIntegrityTable",issues.map(x=>
+      '<tr><td><small>'+esc(x.id)+'</small><small>'+esc(x.updatedAt||"")+'</small></td>'+
+      '<td>'+esc(String(x.serviceType||"").toUpperCase()+" · "+String(x.network||"").toUpperCase())+'</td>'+
+      '<td>'+statusBadge(x.status)+'</td><td>'+money(x.amountKobo)+'</td>'+
+      '<td>'+esc(x.supplierTransactionId||x.supplierRequestRef||"—")+'</td>'+
+      '<td>'+x.issues.map(esc).join("<br>")+'</td></tr>'
+    ).join("")||'<tr><td colspan="6">No supplier delivery issues found in the checked records.</td></tr>');
+    if(message)message.textContent="Checked "+Number(d.checked||0)+" records. Items needing attention: "+Number(d.issueCount||0)+". Read-only check; no orders or payments were changed.";
+  }catch(e){
+    if(message)message.textContent=e.message||"Unable to run the supplier delivery check.";
+    setRows("directVtuIntegrityTable",'<tr><td colspan="6">Check failed. No records were changed.</td></tr>');
+  }
 }
 
 async function loadDirectVtuOrders(){
