@@ -1384,6 +1384,23 @@ async function loadDirectBillOrders(){
           if(result.units){const units=document.createElement("p");units.textContent="Units: "+result.units;card.appendChild(units)}
         }catch(_){}
       }
+      if(order.status==="pending_payment" && !order.payment_reference){
+        const retry=document.createElement("button");retry.className="gold-button";retry.textContent="Retry Secure Checkout";
+        retry.addEventListener("click",async()=>{
+          retry.disabled=true;retry.textContent="Preparing checkout...";
+          try{
+            const checkout=await apiRequest("/api/customer/direct-bills/checkout",{method:"POST",body:JSON.stringify({orderId:order.id})});
+            if(!checkout.checkoutUrl || !checkout.checkoutUrl.startsWith("https://")) throw new Error("Secure checkout link was not returned.");
+            window.location.assign(checkout.checkoutUrl);
+          }catch(error){
+            retry.disabled=false;retry.textContent="Retry Secure Checkout";
+            const msg=document.getElementById("electricityVerifyMessage");
+            if(msg)msg.textContent=error.message||"Unable to retry checkout.";
+          }
+        });
+        card.appendChild(retry);
+        const note=document.createElement("p");note.className="notice";note.textContent="No payment has been confirmed for this order. You can safely retry checkout.";card.appendChild(note);
+      }
       if(order.status==="processing"){
         const refresh=document.createElement("button");refresh.className="gold-button";refresh.textContent="Refresh Status";
         refresh.addEventListener("click",async()=>{refresh.disabled=true;try{await apiRequest("/api/customer/direct-bills/status",{method:"POST",body:JSON.stringify({orderId:order.id})});await loadDirectBillOrders()}catch(e){refresh.disabled=false;const msg=document.getElementById("electricityVerifyMessage");if(msg)msg.textContent=e.message||"Unable to refresh status."}});
@@ -1464,10 +1481,12 @@ async function startDirectBillCheckout(serviceType){
   }
   button.disabled=true;
   const original=button.textContent;
+  let orderCreated=false;
   button.textContent="Preparing secure checkout...";
   try{
     const created=await apiRequest("/api/customer/direct-bills/orders",{method:"POST",body:JSON.stringify(payload)});
     if(!created?.order?.id)throw new Error("The order was not created. No payment has been started.");
+    orderCreated=true;
     const checkout=await apiRequest("/api/customer/direct-bills/checkout",{method:"POST",body:JSON.stringify({orderId:created.order.id})});
     if(!checkout.checkoutUrl||!checkout.checkoutUrl.startsWith("https://"))throw new Error("Secure payment link was not returned. Please contact support before retrying.");
     window.location.assign(checkout.checkoutUrl);
@@ -1475,8 +1494,8 @@ async function startDirectBillCheckout(serviceType){
     message.textContent=error.message||"Unable to prepare bill checkout.";
     await loadDirectBillOrders();
   }finally{
-    button.disabled=true;
-    button.setAttribute("aria-disabled","true");
+    button.disabled=orderCreated;
+    button.setAttribute("aria-disabled",orderCreated?"true":"false");
     button.textContent=original;
   }
 }
