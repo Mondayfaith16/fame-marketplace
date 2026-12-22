@@ -21,6 +21,70 @@ async function ensureReferralTables(env) {
     )
   `).run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_referrals_referrer_created ON fame_referrals(referrer_user_id, created_at)").run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS fame_referral_rewards (
+      id TEXT PRIMARY KEY,
+      referral_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      reward_type TEXT NOT NULL CHECK(reward_type IN ('referrer','welcome')),
+      amount_kobo INTEGER NOT NULL CHECK(amount_kobo > 0),
+      status TEXT NOT NULL DEFAULT 'credited' CHECK(status IN ('credited','reversed')),
+      wallet_transaction_reference TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(referral_id, user_id, reward_type)
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_referral_rewards_user_created ON fame_referral_rewards(user_id, created_at)").run();
+}
+async function issueReferralRewards(env, referralId) {
+  const referral = await env.DB.prepare(`
+    SELECT r.id, r.referrer_user_id, r.referred_user_id,
+           ref.account_type AS referrer_type, invited.account_type AS referred_type
+    FROM fame_referrals r
+    INNER JOIN users ref ON ref.id = r.referrer_user_id AND ref.status = 'active'
+    INNER JOIN users invited ON invited.id = r.referred_user_id AND invited.status = 'active'
+    WHERE r.id = ? AND r.status = 'qualified'
+    LIMIT 1
+  `).bind(referralId).first();
+  if (!referral) return { credited: 0 };
+  const referrerAmount = referral.referred_type === "vendor" ? 100000 : 50000;
+  const welcomeAmount = referral.referred_type === "vendor" ? 50000 : 20000;
+  const rewards = [
+    { userId: referral.referrer_user_id, type: "referrer", amount: referrerAmount, description: "FAME referral reward" },
+    { userId: referral.referred_user_id, type: "welcome", amount: welcomeAmount, description: "FAME referral welcome reward" }
+  ];
+  let credited = 0;
+  for (const reward of rewards) {
+    const wallet = await env.DB.prepare("SELECT id FROM wallets WHERE user_id = ? AND currency = 'NGN' AND status = 'active' LIMIT 1").bind(reward.userId).first();
+    if (!wallet) throw new Error("Referral reward wallet is unavailable for user " + reward.userId);
+    const reference = `FAME-REFERRAL-${referral.id}-${reward.type}`;
+    const existing = await env.DB.prepare("SELECT id FROM fame_referral_rewards WHERE referral_id = ? AND user_id = ? AND reward_type = ?").bind(referral.id, reward.userId, reward.type).first();
+    if (existing) continue;
+    await env.DB.batch([
+      env.DB.prepare(`
+        INSERT OR IGNORE INTO fame_referral_rewards
+          (id, referral_id, user_id, reward_type, amount_kobo, wallet_transaction_reference)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).bind(crypto.randomUUID(), referral.id, reward.userId, reward.type, reward.amount, reference),
+      env.DB.prepare(`
+        INSERT OR IGNORE INTO wallet_transactions
+          (id, wallet_id, user_id, transaction_type, amount_kobo, status, reference, description)
+        SELECT ?, ?, ?, 'referral_reward', ?, 'successful', ?, ?
+        WHERE EXISTS (
+          SELECT 1 FROM fame_referral_rewards
+          WHERE referral_id = ? AND user_id = ? AND reward_type = ?
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM wallet_transactions
+          WHERE reference = ? AND user_id = ? AND transaction_type = 'referral_reward'
+        )
+      `).bind(crypto.randomUUID(), wallet.id, reward.userId, reward.amount, reference, reward.description, referral.id, reward.userId, reward.type, reference, reward.userId)
+    ]);
+    const ledger = await env.DB.prepare("SELECT id FROM wallet_transactions WHERE reference = ? AND user_id = ? AND transaction_type = 'referral_reward' AND status = 'successful'").bind(reference, reward.userId).first();
+    if (!ledger) throw new Error("Referral reward wallet credit needs reconciliation for " + referral.id);
+    credited++;
+  }
+  return { credited };
 }
 function makeReferralCode() {
   return "FAME" + crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase();
@@ -1665,7 +1729,7 @@ export default {
         const balance = await env.DB.prepare(`
           SELECT COALESCE(SUM(
             CASE
-              WHEN transaction_type IN ('deposit', 'refund')
+              WHEN transaction_type IN ('deposit', 'refund', 'referral_reward')
                 THEN amount_kobo
               WHEN transaction_type IN ('payment', 'withdrawal')
                 THEN -amount_kobo
@@ -1681,7 +1745,7 @@ export default {
                  description, created_at
           FROM wallet_transactions
           WHERE user_id = ? AND wallet_id = ?
-            AND transaction_type IN ('deposit', 'payment', 'withdrawal', 'refund')
+            AND transaction_type IN ('deposit', 'payment', 'withdrawal', 'refund', 'referral_reward')
           ORDER BY created_at DESC
           LIMIT 30
         `).bind(user.id, wallet.id).all();
@@ -3007,6 +3071,30 @@ export default {
                   AND mst.status = 'successful'
               )
           `).bind(order.customer_user_id, orderId).run();
+          const customerReferral = await env.DB.prepare("SELECT id FROM fame_referrals WHERE referred_user_id = ? AND status = 'qualified' LIMIT 1").bind(order.customer_user_id).first();
+          if (customerReferral) await issueReferralRewards(env, customerReferral.id);
+          // A referred vendor qualifies only after verification AND a genuine completed paid service transaction.
+          await env.DB.prepare(`
+            UPDATE fame_referrals
+            SET status = 'qualified', qualified_at = CURRENT_TIMESTAMP
+            WHERE referred_user_id = ? AND status = 'pending'
+              AND EXISTS (
+                SELECT 1 FROM users u INNER JOIN vendors v ON v.user_id = u.id
+                WHERE u.id = fame_referrals.referred_user_id
+                  AND u.account_type = 'vendor' AND u.status = 'active'
+                  AND v.verification_status = 'verified'
+              )
+              AND EXISTS (
+                SELECT 1 FROM marketplace_service_transactions mst
+                INNER JOIN customer_order_payments cp ON cp.customer_order_id = mst.customer_order_id
+                INNER JOIN customer_orders o ON o.id = mst.customer_order_id
+                WHERE mst.vendor_id = (SELECT id FROM vendors WHERE user_id = fame_referrals.referred_user_id LIMIT 1)
+                  AND mst.status = 'successful' AND cp.status = 'successful'
+                  AND o.status = 'completed'
+              )
+          `).bind(order.vendor_user_id).run();
+          const vendorReferral = await env.DB.prepare("SELECT id FROM fame_referrals WHERE referred_user_id = ? AND status = 'qualified' LIMIT 1").bind(order.vendor_user_id).first();
+          if (vendorReferral) await issueReferralRewards(env, vendorReferral.id);
         } catch (referralError) {
           console.error("FAME customer referral qualification needs reconciliation:", referralError);
         }
@@ -3965,7 +4053,7 @@ export default {
         const wallet = await env.DB.prepare("SELECT id FROM wallets WHERE user_id = ? AND currency = 'NGN' AND status = 'active' LIMIT 1").bind(user.id).first();
         if (!wallet) return jsonError("Your wallet is unavailable.", 404);
         const [balance, accounts, withdrawals] = await Promise.all([
-          env.DB.prepare("SELECT COALESCE((SELECT SUM(CASE WHEN transaction_type IN ('deposit','refund') THEN amount_kobo WHEN transaction_type IN ('payment','withdrawal') THEN -amount_kobo ELSE 0 END) FROM wallet_transactions WHERE user_id = ? AND wallet_id = ? AND status = 'successful'),0) - COALESCE((SELECT SUM(amount_kobo) FROM withdrawal_requests WHERE user_id = ? AND status IN ('pending','approved','processing')),0) AS available").bind(user.id, wallet.id, user.id).first(),
+          env.DB.prepare("SELECT COALESCE((SELECT SUM(CASE WHEN transaction_type IN ('deposit','refund','referral_reward') THEN amount_kobo WHEN transaction_type IN ('payment','withdrawal') THEN -amount_kobo ELSE 0 END) FROM wallet_transactions WHERE user_id = ? AND wallet_id = ? AND status = 'successful'),0) - COALESCE((SELECT SUM(amount_kobo) FROM withdrawal_requests WHERE user_id = ? AND status IN ('pending','approved','processing')),0) AS available").bind(user.id, wallet.id, user.id).first(),
           env.DB.prepare("SELECT id, bank_name, account_name, is_default FROM customer_payout_bank_accounts WHERE customer_user_id = ? ORDER BY is_default DESC, created_at DESC").bind(user.id).all(),
           env.DB.prepare("SELECT id, amount_kobo, bank_name, account_name, status, payout_reference, created_at FROM withdrawal_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 50").bind(user.id).all()
         ]);
@@ -4016,7 +4104,7 @@ export default {
         if (!vendor) return jsonError("Your vendor profile was not found.", 404);
         const [balance, pending, funded, payout, payoutAccounts, transactions, withdrawals] = await Promise.all([
           env.DB.prepare(`SELECT MAX(0,
-            COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'vendor_earning' AND status = 'successful'), 0)
+            COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions WHERE user_id = ? AND transaction_type IN ('vendor_earning','referral_reward') AND status = 'successful'), 0)
             - COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'withdrawal' AND status = 'successful'), 0)
             - COALESCE((SELECT SUM(amount_kobo) FROM withdrawal_requests WHERE user_id = ? AND status IN ('pending','approved','processing')), 0)
           ) AS total`).bind(user.id, user.id, user.id).first(),
@@ -4024,7 +4112,7 @@ export default {
           env.DB.prepare("SELECT COALESCE(SUM(amount_kobo),0) AS total FROM wallet_transactions WHERE user_id = ? AND transaction_type = 'vendor_earning' AND status = 'pending'").bind(user.id).first(),
           env.DB.prepare("SELECT bank_name, bank_code, account_name, substr(account_number_encrypted,1,0) AS hidden FROM vendor_payout_bank_accounts WHERE vendor_user_id = ? ORDER BY is_default DESC, created_at ASC LIMIT 1").bind(user.id).first(),
           env.DB.prepare("SELECT id, bank_name, account_name, is_default FROM vendor_payout_bank_accounts WHERE vendor_user_id = ? ORDER BY is_default DESC, created_at DESC").bind(user.id).all(),
-          env.DB.prepare("SELECT id, transaction_type, amount_kobo, status, reference, description, created_at FROM wallet_transactions WHERE user_id = ? AND transaction_type IN ('vendor_earning','withdrawal','deposit') ORDER BY created_at DESC LIMIT 100").bind(user.id).all(),
+          env.DB.prepare("SELECT id, transaction_type, amount_kobo, status, reference, description, created_at FROM wallet_transactions WHERE user_id = ? AND transaction_type IN ('vendor_earning','referral_reward','withdrawal','deposit') ORDER BY created_at DESC LIMIT 100").bind(user.id).all(),
           env.DB.prepare("SELECT id, amount_kobo, bank_name, account_name, status, payout_reference, created_at FROM withdrawal_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 100").bind(user.id).all()
         ]);
         return Response.json({ success: true, currency: "NGN", verified: vendor.verification_status === "verified", availableBalanceKobo: Number(balance?.total || 0), pendingEarningsKobo: Number(pending?.total || 0), fundedBalanceKobo: Number(funded?.total || 0), payoutAccount: payout ? { bankName: payout.bank_name, bankCode: payout.bank_code, accountName: payout.account_name, saved: true } : null, payoutAccounts: payoutAccounts.results.map(x => ({ id: x.id, bankName: x.bank_name, accountName: x.account_name, isDefault: Number(x.is_default) === 1 })), transactions: transactions.results, withdrawals: withdrawals.results }, { headers: privateHeaders() });
@@ -4991,30 +5079,12 @@ export default {
           return jsonError("The vendor decision could not be confirmed. Refresh and check the records.", 409);
         }
         try {
-          if (status === "verified") {
-            await env.DB.prepare(`
-              UPDATE fame_referrals
-              SET status = 'qualified', qualified_at = CURRENT_TIMESTAMP
-              WHERE referred_user_id = ?
-                AND status = 'pending'
-                AND EXISTS (
-                  SELECT 1 FROM users u
-                  INNER JOIN vendors v ON v.user_id = u.id
-                  WHERE u.id = fame_referrals.referred_user_id
-                    AND u.account_type = 'vendor'
-                    AND u.status = 'active'
-                    AND v.verification_status = 'verified'
-                )
-            `).bind(id).run();
-          } else {
-            await env.DB.prepare(`
-              UPDATE fame_referrals SET status = 'rejected'
-              WHERE referred_user_id = ? AND status = 'pending'
-            `).bind(id).run();
+          if (status === "rejected") {
+            await env.DB.prepare("UPDATE fame_referrals SET status = 'rejected' WHERE referred_user_id = ? AND status = 'pending'").bind(id).run();
           }
-  
+          // Approval alone does not earn a vendor referral reward. The vendor must complete a genuine paid service.
         } catch (referralError) {
-          console.error("FAME vendor referral qualification needs reconciliation:", referralError);
+          console.error("FAME vendor referral rejection needs reconciliation:", referralError);
         }
         return Response.json({
           success: true, vendorId: id, verificationStatus: status, auditRecorded: true,
