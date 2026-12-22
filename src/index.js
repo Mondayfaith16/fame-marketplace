@@ -4602,6 +4602,53 @@ export default {
       }
     }
 
+    // ADMIN REFERRAL OVERVIEW (read-only until reward rules are approved)
+    if (path === "/api/admin/referrals" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        const [summary, rows] = await Promise.all([
+          env.DB.prepare(`
+            SELECT COUNT(*) AS total,
+                   SUM(CASE WHEN r.status = 'pending' THEN 1 ELSE 0 END) AS pending,
+                   SUM(CASE WHEN r.status = 'qualified' THEN 1 ELSE 0 END) AS qualified,
+                   SUM(CASE WHEN r.status = 'rejected' THEN 1 ELSE 0 END) AS rejected,
+                   SUM(CASE WHEN ru.account_type = 'customer' THEN 1 ELSE 0 END) AS referred_customers,
+                   SUM(CASE WHEN ru.account_type = 'vendor' THEN 1 ELSE 0 END) AS referred_vendors
+            FROM fame_referrals r
+            INNER JOIN users ru ON ru.id = r.referred_user_id
+          `).first(),
+          env.DB.prepare(`
+            SELECT r.id, r.referral_code, r.status, r.created_at, r.qualified_at,
+                   ref.full_name AS referrer_name, ref.account_type AS referrer_type,
+                   ru.full_name AS referred_name, ru.account_type AS referred_type,
+                   ru.status AS referred_account_status,
+                   v.verification_status AS referred_vendor_verification
+            FROM fame_referrals r
+            INNER JOIN users ref ON ref.id = r.referrer_user_id
+            INNER JOIN users ru ON ru.id = r.referred_user_id
+            LEFT JOIN vendors v ON v.user_id = ru.id
+            ORDER BY r.created_at DESC
+            LIMIT 500
+          `).all()
+        ]);
+        return Response.json({
+          success: true,
+          summary: {
+            total: Number(summary?.total || 0),
+            pending: Number(summary?.pending || 0),
+            qualified: Number(summary?.qualified || 0),
+            rejected: Number(summary?.rejected || 0),
+            referredCustomers: Number(summary?.referred_customers || 0),
+            referredVendors: Number(summary?.referred_vendors || 0)
+          },
+          referrals: rows.results
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME admin referral overview error:", error);
+        return jsonError("Unable to retrieve referral records.", 500);
+      }
+    }
+
     // CUSTOMER CASHBACK BALANCE AND HISTORY
     if (path === "/api/customer/cashback" && method === "GET") {
       try {
