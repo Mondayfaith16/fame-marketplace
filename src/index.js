@@ -848,18 +848,31 @@ export default {
           ORDER BY CASE r.status WHEN 'submitted' THEN 0 WHEN 'reviewing' THEN 1 WHEN 'awaiting_customer' THEN 2 ELSE 3 END,
                    r.created_at DESC LIMIT 300
         `).all();
-        const requests = [];
-        for (const row of rows.results || []) {
-          let phone = "";
-          try { phone = await decryptAirtimeCashPhone(env, row.id, row.phone_encrypted); }
-          catch (error) { console.error("FAME airtime-to-cash contact decryption failed for request:", row.id); }
-          const { phone_encrypted, ...safeRow } = row;
-          requests.push({ ...safeRow, phone });
-        }
+        const requests = (rows.results || []).map(({ phone_encrypted, ...row }) => row);
         return Response.json({ success: true, requests }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME admin airtime-to-cash request list error:", error);
         return jsonError("Unable to load airtime-to-cash requests.", 500);
+      }
+    }
+    if (path === "/api/admin/airtime-cash/requests/contact" && method === "POST") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json().catch(() => ({}));
+        const requestId = String(data.requestId || "").trim();
+        if (!requestId || requestId.length > 150) return jsonError("A valid airtime-to-cash request ID is required.");
+        await ensureAirtimeCashRequestsTable(env);
+        const row = await env.DB.prepare("SELECT phone_encrypted, phone_last4, status FROM fame_airtime_cash_requests WHERE id = ? LIMIT 1").bind(requestId).first();
+        if (!row) return jsonError("Airtime-to-cash request not found.", 404);
+        if (["declined","closed"].includes(row.status)) return jsonError("Contact details are unavailable for closed requests.", 409);
+        const phone = await decryptAirtimeCashPhone(env, requestId, row.phone_encrypted);
+        await auditInsert(env, admin.id, "airtime_cash_contact_viewed", "airtime_cash_request", requestId, { phoneLast4: row.phone_last4, status: row.status }).run();
+        return Response.json({ success: true, phone }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME airtime-to-cash contact reveal error:", error);
+        return jsonError("Unable to reveal this customer's contact number.", 500);
       }
     }
     if (path === "/api/admin/airtime-cash/requests/update" && method === "POST") {
