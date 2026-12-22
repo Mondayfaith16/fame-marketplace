@@ -1954,10 +1954,15 @@ export default {
         }
         {
           const reusedTransaction = await env.DB.prepare(`
-            SELECT id FROM wallet_funding_payments
+            SELECT id, 'wallet_funding_payments' AS source
+            FROM wallet_funding_payments
             WHERE flutterwave_transaction_id = ? AND id <> ?
+            UNION ALL
+            SELECT id, 'customer_order_payments' AS source
+            FROM customer_order_payments
+            WHERE flutterwave_transaction_id = ?
             LIMIT 1
-          `).bind(transactionId, payment.id).first();
+          `).bind(transactionId, payment.id, transactionId).first();
           if (reusedTransaction) {
             console.error("FAME Flutterwave transaction ID already assigned:", transactionId);
             return jsonError("This Flutterwave transaction is already linked to another wallet payment. Contact FAME support.", 409);
@@ -3816,10 +3821,15 @@ export default {
             return jsonError("Flutterwave returned an invalid transaction identifier. Wallet credit was not applied.", 502);
           }
           const reusedTransaction = await env.DB.prepare(`
-            SELECT id FROM wallet_funding_payments
+            SELECT id, 'wallet_funding_payments' AS source
+            FROM wallet_funding_payments
             WHERE flutterwave_transaction_id = ? AND id <> ?
+            UNION ALL
+            SELECT id, 'customer_order_payments' AS source
+            FROM customer_order_payments
+            WHERE flutterwave_transaction_id = ?
             LIMIT 1
-          `).bind(transactionId, payment.id).first();
+          `).bind(transactionId, payment.id, transactionId).first();
           if (reusedTransaction) {
             console.error("FAME Flutterwave vendor transaction ID already assigned:", transactionId);
             return jsonError("This Flutterwave transaction is already linked to another wallet payment. Contact FAME support.", 409);
