@@ -436,11 +436,12 @@ main{padding-top:28px}
 </section>
 <section class="section" id="referralsSection" hidden>
 <h2>Refer & Earn</h2>
-<p>Invite customers and vendors to FAME using your personal referral link. Vendor referrals must pass FAME verification before they can qualify. Referral rewards are not yet activated.</p>
+<p>Invite customers and vendors to FAME using your personal referral link. Earn ₦500 when an invited customer completes a qualifying order, or ₦1,000 when an invited vendor completes a qualifying transaction. Eligible new members also receive a welcome reward.</p>
 <div class="grid">
 <div class="panel"><div class="small">Total Sign-ups</div><div class="stat-number" id="vendorReferralTotal">—</div></div>
 <div class="panel"><div class="small">Pending</div><div class="stat-number" id="vendorReferralPending">—</div></div>
 <div class="panel"><div class="small">Qualified</div><div class="stat-number" id="vendorReferralQualified">—</div></div>
+<div class="panel"><div class="small">Referral Rewards Earned</div><div class="stat-number" id="vendorReferralRewardsEarned">₦0.00</div></div>
 </div>
 <div class="panel">
 <label for="vendorReferralCode">Your referral code</label><input id="vendorReferralCode" type="text" readonly>
@@ -1152,6 +1153,7 @@ async function loadVendorReferrals(){
   $("vendorReferralTotal").textContent=String(data.totalReferrals||0);
   $("vendorReferralPending").textContent=String(data.pendingReferrals||0);
   $("vendorReferralQualified").textContent=String(data.qualifiedReferrals||0);
+  $("vendorReferralRewardsEarned").textContent=naira(Number(data.referralRewardsEarnedNaira||0));
   $("vendorReferralCode").value=data.referralCode||"";
   $("vendorReferralLink").value=data.referralLink||"";
   message.textContent=data.rewardStatus||"Referral details loaded.";
