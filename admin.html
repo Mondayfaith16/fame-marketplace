@@ -478,6 +478,11 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="toolbar"><button type="button" onclick="loadPosAgentApplications()">Refresh Agent Applications</button></div>
       <p id="posAgentApplicationsAdminMessage" class="notice" role="status">Agent applications have not been loaded.</p>
       <div class="table-wrap"><table id="posAgentApplicationsAdminTable"><thead><tr><th>Customer</th><th>Service</th><th>Applicant Type</th><th>Operating Location</th><th>Status</th><th>Admin Note</th><th>Created</th><th>Action</th></tr></thead><tbody><tr><td colspan="8">Not loaded yet.</td></tr></tbody></table></div>
+      <h3>POS & Agent Application Integrity Check</h3>
+      <p class="muted">Read-only checks for incomplete records, duplicate open applications and requests waiting over 72 hours. A shortlist is not provider approval, terminal allocation or permission to provide financial services.</p>
+      <div class="toolbar"><button type="button" onclick="runPosAgentIntegrityCheck()">Run POS & Agent Integrity Check</button></div>
+      <p id="posAgentIntegrityMessage" class="notice" role="status">Run the check to review agent application exceptions.</p>
+      <div class="table-wrap"><table id="posAgentIntegrityTable"><thead><tr><th>Application</th><th>Service</th><th>Applicant</th><th>Location</th><th>Status</th><th>Issues</th></tr></thead><tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody></table></div>
       <h3>Customer Airtime-to-Cash Enquiries</h3>      <h3>Customer Airtime-to-Cash Enquiries</h3>
       <p class="muted">Manual enquiry review only. Contact numbers are encrypted in the database and decrypted only for authenticated administrators. Status updates do not initiate airtime transfers or credit wallets.</p>
       <div class="toolbar"><button type="button" onclick="loadAirtimeCashRequests()">Refresh Airtime-to-Cash Enquiries</button></div>
@@ -1237,6 +1242,28 @@ async function updatePosAgentApplication(applicationId){
     await loadPosAgentApplications();
     await loadAuditLogs();
   }catch(error){showMessage(error.message||"Unable to update agent-service application.","error");}
+}
+
+async function runPosAgentIntegrityCheck(){
+  const message=$("posAgentIntegrityMessage");
+  if(!message)return;
+  message.textContent="Checking POS and agent applications...";
+  try{
+    const result=await api("/api/admin/pos-agent/applications/integrity");
+    const applications=Array.isArray(result.applications)?result.applications:[];
+    const labels={pos:"POS / card payments",cash:"Cash in / cash out",transfers:"Bank transfers",bills:"Bill payments",all:"All agent services"};
+    setRows("posAgentIntegrityTable",applications.map(item=>
+      '<tr><td>'+esc(item.id)+'</td><td>'+esc(labels[item.service_interest]||item.service_interest)+'</td>'+
+      '<td>'+esc(item.applicant_type==="business"?"Business":"Individual")+'</td>'+
+      '<td>'+esc(item.operating_location)+'</td><td>'+statusBadge(item.status)+'</td>'+
+      '<td>'+esc((item.issues||[]).join("; "))+'</td></tr>'
+    ).join(""));
+    message.textContent="Checked "+Number(result.checked||0)+" application(s). "+Number(result.flagged||0)+" require review. "+(result.note||"");
+    message.className="notice";
+  }catch(error){
+    message.textContent=error.message||"Unable to run POS and agent integrity check.";
+    message.className="notice error";
+  }
 }
 
 async function loadAirtimeCashRequests(){
