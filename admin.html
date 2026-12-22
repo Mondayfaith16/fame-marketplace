@@ -1153,7 +1153,7 @@ async function loadAirtimeCashRequests(){
       const action=["declined","closed"].includes(item.status)?"—":
         '<button onclick="updateAirtimeCashRequest(\''+esc(item.id)+'\')">Update</button>';
       const contact=["declined","closed"].includes(item.status)?"Unavailable":
-      return '<tr><td>'+esc(item.customer_name||item.customer_email||"Customer")+'<small>'+esc(item.customer_email||"")+'</small></td>'+
+        '<button type="button" onclick="revealAirtimeCashContact(\''+esc(item.id)+'\')">Reveal contact</button> <span>•••• '+esc(item.phone_last4||"----")+'</span>';
         '<td>'+esc(String(item.network||"").toUpperCase())+'</td><td>'+contact+'</td>'+
         '<td>₦'+Number(item.amount_naira||0).toLocaleString("en-NG")+'</td><td>'+statusBadge(item.status)+'</td>'+
         '<td>'+esc(item.admin_note||"—")+'</td><td>'+esc(item.created_at||"")+'</td><td>'+action+'</td></tr>';
