@@ -523,7 +523,31 @@ timeStyle:"short"
 }
 
 function readableStatus(value){
-return String(value||"pending").replaceAll("_"," ");
+const status=String(value||"pending");
+const labels={
+pending:"Pending review",
+pending_payment:"Awaiting customer payment",
+paid:"Payment received",
+processing:"Being processed",
+successful:"Completed successfully",
+failed:"Failed",
+cancelled:"Cancelled",
+canceled:"Cancelled",
+refund_required:"Refund review required",
+refunded:"Refund recorded",
+pending_settlement:"Awaiting settlement",
+settled:"Settled",
+available:"Available",
+withdrawal_pending:"Withdrawal awaiting review",
+approved:"Approved",
+rejected:"Declined",
+in_progress:"In progress",
+resolved:"Resolved",
+closed:"Closed",
+active:"Active",
+inactive:"Inactive"
+};
+return labels[status]||status.replaceAll("_"," ").replace(/\\b\\w/g,c=>c.toUpperCase());
 }
 
 function isRejectedByFame(product){
