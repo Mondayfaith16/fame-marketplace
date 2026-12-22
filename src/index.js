@@ -2581,10 +2581,12 @@ export default {
           await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
             SET status='successful',
-                fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP,failure_reason=NULL
+                supplier_transaction_id=COALESCE(NULLIF(?,''),supplier_transaction_id),
+                fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),
+                updated_at=CURRENT_TIMESTAMP,failure_reason=NULL
             WHERE supplier_request_ref=? AND status='processing'
               AND UPPER(service_type)=?
-          `).bind(reference,productType).run();
+          `).bind(String(event.platform_reference||'').slice(0,150),reference,productType).run();
         } else if(eventStatus==="failed" && eventName.endsWith(".failed")) {
           await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
