@@ -5296,7 +5296,8 @@ export default {
         if (!["approve", "reject"].includes(decision)) return jsonError("Choose approve or reject.");
         const product = await env.DB.prepare(`
           SELECT p.id, p.name, p.category, p.price_kobo, p.status, p.vendor_id,
-                 v.business_name, v.verification_status, u.email AS vendor_email
+                 v.business_name, v.verification_status, u.id AS vendor_user_id,
+                 u.email AS vendor_email
           FROM vendor_products p
           INNER JOIN vendors v ON v.id = p.vendor_id
           INNER JOIN users u ON u.id = v.user_id
@@ -5323,6 +5324,19 @@ export default {
         ]);
         if (Number(results[0]?.meta?.changes || 0) !== 1 || Number(results[1]?.meta?.changes || 0) !== 1) {
           return jsonError("The service decision could not be confirmed. Refresh and check its status.", 409);
+        }
+        try {
+          await createFameNotification(
+            env, product.vendor_user_id,
+            decision === "approve" ? "service_approved" : "service_rejected",
+            decision === "approve" ? "Service approved" : "Service not approved",
+            decision === "approve"
+              ? "Your service " + product.name + " has been approved and is now active on FAME."
+              : "Your service " + product.name + " was not approved. Please review the service details or contact FAME Support.",
+            id
+          );
+        } catch (notificationError) {
+          console.error("FAME service review notification error:", notificationError);
         }
         return Response.json({
           success: true, productId: id, status, decision, auditRecorded: true,
@@ -5373,6 +5387,19 @@ export default {
           // Approval alone does not earn a vendor referral reward. The vendor must complete a genuine paid service.
         } catch (referralError) {
           console.error("FAME vendor referral rejection needs reconciliation:", referralError);
+        }
+        try {
+          await createFameNotification(
+            env, vendor.id,
+            status === "verified" ? "vendor_approved" : "vendor_rejected",
+            status === "verified" ? "Vendor account approved" : "Vendor application update",
+            status === "verified"
+              ? "Your FAME vendor account has been verified. You can now manage and submit services."
+              : "Your FAME vendor application was not approved. Please contact FAME Support if you need clarification.",
+            id
+          );
+        } catch (notificationError) {
+          console.error("FAME vendor verification notification error:", notificationError);
         }
         return Response.json({
           success: true, vendorId: id, verificationStatus: status, auditRecorded: true,
