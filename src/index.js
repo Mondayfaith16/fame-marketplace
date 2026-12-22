@@ -4082,8 +4082,30 @@ export default {
         if (!payout) return jsonError("Choose a bank account saved to your profile.", 404);
         if (amountKobo > Number(balance && balance.available || 0)) return jsonError("Your withdrawal is greater than your available wallet balance.", 409);
         const id = crypto.randomUUID();
-        await env.DB.prepare("INSERT INTO withdrawal_requests (id, user_id, wallet_id, amount_kobo, bank_name, account_name, account_number_encrypted, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')")
-          .bind(id, user.id, wallet.id, amountKobo, payout.bank_name, payout.account_name, payout.account_number_encrypted).run();
+        const reserved = await env.DB.prepare(`
+          INSERT INTO withdrawal_requests
+            (id, user_id, wallet_id, amount_kobo, bank_name, account_name, account_number_encrypted, status)
+          SELECT ?, ?, w.id, ?, ?, ?, ?, 'pending'
+          FROM wallets w
+          WHERE w.id = ? AND w.user_id = ? AND w.currency = 'NGN' AND w.status = 'active'
+            AND (
+              COALESCE((SELECT SUM(CASE
+                WHEN transaction_type IN ('deposit','refund','referral_reward') THEN amount_kobo
+                WHEN transaction_type IN ('payment','withdrawal') THEN -amount_kobo
+                ELSE 0 END)
+                FROM wallet_transactions
+                WHERE user_id = ? AND wallet_id = ? AND status = 'successful'), 0)
+              - COALESCE((SELECT SUM(amount_kobo) FROM withdrawal_requests
+                WHERE user_id = ? AND status IN ('pending','approved','processing')), 0)
+            ) >= ?
+        `).bind(
+          id, user.id, amountKobo, payout.bank_name, payout.account_name,
+          payout.account_number_encrypted, wallet.id, user.id,
+          user.id, wallet.id, user.id, amountKobo
+        ).run();
+        if (Number(reserved?.meta?.changes || 0) !== 1) {
+          return jsonError("Your available wallet balance has changed. Refresh your wallet and try again.", 409);
+        }
         return Response.json({ success: true, withdrawalId: id, message: "Your withdrawal request has been submitted for FAME review. No money has been transferred." }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME customer withdrawal request error:", error);
@@ -4181,8 +4203,31 @@ export default {
         if (!wallet) return jsonError("Your NGN wallet is not ready. Please contact support.", 409);
         if (amountKobo > Number(balance?.total || 0)) return jsonError("Your withdrawal amount is greater than your available balance.", 409);
         const id = crypto.randomUUID();
-        await env.DB.prepare(`INSERT INTO withdrawal_requests (id, user_id, wallet_id, amount_kobo, bank_name, account_name, account_number_encrypted, status)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')`).bind(id, user.id, wallet.id, amountKobo, payout.bank_name, payout.account_name, payout.account_number_encrypted).run();
+        const reserved = await env.DB.prepare(`
+          INSERT INTO withdrawal_requests
+            (id, user_id, wallet_id, amount_kobo, bank_name, account_name, account_number_encrypted, status)
+          SELECT ?, ?, w.id, ?, ?, ?, ?, 'pending'
+          FROM wallets w
+          WHERE w.id = ? AND w.user_id = ? AND w.currency = 'NGN' AND w.status = 'active'
+            AND (
+              COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions
+                WHERE user_id = ? AND wallet_id = w.id
+                  AND transaction_type IN ('vendor_earning','referral_reward')
+                  AND status = 'successful'), 0)
+              - COALESCE((SELECT SUM(amount_kobo) FROM wallet_transactions
+                WHERE user_id = ? AND wallet_id = w.id
+                  AND transaction_type = 'withdrawal' AND status = 'successful'), 0)
+              - COALESCE((SELECT SUM(amount_kobo) FROM withdrawal_requests
+                WHERE user_id = ? AND status IN ('pending','approved','processing')), 0)
+            ) >= ?
+        `).bind(
+          id, user.id, amountKobo, payout.bank_name, payout.account_name,
+          payout.account_number_encrypted, wallet.id, user.id,
+          user.id, user.id, user.id, amountKobo
+        ).run();
+        if (Number(reserved?.meta?.changes || 0) !== 1) {
+          return jsonError("Your available wallet balance has changed. Refresh your wallet and try again.", 409);
+        }
         return Response.json({ success: true, withdrawalId: id, message: "Withdrawal request submitted for admin review." }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME vendor withdrawal request error:", error);
