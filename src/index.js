@@ -7425,13 +7425,8 @@ export default {
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,paid_at TEXT,fulfilled_at TEXT
           )
         `).run();
-        const tables = [
-          ["fame_recharge_pin_orders", "rechargeColumns"],
-          ["fame_education_orders", "educationColumns"],
-          ["fame_direct_bill_orders", "billColumns"],
-          ["fame_direct_vtu_orders", "vtuColumns"]
-        ];
-        for (const [table] of tables) {
+        const tables = ["fame_recharge_pin_orders","fame_education_orders","fame_direct_bill_orders","fame_direct_vtu_orders"];
+        for (const table of tables) {
           const columns = await env.DB.prepare("PRAGMA table_info(" + table + ")").all();
           if (!(columns.results || []).some(column => column.name === "refund_reference")) {
             await env.DB.prepare("ALTER TABLE " + table + " ADD COLUMN refund_reference TEXT").run();
@@ -7439,34 +7434,59 @@ export default {
         }
         const result = await env.DB.prepare(`
           SELECT id AS order_id, 'Recharge PIN' AS service_type, amount_kobo,
-                 status, failure_reason, refund_reference, created_at, updated_at
+                 status, failure_reason, refund_reference, payment_reference, paid_at, updated_at
           FROM fame_recharge_pin_orders WHERE status IN ('refund_required','refunded')
           UNION ALL
           SELECT id, 'Exam PIN', amount_kobo, status, failure_reason,
-                 refund_reference, created_at, updated_at
+                 refund_reference, payment_reference, paid_at, updated_at
           FROM fame_education_orders WHERE status IN ('refund_required','refunded')
           UNION ALL
           SELECT id, CASE service_type WHEN 'electricity' THEN 'Electricity' ELSE 'Cable TV' END,
-                 amount_kobo, status, failure_reason, refund_reference, created_at, updated_at
+                 amount_kobo, status, failure_reason, refund_reference, payment_reference, paid_at, updated_at
           FROM fame_direct_bill_orders WHERE status IN ('refund_required','refunded')
           UNION ALL
           SELECT id, CASE service_type WHEN 'airtime' THEN 'Airtime' ELSE 'Data' END,
-                 amount_kobo, status, failure_reason, refund_reference, created_at, updated_at
+                 amount_kobo, status, failure_reason, refund_reference, payment_reference, paid_at, updated_at
           FROM fame_direct_vtu_orders WHERE status IN ('refund_required','refunded')
           ORDER BY updated_at DESC
           LIMIT 500
         `).all();
         const orders = result.results || [];
-        const missingReferences = orders.filter(order => order.status === "refunded" && !String(order.refund_reference || "").trim());
+        const referenceCounts = new Map();
+        for (const order of orders) {
+          const reference = String(order.refund_reference || "").trim();
+          if (reference) referenceCounts.set(reference, (referenceCounts.get(reference) || 0) + 1);
+        }
+        for (const order of orders) {
+          const issues = [];
+          if (order.status === "refunded" && !String(order.refund_reference || "").trim()) {
+            issues.push("Completed refund has no transfer reference");
+          }
+          if (!order.payment_reference || !order.paid_at) {
+            issues.push("Original payment is not confirmed in this order record");
+          }
+          if (!Number.isSafeInteger(Number(order.amount_kobo)) || Number(order.amount_kobo) <= 0) {
+            issues.push("Original order amount is missing or invalid");
+          }
+          const reference = String(order.refund_reference || "").trim();
+          if (reference && referenceCounts.get(reference) > 1) {
+            issues.push("Refund reference is reused on multiple orders");
+          }
+          order.issues = issues;
+        }
         const pending = orders.filter(order => order.status === "refund_required");
+        const completedWithoutReference = orders.filter(order => order.status === "refunded" && !String(order.refund_reference || "").trim());
+        const flagged = orders.filter(order => order.issues.length > 0);
         return Response.json({
           success: true,
           readOnly: true,
           orders,
-          issueCount: missingReferences.length,
+          checked: orders.length,
+          issueCount: flagged.length,
           pendingRefundCount: pending.length,
-          completedWithoutReferenceCount: missingReferences.length,
-          message: "Read-only cross-service refund report. It lists refund reviews and flags refunded orders missing a recorded transfer reference. No money or order records were changed."
+          completedWithoutReferenceCount: completedWithoutReference.length,
+          flaggedCount: flagged.length,
+          message: "Read-only cross-service refund report. It checks payment evidence, refund references and reused references. No money or order records were changed."
         }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME refund integrity report error:", error);
