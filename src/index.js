@@ -6833,6 +6833,67 @@ export default {
       }
     }
 
+    // READ-ONLY WITHDRAWAL AND PAYOUT INTEGRITY REPORT
+    if (path === "/api/admin/withdrawals/integrity" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        const result = await env.DB.prepare(`
+          SELECT w.id, w.user_id, w.wallet_id, w.amount_kobo, w.status,
+                 w.payout_reference, w.created_at, u.account_type,
+                 CASE WHEN w.status = 'paid' AND NOT EXISTS (
+                   SELECT 1 FROM wallet_transactions wt
+                   WHERE wt.wallet_id = w.wallet_id AND wt.user_id = w.user_id
+                     AND wt.transaction_type = 'withdrawal'
+                     AND wt.amount_kobo = w.amount_kobo AND wt.status = 'successful'
+                     AND wt.reference = 'FAME-' || UPPER(u.account_type) || '-WITHDRAWAL-' || w.id
+                 ) THEN 1 ELSE 0 END AS missing_paid_ledger,
+                 CASE WHEN w.payout_reference IS NOT NULL AND TRIM(w.payout_reference) <> ''
+                   AND (SELECT COUNT(*) FROM withdrawal_requests other
+                        WHERE other.payout_reference = w.payout_reference) > 1
+                   THEN 1 ELSE 0 END AS duplicate_payout_reference,
+                 CASE WHEN w.status = 'rejected' AND EXISTS (
+                   SELECT 1 FROM wallet_transactions wt
+                   WHERE wt.wallet_id = w.wallet_id AND wt.user_id = w.user_id
+                     AND wt.transaction_type = 'withdrawal'
+                     AND wt.amount_kobo = w.amount_kobo AND wt.status = 'successful'
+                     AND wt.reference = 'FAME-' || UPPER(u.account_type) || '-WITHDRAWAL-' || w.id
+                 ) THEN 1 ELSE 0 END AS rejected_withdrawal_debit,
+                 CASE WHEN w.status NOT IN ('paid','rejected') AND EXISTS (
+                   SELECT 1 FROM wallet_transactions wt
+                   WHERE wt.wallet_id = w.wallet_id AND wt.user_id = w.user_id
+                     AND wt.transaction_type = 'withdrawal'
+                     AND wt.amount_kobo = w.amount_kobo AND wt.status = 'successful'
+                     AND wt.reference = 'FAME-' || UPPER(u.account_type) || '-WITHDRAWAL-' || w.id
+                 ) THEN 1 ELSE 0 END AS ledger_before_paid
+          FROM withdrawal_requests w
+          INNER JOIN users u ON u.id = w.user_id
+          WHERE u.account_type IN ('customer','vendor')
+          ORDER BY w.created_at DESC LIMIT 500
+        `).all();
+        const issues = result.results.filter(x =>
+          Number(x.missing_paid_ledger) || Number(x.duplicate_payout_reference) ||
+          Number(x.rejected_withdrawal_debit) || Number(x.ledger_before_paid)
+        ).map(x => ({
+          id: x.id, status: x.status, amountKobo: x.amount_kobo,
+          payoutReference: x.payout_reference, accountType: x.account_type,
+          issues: [
+            Number(x.missing_paid_ledger) ? "Paid withdrawal has no matching successful wallet ledger entry" : null,
+            Number(x.duplicate_payout_reference) ? "Payout reference is used by multiple withdrawals" : null,
+            Number(x.rejected_withdrawal_debit) ? "Rejected withdrawal has a successful wallet debit" : null,
+            Number(x.ledger_before_paid) ? "Successful withdrawal ledger entry exists before paid status" : null
+          ].filter(Boolean)
+        }));
+        return Response.json({
+          success: true, checked: result.results.length,
+          issueCount: issues.length, issues
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME withdrawal integrity report error:", error);
+        return jsonError("Unable to run the withdrawal integrity check.", 500);
+      }
+    }
+
         // ADMIN WITHDRAWAL REQUESTS
     if (path === "/api/admin/withdrawals" && method === "GET") {
       try {
