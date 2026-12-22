@@ -492,6 +492,36 @@ async function ensureVendorApiKeyTable(env) {
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_vendor_api_keys_owner ON vendor_api_keys(vendor_user_id, status, created_at)").run();
 }
 
+async function ensureFameNotificationTables(env) {
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS fame_notifications (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      notification_type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      reference_id TEXT,
+      read_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_notifications_user_created ON fame_notifications(user_id, created_at DESC)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_notifications_user_unread ON fame_notifications(user_id, read_at, created_at DESC)")
+  ]);
+}
+async function createFameNotification(env, userId, type, title, message, referenceId) {
+  if (!userId || !type || !title || !message) return;
+  await ensureFameNotificationTables(env);
+  await env.DB.prepare(`
+    INSERT INTO fame_notifications (id, user_id, notification_type, title, message, reference_id)
+    SELECT ?, ?, ?, ?, ?, ?
+    WHERE NOT EXISTS (
+      SELECT 1 FROM fame_notifications
+      WHERE user_id = ? AND notification_type = ? AND reference_id = ?
+    )
+  `).bind(crypto.randomUUID(), userId, type, title, message, referenceId || null,
+    userId, type, referenceId || "").run();
+}
+
 async function ensureSupportTicketReplyColumns(env) {
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS support_tickets (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', priority TEXT NOT NULL DEFAULT 'normal', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
   const columns = await env.DB.prepare("PRAGMA table_info(support_tickets)").all();
@@ -2888,6 +2918,9 @@ export default {
           )
         `).bind(orderId, user.id, product.vendor_id, product.id, quantity, unitPriceKobo, totalAmountKobo, product.id, unitPriceKobo, product.vendor_id).run();
         if (Number(inserted.meta?.changes || 0) !== 1) return jsonError("The service price or availability changed. Please refresh the marketplace and try again.", 409);
+        await createFameNotification(env, user.id, "order_created", "Order created", "Your order for " + product.name + " is awaiting payment.", orderId);
+        const vendorAccount = await env.DB.prepare("SELECT user_id FROM vendors WHERE id = ? LIMIT 1").bind(product.vendor_id).first();
+        if (vendorAccount?.user_id) await createFameNotification(env, vendorAccount.user_id, "new_order", "New customer order", "A customer placed an order for " + product.name + ". Payment is still required before fulfilment.", orderId);
         return Response.json({
           success: true,
           order: {
@@ -4811,6 +4844,7 @@ export default {
           return jsonError("Fulfilment records need attention. Please contact FAME support.", 500);
         }
 
+        await createFameNotification(env, order.customer_user_id, "order_fulfilled", "Order fulfilled", "Your marketplace order has been marked as fulfilled by the vendor.", orderId);
         return Response.json({
           success: true,
           orderId,
@@ -7979,6 +8013,44 @@ export default {
       }
     }
 
+    // CUSTOMER/VENDOR NOTIFICATION INBOX
+    if (path === "/api/account/notifications" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || !["customer", "vendor"].includes(user.account_type)) return jsonError("Customer or vendor access required.", 403);
+        await ensureFameNotificationTables(env);
+        const result = await env.DB.prepare(`
+          SELECT id, notification_type, title, message, reference_id, read_at, created_at
+          FROM fame_notifications WHERE user_id = ?
+          ORDER BY created_at DESC LIMIT 50
+        `).bind(user.id).all();
+        const unread = await env.DB.prepare("SELECT COUNT(*) AS total FROM fame_notifications WHERE user_id = ? AND read_at IS NULL").bind(user.id).first();
+        return Response.json({ success: true, notifications: result.results || [], unreadCount: Number(unread?.total || 0) }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME notification inbox error:", error);
+        return jsonError("Unable to load notifications.", 500);
+      }
+    }
+    if (path === "/api/account/notifications/read" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || !["customer", "vendor"].includes(user.account_type)) return jsonError("Customer or vendor access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        await ensureFameNotificationTables(env);
+        const data = await request.json().catch(() => ({}));
+        const id = String(data.notificationId || "").trim();
+        if (id) {
+          await env.DB.prepare("UPDATE fame_notifications SET read_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND read_at IS NULL").bind(id, user.id).run();
+        } else {
+          await env.DB.prepare("UPDATE fame_notifications SET read_at = CURRENT_TIMESTAMP WHERE user_id = ? AND read_at IS NULL").bind(user.id).run();
+        }
+        return Response.json({ success: true, message: "Notification status updated." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME notification read error:", error);
+        return jsonError("Unable to update notification status.", 500);
+      }
+    }
+
     // CUSTOMER SUPPORT TICKETS
     if (path === "/api/customer/support-tickets" && method === "GET") {
       try {
@@ -8069,6 +8141,14 @@ export default {
         ]);
         if (Number(results[0]?.meta?.changes || 0) !== 1 || Number(results[1]?.meta?.changes || 0) !== 1) {
           return jsonError("This support ticket was updated elsewhere. Refresh it before making another change.", 409);
+        }
+        const ticketOwner = await env.DB.prepare("SELECT user_id, subject FROM support_tickets WHERE id = ? LIMIT 1").bind(id).first();
+        if (ticketOwner?.user_id) {
+          await createFameNotification(env, ticketOwner.user_id,
+            adminReply !== null ? "support_reply" : "support_status",
+            adminReply !== null ? "FAME Support replied" : "Support ticket updated",
+            adminReply !== null ? "FAME Support has replied to: " + ticketOwner.subject : "Your support ticket status is now " + (status || ticket.status) + ".",
+            id);
         }
         return Response.json({ success: true, message: adminReply !== null ? "Reply saved and visible to the account holder." : "Support ticket status updated.", status: status || ticket.status }, { headers: privateHeaders() });
       } catch (error) {
