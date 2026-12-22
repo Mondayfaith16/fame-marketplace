@@ -237,6 +237,14 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="table-wrap"><table id="paymentTable"><thead><tr><th>Reference</th><th>Customer</th><th>Provider</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="panel">
+      <h2>Flutterwave Payment Integrity</h2>
+      <p class="muted">Read-only database check across customer wallet deposits and marketplace payments. It identifies reused provider transaction IDs and successful payments missing a transaction ID. It does not change payment records, balances or database indexes.</p>
+      <div class="toolbar"><button type="button" onclick="runPaymentIntegrityCheck()">Run integrity check</button></div>
+      <p id="paymentIntegrityMessage" class="notice">Run the check to inspect the current database records.</p>
+      <div class="table-wrap"><table id="paymentIntegrityTable"><thead><tr><th>Flutterwave Transaction ID</th><th>Number of Records</th><th>Linked Records</th></tr></thead><tbody><tr><td colspan="3">Not checked yet.</td></tr></tbody></table></div>
+      <div id="paymentIntegrityTotals" class="muted"></div>
+    </div>
+    <div class="panel">
       <h2>Customer Wallet Deposits</h2>
       <p class="muted">Flutterwave wallet funding records. This is a read-only reconciliation view; status is set only by payment verification and no manual wallet credits are available here.</p>
       <div class="toolbar"><input placeholder="Search wallet deposits..." oninput="filterTable('walletFundingPaymentTable',this.value)"><button onclick="loadTransactions()">Refresh</button></div>
@@ -257,14 +265,6 @@ th,td{padding:14px 12px;line-height:1.5}
       <p class="notice">These are pending Flutterwave payment records where FAME did not save a checkout link. Review each reference in the Flutterwave dashboard before taking action. Do not create another checkout or mark a payment failed based only on its age. Provider verification is read-only. The separate Resolve action rechecks Flutterwave and closes a record only when the exact transaction is confirmed failed; unclear results remain pending.</p>
       <div class="toolbar"><button onclick="loadTransactions()">Refresh recovery list</button></div>
       <div class="table-wrap"><table id="checkoutRecoveryTable"><thead><tr><th>Payment Reference</th><th>Customer</th><th>Order</th><th>Amount</th><th>Order Status</th><th>Created</th><th>Provider Check</th></tr></thead><tbody></tbody></table></div>
-    </div>
-    <div class="panel">
-      <h2>Flutterwave Payment Integrity</h2>
-      <p class="muted">Read-only database check across customer wallet deposits and marketplace payments. It identifies reused provider transaction IDs and successful payments missing a transaction ID. It does not change payment records, balances or database indexes.</p>
-      <div class="toolbar"><button type="button" onclick="runPaymentIntegrityCheck()">Run integrity check</button></div>
-      <p id="paymentIntegrityMessage" class="notice">Run the check to inspect the current database records.</p>
-      <div class="table-wrap"><table id="paymentIntegrityTable"><thead><tr><th>Flutterwave Transaction ID</th><th>Number of Records</th><th>Linked Records</th></tr></thead><tbody><tr><td colspan="3">Not checked yet.</td></tr></tbody></table></div>
-      <div id="paymentIntegrityTotals" class="muted"></div>
     </div>
     <div class="panel">
       <h2>Service Fulfilment Transactions</h2>
