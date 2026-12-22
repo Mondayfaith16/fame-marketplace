@@ -699,7 +699,7 @@ async function submitPosAgentApplication(){
   }catch(error){message.textContent=error.message||"Unable to submit your application.";}
   finally{button.disabled=false;button.textContent="Submit Agent Service Application";}
 }
-function updatePosAgentInterestSummary(){function updatePosAgentInterestSummary(){
+function updatePosAgentInterestSummary(){
   const service=document.getElementById("posAgentInterest");
   const type=document.getElementById("posAgentBusinessType");
   const location=document.getElementById("posAgentLocation");
