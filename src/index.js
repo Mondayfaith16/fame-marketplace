@@ -89,6 +89,96 @@ function makeReferralCode() {
   return "FAME" + crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase();
 }
 
+async function ensureBankingFoundation(env) {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS fame_bank_partners (
+      id TEXT PRIMARY KEY,
+      partner_code TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      integration_status TEXT NOT NULL DEFAULT 'not_configured'
+        CHECK(integration_status IN ('not_configured','under_review','sandbox','approved','suspended')),
+      supports_customer_accounts INTEGER NOT NULL DEFAULT 0 CHECK(supports_customer_accounts IN (0,1)),
+      supports_transfers INTEGER NOT NULL DEFAULT 0 CHECK(supports_transfers IN (0,1)),
+      supports_agent_banking INTEGER NOT NULL DEFAULT 0 CHECK(supports_agent_banking IN (0,1)),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS fame_bank_customer_accounts (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      partner_id TEXT NOT NULL,
+      partner_customer_reference TEXT,
+      partner_account_reference TEXT,
+      account_number_last4 TEXT,
+      account_name TEXT,
+      bank_name TEXT,
+      currency TEXT NOT NULL DEFAULT 'NGN' CHECK(currency = 'NGN'),
+      account_status TEXT NOT NULL DEFAULT 'pending_partner'
+        CHECK(account_status IN ('pending_partner','active','restricted','closed','failed')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(partner_id, partner_account_reference),
+      FOREIGN KEY(user_id) REFERENCES users(id),
+      FOREIGN KEY(partner_id) REFERENCES fame_bank_partners(id)
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_bank_accounts_user ON fame_bank_customer_accounts(user_id, created_at DESC)").run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS fame_bank_transfer_records (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      partner_id TEXT NOT NULL,
+      partner_transfer_reference TEXT,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      transfer_direction TEXT NOT NULL CHECK(transfer_direction IN ('inbound','outbound')),
+      amount_kobo INTEGER NOT NULL CHECK(amount_kobo > 0),
+      currency TEXT NOT NULL DEFAULT 'NGN' CHECK(currency = 'NGN'),
+      status TEXT NOT NULL DEFAULT 'created'
+        CHECK(status IN ('created','pending','successful','failed','reversed','needs_review')),
+      failure_code TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(user_id) REFERENCES users(id),
+      FOREIGN KEY(partner_id) REFERENCES fame_bank_partners(id)
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_bank_transfers_user ON fame_bank_transfer_records(user_id, created_at DESC)").run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS fame_bank_partner_events (
+      id TEXT PRIMARY KEY,
+      partner_id TEXT NOT NULL,
+      event_id TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      signature_verified INTEGER NOT NULL DEFAULT 0 CHECK(signature_verified IN (0,1)),
+      processing_status TEXT NOT NULL DEFAULT 'received'
+        CHECK(processing_status IN ('received','processed','ignored','failed')),
+      related_reference TEXT,
+      received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      processed_at TEXT,
+      UNIQUE(partner_id, event_id),
+      FOREIGN KEY(partner_id) REFERENCES fame_bank_partners(id)
+    )
+  `).run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS fame_bank_agent_profiles (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL UNIQUE,
+      partner_id TEXT,
+      agent_reference TEXT,
+      onboarding_status TEXT NOT NULL DEFAULT 'not_submitted'
+        CHECK(onboarding_status IN ('not_submitted','submitted','under_review','approved','rejected','suspended')),
+      settlement_status TEXT NOT NULL DEFAULT 'not_configured'
+        CHECK(settlement_status IN ('not_configured','pending','active','suspended')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(user_id) REFERENCES users(id),
+      FOREIGN KEY(partner_id) REFERENCES fame_bank_partners(id)
+    )
+  `).run();
+}
+
 async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -428,6 +518,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (env.DB) await ensureReferralTables(env);
+    if (env.DB) await ensureBankingFoundation(env);
     const path = url.pathname;
     const method = request.method;
 
@@ -1026,6 +1117,35 @@ export default {
     if (path === "/api/health" && method === "GET") {
       return Response.json({ success: true, message: "FAME backend is running" });
     }
+    // ADMIN BANKING READINESS: READ-ONLY STATUS, NEVER EXPOSE PARTNER SECRETS.
+    if (path === "/api/admin/banking-readiness" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        const partners = await env.DB.prepare(`
+          SELECT partner_code, display_name, integration_status,
+                 supports_customer_accounts, supports_transfers, supports_agent_banking
+          FROM fame_bank_partners ORDER BY display_name
+        `).all();
+        const accountCount = await env.DB.prepare("SELECT COUNT(*) AS total FROM fame_bank_customer_accounts").first();
+        const transferCount = await env.DB.prepare("SELECT COUNT(*) AS total FROM fame_bank_transfer_records").first();
+        const agentCount = await env.DB.prepare("SELECT COUNT(*) AS total FROM fame_bank_agent_profiles").first();
+        return Response.json({
+          success: true,
+          message: "Banking foundation is prepared. No licensed partner is connected and no banking transactions are enabled.",
+          partnerCount: partners.results.length,
+          partners: partners.results,
+          customerAccountRecords: Number(accountCount?.total || 0),
+          transferRecords: Number(transferCount?.total || 0),
+          agentProfiles: Number(agentCount?.total || 0),
+          liveBankingEnabled: false
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME banking readiness error:", error);
+        return jsonError("Unable to retrieve banking readiness.", 500);
+      }
+    }
+
 
     // ADMIN-ONLY, READ-ONLY VTUAGENT DATA CATALOGUE CHECK.
     // This retrieves account-tier wholesale prices without making purchases or exposing the API key.
