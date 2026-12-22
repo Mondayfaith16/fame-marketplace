@@ -125,6 +125,7 @@ main{padding-top:28px}
 <a href="?page=referrals" onclick="closeDashboardMenu()">Refer & Earn</a>
 <a href="?page=profile" onclick="closeDashboardMenu()">Business Profile</a>
 <a href="?page=api" onclick="closeDashboardMenu()">FAME API</a>
+<a href="?page=notifications" onclick="closeDashboardMenu()">Notifications</a>
 <a href="?page=support" onclick="closeDashboardMenu()">Support</a>
 </nav>
 
@@ -417,6 +418,15 @@ main{padding-top:28px}
 <h3>Your API Keys</h3>
 <div id="apiKeysList">Loading API keys...</div>
 <button class="dark-btn" type="button" onclick="loadVendorApiKeys()">Refresh API Keys</button>
+</section>
+
+<section class="section panel" id="notificationsSection" hidden>
+<h2>FAME Notifications</h2>
+<p>Updates about your customer orders and support requests appear here.</p>
+<div id="vendorNotificationsMessage" class="notice" role="status">Loading notifications...</div>
+<div id="vendorNotificationsList"></div>
+<button class="dark-btn" type="button" onclick="markAllVendorNotificationsRead()">Mark all as read</button>
+<button class="dark-btn" type="button" onclick="loadVendorNotifications()">Refresh</button>
 </section>
 
 <section class="section panel" id="supportSection">
@@ -1214,6 +1224,26 @@ $("copyVendorReferralLink")?.addEventListener("click",async()=>{
  catch(error){field.select();message.textContent="Select and copy your referral link.";}
 });
 
+async function loadVendorNotifications() {
+ const message=$("vendorNotificationsMessage"),list=$("vendorNotificationsList");
+ if(!message||!list)return;
+ try{
+  const data=await apiRequest("/api/account/notifications");
+  const items=Array.isArray(data.notifications)?data.notifications:[];
+  message.textContent=Number(data.unreadCount||0)+" unread notification(s).";
+  if(!items.length){list.innerHTML="<p>No notifications yet.</p>";return}
+  list.innerHTML=items.map(item=>'<article class="panel"><strong>'+walletSafe(item.title)+'</strong><p>'+walletSafe(item.message)+'</p><small>'+walletSafe(formatDate(item.created_at))+' · '+(item.read_at?"Read":"Unread")+'</small>'+(item.read_at?"":'<p><button class="dark-btn" type="button" onclick="markVendorNotificationRead(\''+walletSafe(item.id)+'\')">Mark as read</button></p>')+'</article>').join("");
+ }catch(error){message.textContent=error.message||"Unable to load notifications."}
+}
+async function markVendorNotificationRead(id){
+ try{await apiRequest("/api/account/notifications/read",{method:"POST",body:JSON.stringify({notificationId:id})});await loadVendorNotifications()}
+ catch(error){$("vendorNotificationsMessage").textContent=error.message||"Unable to update notification."}
+}
+async function markAllVendorNotificationsRead(){
+ try{await apiRequest("/api/account/notifications/read",{method:"POST",body:"{}"});await loadVendorNotifications()}
+ catch(error){$("vendorNotificationsMessage").textContent=error.message||"Unable to update notifications."}
+}
+
 function showVendorPage(page) {
 const pages = {
  overview:"overviewSection", services:"servicesSection", electricity:"electricitySection",
@@ -1221,9 +1251,10 @@ const pages = {
  "recharge-pins":"vendorRechargePinsSection", "gift-cards":"vendorGiftCardsSection",
  travel:"vendorTravelSection", "airtime-to-cash":"vendorAirtimeCashSection", "pos-agents":"vendorPosAgentsSection", "data-prices":"fameDataPricesSection",
  orders:"ordersSection", transactions:"transactionsSection", wallet:"walletSection",
- commissions:"commissionSection", referrals:"referralsSection", profile:"profileSection", api:"apiSection", support:"supportSection"
+ commissions:"commissionSection", referrals:"referralsSection", profile:"profileSection", api:"apiSection", notifications:"notificationsSection", support:"supportSection"
 };
 const target = pages[page] || pages.overview;
+if(page==="notifications")loadVendorNotifications();
 document.querySelectorAll("main > section").forEach(section => {
  const isOverviewPart = page === "overview" &&
    (section.id === "overviewSection" || section.id === "overviewStatsSection" || section.id === "overviewManagementSection");
