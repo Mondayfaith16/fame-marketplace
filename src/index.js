@@ -6596,6 +6596,57 @@ export default {
         return jsonError("Unable to retrieve withdrawal requests.", 500);
       }
     }
+    // ADMIN-ONLY, AUDITED RETRIEVAL OF A SAVED WITHDRAWAL BANK ACCOUNT
+    if (path === "/api/admin/withdrawals/bank-details" && method === "POST") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.FAME_BANK_ENCRYPTION_KEY) return jsonError("Secure bank details storage is not configured.", 503);
+        const data = await request.json().catch(() => ({}));
+        const id = String(data.withdrawalId || "").trim();
+        if (!id || id.length > 100) return jsonError("A valid withdrawal ID is required.");
+        const row = await env.DB.prepare(`
+          SELECT w.id, w.status, w.bank_name, w.account_name, w.account_number_encrypted,
+                 u.account_type
+          FROM withdrawal_requests w
+          INNER JOIN users u ON u.id = w.user_id
+          WHERE w.id = ? LIMIT 1
+        `).bind(id).first();
+        if (!row || !["customer", "vendor"].includes(row.account_type)) {
+          return jsonError("Withdrawal request could not be verified.", 404);
+        }
+        if (["paid", "rejected"].includes(String(row.status || "").toLowerCase())) {
+          return jsonError("Bank details are unavailable for a paid or rejected withdrawal.", 409);
+        }
+        const keyBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.FAME_BANK_ENCRYPTION_KEY));
+        const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["decrypt"]);
+        const combined = Uint8Array.from(atob(String(row.account_number_encrypted || "")), character => character.charCodeAt(0));
+        if (combined.length < 29) throw new Error("Stored bank account payload is invalid");
+        const iv = combined.slice(0, 12);
+        const ciphertext = combined.slice(12);
+        const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+        const accountNumber = new TextDecoder().decode(plaintext);
+        if (!/^\\d{10}$/.test(accountNumber)) throw new Error("Decrypted bank account number is invalid");
+        await auditInsert(env, admin.id, "withdrawal_bank_details_viewed", "withdrawal", id, {
+          accountType: row.account_type,
+          bankName: row.bank_name,
+          accountNumberLast4: accountNumber.slice(-4)
+        }).run();
+        return Response.json({
+          success: true,
+          bankDetails: {
+            bankName: row.bank_name,
+            accountName: row.account_name,
+            accountNumber
+          }
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME admin withdrawal bank details error:", error);
+        return jsonError("Unable to retrieve the saved bank details.", 500);
+      }
+    }
+
     // ADMIN WITHDRAWAL APPROVAL OR REJECTION
     if (path === "/api/admin/withdrawals/review" && method === "POST") {
       try {
