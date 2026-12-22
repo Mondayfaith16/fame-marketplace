@@ -4652,14 +4652,17 @@ export default {
             }
           }
         }
-        const rows = await env.DB.prepare(`
+        const [rows, rewardTotals] = await Promise.all([
+          env.DB.prepare(`
           SELECT r.status, r.created_at, r.qualified_at, u.full_name
           FROM fame_referrals r
           INNER JOIN users u ON u.id = r.referred_user_id
           WHERE r.referrer_user_id = ?
           ORDER BY r.created_at DESC
           LIMIT 100
-        `).bind(user.id).all();
+        `).bind(user.id).all(),
+          env.DB.prepare("SELECT COALESCE(SUM(amount_kobo),0) AS total FROM fame_referral_rewards WHERE user_id = ? AND status = 'credited'").bind(user.id).first()
+        ]);
         const referrals = rows.results.map(row => ({
           name: row.full_name,
           status: row.status,
@@ -4673,6 +4676,7 @@ export default {
           totalReferrals: referrals.length,
           pendingReferrals: referrals.filter(item => item.status === "pending").length,
           qualifiedReferrals: referrals.filter(item => item.status === "qualified").length,
+          referralRewardsEarnedNaira: Number(rewardTotals?.total || 0) / 100,
           referrals,
           rewardStatus: "Referral rewards are not yet activated. Qualifying rules and reward amounts must be configured and tested before any earnings are credited."
         }, { headers: privateHeaders() });
@@ -4702,14 +4706,17 @@ export default {
             }
           }
         }
-        const rows = await env.DB.prepare(`
+        const [rows, rewardTotals] = await Promise.all([
+          env.DB.prepare(`
           SELECT r.status, r.created_at, r.qualified_at, u.full_name, u.account_type, v.verification_status
           FROM fame_referrals r INNER JOIN users u ON u.id = r.referred_user_id
           LEFT JOIN vendors v ON v.user_id = u.id
           WHERE r.referrer_user_id = ? ORDER BY r.created_at DESC LIMIT 100
-        `).bind(user.id).all();
+        `).bind(user.id).all(),
+          env.DB.prepare("SELECT COALESCE(SUM(amount_kobo),0) AS total FROM fame_referral_rewards WHERE user_id = ? AND status = 'credited'").bind(user.id).first()
+        ]);
         const referrals = rows.results.map(row => ({ name: row.full_name, accountType: row.account_type, vendorVerificationStatus: row.verification_status || null, status: row.status, joinedAt: row.created_at, qualifiedAt: row.qualified_at }));
-        return Response.json({ success: true, referralCode: profile.referral_code, referralLink: new URL("/register.html?ref=" + encodeURIComponent(profile.referral_code), url.origin).toString(), vendorVerificationStatus: vendor?.verification_status || "unknown", totalReferrals: referrals.length, pendingReferrals: referrals.filter(item => item.status === "pending").length, qualifiedReferrals: referrals.filter(item => item.status === "qualified").length, referrals, rewardStatus: "Referral rewards are not yet activated. Vendor referrals must pass verification and the qualifying rules before rewards can be credited." }, { headers: privateHeaders() });
+        return Response.json({ success: true, referralCode: profile.referral_code, referralLink: new URL("/register.html?ref=" + encodeURIComponent(profile.referral_code), url.origin).toString(), vendorVerificationStatus: vendor?.verification_status || "unknown", totalReferrals: referrals.length, pendingReferrals: referrals.filter(item => item.status === "pending").length, qualifiedReferrals: referrals.filter(item => item.status === "qualified").length, referralRewardsEarnedNaira: Number(rewardTotals?.total || 0) / 100, referrals, rewardStatus: "Referral rewards are not yet activated. Vendor referrals must pass verification and the qualifying rules before rewards can be credited." }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME vendor referrals error:", error);
         return jsonError("Unable to load your referral details.", 500);
@@ -4720,7 +4727,7 @@ export default {
     if (path === "/api/admin/referrals" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
-        const [summary, rows] = await Promise.all([
+        const [summary, rows, rewardSummary] = await Promise.all([
           env.DB.prepare(`
             SELECT COUNT(*) AS total,
                    SUM(CASE WHEN r.status = 'pending' THEN 1 ELSE 0 END) AS pending,
@@ -4743,10 +4750,23 @@ export default {
             LEFT JOIN vendors v ON v.user_id = ru.id
             ORDER BY r.created_at DESC
             LIMIT 500
-          `).all()
+          `).all(),
+          env.DB.prepare(`
+            SELECT COUNT(*) AS reward_count,
+                   COALESCE(SUM(amount_kobo), 0) AS total_reward_kobo,
+                   COALESCE(SUM(CASE WHEN reward_type = 'referrer' THEN amount_kobo ELSE 0 END), 0) AS referrer_reward_kobo,
+                   COALESCE(SUM(CASE WHEN reward_type = 'welcome' THEN amount_kobo ELSE 0 END), 0) AS welcome_reward_kobo
+            FROM fame_referral_rewards WHERE status = 'credited'
+          `).first()
         ]);
         return Response.json({
           success: true,
+          rewardSummary: {
+            count: Number(rewardSummary?.reward_count || 0),
+            totalNaira: Number(rewardSummary?.total_reward_kobo || 0) / 100,
+            referrerNaira: Number(rewardSummary?.referrer_reward_kobo || 0) / 100,
+            welcomeNaira: Number(rewardSummary?.welcome_reward_kobo || 0) / 100
+          },
           summary: {
             total: Number(summary?.total || 0),
             pending: Number(summary?.pending || 0),
