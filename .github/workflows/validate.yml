@@ -25,6 +25,47 @@ jobs:
         run: |
           node -e "JSON.parse(require('fs').readFileSync('manifest.json', 'utf8'))"
           node -e "JSON.parse(require('fs').readFileSync('wrangler.jsonc', 'utf8'))"
+      - name: Check inline dashboard JavaScript syntax
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import os from 'node:os';
+          import path from 'node:path';
+          import { spawnSync } from 'node:child_process';
+          const files = ['index.html', 'login.html', 'register.html', 'customer.html', 'vendor.html', 'admin.html'];
+          const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fame-inline-js-'));
+          let failed = false;
+          let checked = 0;
+          try {
+            for (const file of files) {
+              const html = fs.readFileSync(file, 'utf8');
+              const blocks = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi)];
+              let fileChecked = 0;
+              for (const [index, match] of blocks.entries()) {
+                const attrs = match[1] || '';
+                const source = match[2] || '';
+                if (/\\bsrc\\s*=/.test(attrs) || !source.trim()) continue;
+                const type = (attrs.match(/\\btype\\s*=\\s*["']?([^"'\\s>]+)/i) || [])[1] || '';
+                if (type && !['text/javascript', 'application/javascript', 'module'].includes(type.toLowerCase())) continue;
+                const tempFile = path.join(tempDir, file.replace(/[^a-z0-9]/gi, '_') + '-' + index + '.js');
+                fs.writeFileSync(tempFile, source);
+                const result = spawnSync(process.execPath, ['--check', tempFile], { encoding: 'utf8' });
+                if (result.status !== 0) {
+                  failed = true;
+                  console.error(file + ' inline script ' + (index + 1) + ': ' + (result.stderr || result.stdout));
+                } else {
+                  checked++;
+                  fileChecked++;
+                }
+              }
+              console.log(file + ': ' + fileChecked + ' inline JavaScript block(s) checked');
+            }
+          } finally {
+            fs.rmSync(tempDir, { recursive: true, force: true });
+          }
+          console.log('Total inline JavaScript blocks checked: ' + checked);
+          if (failed) process.exit(1);
+          NODE
       - name: Check dashboard HTML for duplicate IDs
         run: |
           node --input-type=module <<'NODE'
