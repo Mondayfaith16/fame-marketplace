@@ -1342,7 +1342,15 @@ async function loadExamPinOrders(){
       card.appendChild(heading);
       const status=document.createElement("p");
       status.dataset.examPinStatus="true";
-      status.textContent="Status: "+String(order.status||"pending").replace(/_/g," ");
+      const examPinStatusLabels={
+        pending_payment:"Awaiting payment",
+        processing:"Payment received — PIN preparation in progress",
+        successful:"PIN ready for secure viewing",
+        failed:"Order could not be completed",
+        refund_required:"Refund required — awaiting confirmation",
+        refunded:"Refund recorded"
+      };
+      status.textContent="Status: "+(examPinStatusLabels[order.status]||String(order.status||"pending").replace(/_/g," "));
       card.appendChild(status);
       const amount=document.createElement("p");
       amount.textContent="Amount: "+(Number.isSafeInteger(Number(order.amount_kobo))?"₦"+(Number(order.amount_kobo)/100).toLocaleString("en-NG"):"To be confirmed");
