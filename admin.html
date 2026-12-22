@@ -318,11 +318,15 @@ th,td{padding:14px 12px;line-height:1.5}
     </div>
     <div class="panel">
       <h2>Cross-Service Refund Reconciliation</h2>
-      <p class="muted">Read-only check of supplier failures and recorded refunds. It checks for missing refund references, missing original payment evidence, invalid order amounts and reused refund references. It does not send money or change records.</p>
+      <p class="muted">Read-only refund and reversal reconciliation across service orders, wallet funding and marketplace payments. It flags missing refund references, missing payment evidence, invalid amounts, reused refund references, reversed deposits still credited to wallets and reversed marketplace payments whose orders remain paid. It does not send money or change records.</p>
       <div class="toolbar"><button type="button" onclick="runRefundIntegrityCheck()">Run refund check</button></div>
       <p id="refundIntegrityMessage" class="notice">Run the check to inspect refund records across Airtime, Data, bills, Exam PINs and Recharge PINs.</p>
       <div class="table-wrap"><table id="refundIntegrityTable"><thead><tr><th>Order</th><th>Service</th><th>Amount</th><th>Status</th><th>Refund Transfer Reference</th><th>Failure / Notes</th><th>Review Findings</th><th>Last Updated</th></tr></thead><tbody><tr><td colspan="8">Not checked yet.</td></tr></tbody></table></div>
       <p id="refundIntegrityTotals" class="muted"></p>
+      <h3>Wallet funding reversals</h3>
+      <div class="table-wrap"><table id="refundWalletReversalTable"><thead><tr><th>Payment Reference</th><th>Amount</th><th>Payment Status</th><th>Successful Deposit Entries</th><th>Reversed Deposit Entries</th><th>Finding</th></tr></thead><tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody></table></div>
+      <h3>Marketplace payment reversals</h3>
+      <div class="table-wrap"><table id="refundMarketplaceReversalTable"><thead><tr><th>Payment Reference</th><th>Order</th><th>Amount</th><th>Payment Status</th><th>Order Status</th><th>Finding</th></tr></thead><tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody></table></div>
     </div>
     <div class="panel">
       <h2>Customer Orders</h2>
@@ -1585,12 +1589,22 @@ async function runRefundIntegrityCheck(){
   try{
     const d=await api("/api/admin/refunds/integrity");
     const orders=d.orders||[];
+    const walletReversals=d.walletReversals||[];
+    const marketplaceReversals=d.marketplaceReversals||[];
+    setRows("refundWalletReversalTable",walletReversals.map(x=>`<tr><td>${esc(x.payment_reference)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.payment_status)}</td><td>${esc(x.successful_deposit_ledger_count)}</td><td>${esc(x.reversed_deposit_ledger_count)}</td><td>${esc(x.review_reason)}</td></tr>`).join("")||'<tr><td colspan="6">No wallet funding reversal mismatches found.</td></tr>');
+    setRows("refundMarketplaceReversalTable",marketplaceReversals.map(x=>`<tr><td>${esc(x.payment_reference)}</td><td>${esc(x.order_id)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.payment_status)}</td><td>${statusBadge(x.order_status)}</td><td>${esc(x.review_reason)}</td></tr>`).join("")||'<tr><td colspan="6">No marketplace payment reversal mismatches found.</td></tr>');
     setRows("refundIntegrityTable",orders.map(x=>`<tr><td>${esc(x.order_id)}</td><td>${esc(x.service_type)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${esc(x.refund_reference||"—")}</td><td>${esc(x.failure_reason||"—")}</td><td>${(x.issues||[]).length?x.issues.map(esc).join("<br>"):"No findings"}</td><td>${esc(x.updated_at||"—")}</td></tr>`).join("")||'<tr><td colspan="8">No refund review or completed refund records found.</td></tr>');
-    $("refundIntegrityTotals").textContent="Orders checked: "+Number(d.checked||0)+" · Pending refund reviews: "+Number(d.pendingRefundCount||0)+" · Completed refunds missing reference: "+Number(d.completedWithoutReferenceCount||0)+" · Orders flagged for review: "+Number(d.flaggedCount||0);
+    $("refundIntegrityTotals").textContent="Orders checked: "+Number(d.checked||0)+" · Pending refund reviews: "+Number(d.pendingRefundCount||0)+" · Completed refunds missing reference: "+Number(d.completedWithoutReferenceCount||0)+" · Refund orders flagged: "+Number(d.flaggedCount||0)+" · Wallet reversal issues: "+Number(d.walletReversalIssueCount||0)+" · Marketplace reversal issues: "+Number(d.marketplaceReversalIssueCount||0);
     message.textContent=Number(d.flaggedCount||0)
       ? "Review required: the report found refund or payment-evidence issues. Check the findings column. No records or balances were changed."
       : "Refund check complete. No issues were found in the returned records. No records or balances were changed.";
-    message.className=Number(d.flaggedCount||0)?"notice":"notice success";
+    const reversalIssues=Number(d.totalReversalIssues||0);
+    if(reversalIssues){
+      message.textContent+=" Payment reversal issues: "+reversalIssues+". Review the Payment Integrity section as well.";
+      message.className="notice";
+    }else{
+      message.className=Number(d.flaggedCount||0)?"notice":"notice success";
+    }
   }catch(error){
     message.textContent=error.message||"Unable to load refund reconciliation.";
     message.className="notice";
