@@ -915,9 +915,9 @@ export default {
         const count = (key,min,max) => Number.isInteger(Number(d[key])) && Number(d[key])>=min && Number(d[key])<=max ? Number(d[key]) : 0;
         let details;
         if(type==="flight"){
-          const trip=clean("tripType",12),from=clean("from",100),to=clean("to",100),depart=clean("depart",10),ret=clean("returnDate",10),passengers=count("passengers",1,9);
-          if(!["one-way","return"].includes(trip)||!from||!to||from.toLowerCase()===to.toLowerCase()||!date(depart)||!passengers||(trip==="return"&&(!date(ret)||ret<depart)))return jsonError("Check the flight route, dates and passenger count.");
-          details={tripType:trip,from,to,depart,returnDate:trip==="return"?ret:null,passengers};
+          const trip=clean("tripType",12),from=clean("from",100),to=clean("to",100),depart=clean("depart",10),ret=clean("returnDate",10),cabinClass=clean("cabinClass",20),adults=count("adults",1,9),children=count("children",0,8),infants=count("infants",0,8),passengers=adults+children+infants;
+          if(!["one-way","return"].includes(trip)||!from||!to||from.toLowerCase()===to.toLowerCase()||!date(depart)||!["economy","premium-economy","business","first"].includes(cabinClass)||!adults||passengers>9||infants>adults||(trip==="return"&&(!date(ret)||ret<depart)))return jsonError("Check the flight route, dates, cabin class and passenger counts. Maximum 9 passengers; infants cannot exceed adults.");
+          details={tripType:trip,from,to,depart,returnDate:trip==="return"?ret:null,cabinClass,adults,children,infants,passengers};
         }else if(type==="hotel"){
           const city=clean("city",100),checkin=clean("checkin",10),checkout=clean("checkout",10),rooms=count("rooms",1,8),guests=count("guests",1,16);
           if(!city||!date(checkin)||!date(checkout)||checkout<=checkin||!rooms||!guests)return jsonError("Check the hotel destination, stay dates, rooms and guest count.");
