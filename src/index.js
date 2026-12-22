@@ -4990,26 +4990,31 @@ export default {
         if (Number(results[0]?.meta?.changes || 0) !== 1 || Number(results[1]?.meta?.changes || 0) !== 1) {
           return jsonError("The vendor decision could not be confirmed. Refresh and check the records.", 409);
         }
-        if (status === "verified") {
-          await env.DB.prepare(`
-            UPDATE fame_referrals
-            SET status = 'qualified', qualified_at = CURRENT_TIMESTAMP
-            WHERE referred_user_id = ?
-              AND status = 'pending'
-              AND EXISTS (
-                SELECT 1 FROM users u
-                INNER JOIN vendors v ON v.user_id = u.id
-                WHERE u.id = fame_referrals.referred_user_id
-                  AND u.account_type = 'vendor'
-                  AND u.status = 'active'
-                  AND v.verification_status = 'verified'
-              )
-          `).bind(id).run();
-        } else {
-          await env.DB.prepare(`
-            UPDATE fame_referrals SET status = 'rejected'
-            WHERE referred_user_id = ? AND status = 'pending'
-          `).bind(id).run();
+        try {
+          if (status === "verified") {
+            await env.DB.prepare(`
+              UPDATE fame_referrals
+              SET status = 'qualified', qualified_at = CURRENT_TIMESTAMP
+              WHERE referred_user_id = ?
+                AND status = 'pending'
+                AND EXISTS (
+                  SELECT 1 FROM users u
+                  INNER JOIN vendors v ON v.user_id = u.id
+                  WHERE u.id = fame_referrals.referred_user_id
+                    AND u.account_type = 'vendor'
+                    AND u.status = 'active'
+                    AND v.verification_status = 'verified'
+                )
+            `).bind(id).run();
+          } else {
+            await env.DB.prepare(`
+              UPDATE fame_referrals SET status = 'rejected'
+              WHERE referred_user_id = ? AND status = 'pending'
+            `).bind(id).run();
+          }
+  
+        } catch (referralError) {
+          console.error("FAME vendor referral qualification needs reconciliation:", referralError);
         }
         return Response.json({
           success: true, vendorId: id, verificationStatus: status, auditRecorded: true,
