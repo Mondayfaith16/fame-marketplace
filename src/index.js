@@ -5425,7 +5425,7 @@ export default {
             AND TRIM(flutterwave_transaction_id) <> ''
         `;
 
-        const [duplicates, duplicateTotals, walletTotals, orderTotals] = await Promise.all([
+        const [duplicates, duplicateTotals, walletTotals, orderTotals, orderPaymentMismatches] = await Promise.all([
           env.DB.prepare(`
             SELECT flutterwave_transaction_id AS transaction_id,
                    COUNT(*) AS record_count,
@@ -5470,7 +5470,34 @@ export default {
                    SUM(CASE WHEN provider = 'flutterwave' AND status = 'successful'
                      AND (flutterwave_transaction_id IS NULL OR TRIM(flutterwave_transaction_id) = '') THEN 1 ELSE 0 END) AS successful_without_transaction_id
             FROM customer_order_payments
-          `).first()
+          `).first(),
+          env.DB.prepare(`
+            SELECT cp.id AS payment_id, cp.payment_reference, cp.customer_order_id AS order_id,
+                   cp.amount_kobo AS payment_amount_kobo, cp.status AS payment_status,
+                   o.total_amount_kobo AS order_amount_kobo, o.status AS order_status,
+                   CASE
+                     WHEN o.id IS NULL THEN 'Successful payment has no matching order'
+                     WHEN cp.amount_kobo <> o.total_amount_kobo THEN 'Payment amount does not match order total'
+                     WHEN o.status NOT IN ('paid', 'completed') THEN 'Order status does not reflect successful payment'
+                     WHEN (SELECT COUNT(*) FROM customer_order_payments cp2
+                           WHERE cp2.customer_order_id = cp.customer_order_id
+                             AND cp2.status = 'successful') > 1 THEN 'More than one successful payment is linked to this order'
+                     ELSE 'Review required'
+                   END AS mismatch_reason
+            FROM customer_order_payments cp
+            LEFT JOIN customer_orders o ON o.id = cp.customer_order_id
+            WHERE cp.status = 'successful'
+              AND (
+                o.id IS NULL
+                OR cp.amount_kobo <> o.total_amount_kobo
+                OR o.status NOT IN ('paid', 'completed')
+                OR (SELECT COUNT(*) FROM customer_order_payments cp2
+                    WHERE cp2.customer_order_id = cp.customer_order_id
+                      AND cp2.status = 'successful') > 1
+              )
+            ORDER BY cp.created_at DESC
+            LIMIT 100
+          `).all()
         ]);
 
         const indexRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_wallet_funding_flutterwave_id_unique', 'idx_customer_order_flutterwave_id_unique')").all();
@@ -5490,6 +5517,8 @@ export default {
           uniqueIndexesNotApplied: missingUniqueIndexes.length > 0,
           appliedUniqueIndexes: requiredUniqueIndexes.filter(name => appliedIndexNames.has(name)),
           missingUniqueIndexes,
+          orderPaymentMismatches: orderPaymentMismatches.results || [],
+          orderPaymentMismatchCount: (orderPaymentMismatches.results || []).length,
           message: "Read-only integrity report. No payment, wallet, order or database records were changed."
         }, { headers: privateHeaders() });
       } catch (error) {
