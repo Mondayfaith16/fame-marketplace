@@ -1152,13 +1152,23 @@ async function loadAirtimeCashRequests(){
     setRows("airtimeCashRequestsAdminTable",requests.map(item=>{
       const action=["declined","closed"].includes(item.status)?"—":
         '<button onclick="updateAirtimeCashRequest(\''+esc(item.id)+'\')">Update</button>';
+      const contact=["declined","closed"].includes(item.status)?"Unavailable":
+        '<button type="button" onclick="revealAirtimeCashContact(\\''+esc(item.id)+'\\')">Reveal contact</button> <span>•••• '+esc(item.phone_last4||"----")+'</span>';
       return '<tr><td>'+esc(item.customer_name||item.customer_email||"Customer")+'<small>'+esc(item.customer_email||"")+'</small></td>'+
-        '<td>'+esc(String(item.network||"").toUpperCase())+'</td><td>'+esc(item.phone||"Unavailable")+'</td>'+
+        '<td>'+esc(String(item.network||"").toUpperCase())+'</td><td>'+contact+'</td>'+
         '<td>₦'+Number(item.amount_naira||0).toLocaleString("en-NG")+'</td><td>'+statusBadge(item.status)+'</td>'+
         '<td>'+esc(item.admin_note||"—")+'</td><td>'+esc(item.created_at||"")+'</td><td>'+action+'</td></tr>';
     }).join(""));
     message.textContent=requests.length?requests.length+" airtime-to-cash enquiry/enquiries found.":"No airtime-to-cash enquiries yet.";
   }catch(error){message.textContent=error.message||"Unable to load airtime-to-cash enquiries.";message.className="notice error";}
+}
+async function revealAirtimeCashContact(requestId){
+  if(!confirm("Reveal this customer's full phone number? This access will be recorded in the admin audit log."))return;
+  try{
+    const result=await api("/api/admin/airtime-cash/requests/contact",{method:"POST",body:JSON.stringify({requestId})});
+    showMessage("Customer contact: "+String(result.phone||"Unavailable"));
+    await loadAuditLogs();
+  }catch(error){showMessage(error.message||"Unable to reveal customer contact.","error");}
 }
 async function updateAirtimeCashRequest(requestId){
   const status=prompt("Enter status: reviewing, awaiting_customer, declined or closed");
