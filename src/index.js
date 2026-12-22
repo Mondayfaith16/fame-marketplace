@@ -2836,20 +2836,18 @@ export default {
               (scope = 'vendor' AND scope_key = ?)
               OR (scope = 'product' AND scope_key = ?)
               OR (scope = 'category' AND LOWER(scope_key) = LOWER(?))
-              OR (scope = 'default' AND scope_key = 'all')
             )
           ORDER BY
             CASE scope
               WHEN 'vendor' THEN 1
               WHEN 'product' THEN 2
               WHEN 'category' THEN 3
-              WHEN 'default' THEN 4
-              ELSE 5
+              ELSE 4
             END
           LIMIT 1
         `).bind(order.vendor_id, order.product_id, order.category || "").first();
 
-        const commissionRate = Number(rate?.rate_percent ?? 2);
+        const commissionRate = Number(rate?.rate_percent ?? 0);
         const commissionAmount = Math.round(amountKobo * commissionRate / 100);
         const vendorEarning = amountKobo - commissionAmount;
 
@@ -3481,20 +3479,18 @@ export default {
               (scope = 'vendor' AND scope_key = ?)
               OR (scope = 'product' AND scope_key = ?)
               OR (scope = 'category' AND LOWER(scope_key) = LOWER(?))
-              OR (scope = 'default' AND scope_key = 'all')
             )
           ORDER BY
             CASE scope
               WHEN 'vendor' THEN 1
               WHEN 'product' THEN 2
               WHEN 'category' THEN 3
-              WHEN 'default' THEN 4
-              ELSE 5
+              ELSE 4
             END
           LIMIT 1
         `).bind(order.vendor_id, order.product_id, order.category || "").first();
 
-        const commissionRate = Number(rate?.rate_percent ?? 2);
+        const commissionRate = Number(rate?.rate_percent ?? 0);
         const saleAmount = expectedAmountKobo;
         const commissionAmount = Math.round(saleAmount * commissionRate / 100);
         const vendorEarning = saleAmount - commissionAmount;
