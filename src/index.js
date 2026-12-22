@@ -6980,7 +6980,13 @@ export default {
         if (!withdrawal) return jsonError("Withdrawal request not found.", 404);
         if (withdrawal.status !== "pending") return jsonError("This withdrawal request has already been reviewed.", 409);
         const status = decision === "approve" ? "approved" : "rejected";
-        const details = { previousStatus: "pending", newStatus: status, amountKobo: withdrawal.amount_kobo };
+        const details = {
+          previousStatus: "pending",
+          newStatus: status,
+          amountKobo: withdrawal.amount_kobo,
+          reservationReleased: decision === "reject",
+          releasedReservationKobo: decision === "reject" ? Number(withdrawal.amount_kobo) : 0
+        };
         const results = await env.DB.batch([
           env.DB.prepare("UPDATE withdrawal_requests SET status = ? WHERE id = ? AND status = 'pending'").bind(status, id),
           env.DB.prepare(`
