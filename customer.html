@@ -156,6 +156,7 @@ main>section{margin-bottom:28px}
   <a href="?page=overview" onclick="closeCustomerMenu()">Overview</a>
   <a href="?page=wallet" onclick="closeCustomerMenu()">My Wallet</a>
   <a href="?page=cashback" onclick="closeCustomerMenu()">My Cashback</a>
+  <a href="?page=referrals" onclick="closeCustomerMenu()">Refer & Earn</a>
   <a href="?page=services" onclick="closeCustomerMenu()">Explore Services</a>
   <a href="?page=marketplace" onclick="closeCustomerMenu()">Available Services</a>
   <a href="?page=electricity" onclick="closeCustomerMenu()">Electricity Meter Check</a>
@@ -586,6 +587,21 @@ main>section{margin-bottom:28px}
     <div id="supportTicketsMessage" class="notice">Loading your support requests...</div>
     <div id="supportTicketsList"></div>
   </section>
+  <section class="panel" id="referralsSection">
+    <h2>Refer & Earn</h2>
+    <p>Invite friends to join FAME using your personal referral link. Referral tracking is active; reward amounts and qualifying transactions are still being configured.</p>
+    <div class="cashback-summary">
+      <div class="cashback-stat"><div class="balance-label">TOTAL SIGN-UPS</div><div class="balance" id="referralTotal">—</div></div>
+      <div class="cashback-stat"><div class="balance-label">PENDING</div><div class="balance" id="referralPending">—</div></div>
+      <div class="cashback-stat"><div class="balance-label">QUALIFIED</div><div class="balance" id="referralQualified">—</div></div>
+    </div>
+    <div class="field"><label for="myReferralCode">Your referral code</label><input id="myReferralCode" type="text" readonly></div>
+    <div class="field"><label for="myReferralLink">Your referral link</label><input id="myReferralLink" type="url" readonly></div>
+    <button class="gold-button" id="copyReferralLink" type="button">Copy Referral Link</button>
+    <div id="referralMessage" class="notice" role="status">Loading your referral details...</div>
+    <h3>People You Invited</h3><div id="referralList" class="notice">Loading referrals...</div>
+  </section>
+
 </main>
 
 <footer>YOUR SERVICE. YOUR CHOICE. YOUR FAME.</footer>
@@ -2156,6 +2172,39 @@ async function loadCashback() {
     cashbackHistory.appendChild(retryButton);
   }
 }
+
+async function loadReferrals(){
+  const message=document.getElementById("referralMessage");
+  const list=document.getElementById("referralList");
+  if(!message||!list)return;
+  try{
+    const data=await apiRequest("/api/customer/referrals");
+    document.getElementById("referralTotal").textContent=String(data.totalReferrals||0);
+    document.getElementById("referralPending").textContent=String(data.pendingReferrals||0);
+    document.getElementById("referralQualified").textContent=String(data.qualifiedReferrals||0);
+    document.getElementById("myReferralCode").value=data.referralCode||"";
+    document.getElementById("myReferralLink").value=data.referralLink||"";
+    message.textContent=data.rewardStatus||"Referral details loaded.";
+    list.replaceChildren();
+    const referrals=Array.isArray(data.referrals)?data.referrals:[];
+    if(!referrals.length){list.textContent="You have not invited anyone yet.";return;}
+    referrals.forEach(item=>{
+      const row=document.createElement("div");row.className="cashback-row";
+      const name=document.createElement("strong");name.textContent=item.name||"FAME member";
+      const status=document.createElement("div");status.className="cashback-meta";
+      status.textContent="Status: "+String(item.status||"pending").replaceAll("_"," ");
+      row.append(name,status);list.appendChild(row);
+    });
+  }catch(error){message.textContent=error.message||"Unable to load referral details.";list.textContent="Please try again later.";}
+}
+document.getElementById("copyReferralLink")?.addEventListener("click",async()=>{
+  const field=document.getElementById("myReferralLink");
+  const message=document.getElementById("referralMessage");
+  if(!field||!field.value)return;
+  try{await navigator.clipboard.writeText(field.value);message.textContent="Your referral link has been copied.";}
+  catch(error){field.select();message.textContent="Select and copy your referral link.";}
+});
+if(new URLSearchParams(location.search).get("page")==="referrals")loadReferrals();
 
 /* CUSTOMER WALLET */
 
