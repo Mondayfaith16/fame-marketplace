@@ -2291,6 +2291,16 @@ export default {
           return jsonError("Payment verification completed but the wallet ledger does not match the exact payment. Contact FAME support.", 500);
         }
 
+        try {
+          await createFameNotification(
+            env, user.id, "wallet_funded", "Wallet funded successfully",
+            `Your FAME wallet has been credited with ₦${(Number(credited.amount_kobo) / 100).toLocaleString("en-NG")}.`,
+            paymentReference
+          );
+        } catch (notificationError) {
+          console.error("FAME wallet funding notification error:", notificationError);
+        }
+
         return Response.json({
           success: true,
           paymentStatus: "successful",
@@ -3306,6 +3316,21 @@ export default {
           );
         }
 
+        try {
+          await createFameNotification(
+            env, user.id, "payment_successful", "Payment successful",
+            `Your wallet payment of ₦${(amountKobo / 100).toLocaleString("en-NG")} for order ${orderId} was successful.`,
+            orderId
+          );
+          await createFameNotification(
+            env, order.vendor_user_id, "order_paid", "Customer payment received",
+            `Order ${orderId} has been paid. You can proceed with fulfilment.`,
+            orderId
+          );
+        } catch (notificationError) {
+          console.error("FAME wallet order payment notification error:", notificationError);
+        }
+
         return Response.json({
           success: true,
           paymentMethod: "wallet",
@@ -3849,6 +3874,21 @@ export default {
             vendorEarningLedgerMatches
           });
           return jsonError("Payment was verified but the marketplace accounting records need attention. Please contact FAME support before trying to pay again.", 500);
+        }
+
+        try {
+          await createFameNotification(
+            env, payment.user_id, "payment_successful", "Payment successful",
+            `Your Flutterwave payment of ₦${(Number(payment.amount_kobo) / 100).toLocaleString("en-NG")} for order ${payment.customer_order_id} was successful.`,
+            payment.customer_order_id
+          );
+          await createFameNotification(
+            env, order.vendor_user_id, "order_paid", "Customer payment received",
+            `Order ${payment.customer_order_id} has been paid. You can proceed with fulfilment.`,
+            payment.customer_order_id
+          );
+        } catch (notificationError) {
+          console.error("FAME Flutterwave order payment notification error:", notificationError);
         }
 
         return Response.json({
