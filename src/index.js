@@ -8076,6 +8076,66 @@ export default {
         return jsonError("Unable to update support ticket status.", 500);
       }
     }
+    // ADMIN SUPPORT TICKET INTEGRITY — read-only review
+    if (path === "/api/admin/support-tickets/integrity" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await ensureSupportTicketReplyColumns(env);
+        const result = await env.DB.prepare(`
+          SELECT t.id, t.subject, t.status, t.priority, t.created_at, t.updated_at,
+                 t.admin_reply, t.replied_at, t.replied_by,
+                 u.full_name AS account_name, u.account_type,
+                 CASE
+                   WHEN u.id IS NULL THEN 'Ticket owner account is missing'
+                   WHEN u.account_type NOT IN ('customer','vendor') THEN 'Ticket owner has an unexpected account type'
+                   WHEN t.status NOT IN ('open','in_progress','resolved','closed') THEN 'Invalid ticket status'
+                   WHEN t.priority NOT IN ('low','normal','high','urgent') THEN 'Invalid ticket priority'
+                   WHEN (t.admin_reply IS NOT NULL AND (t.replied_at IS NULL OR t.replied_by IS NULL))
+                     THEN 'Reply is missing reply timestamp or administrator reference'
+                   WHEN (t.admin_reply IS NULL AND (t.replied_at IS NOT NULL OR t.replied_by IS NOT NULL))
+                     THEN 'Reply metadata exists without a reply'
+                   WHEN (t.status = 'open' AND datetime(t.created_at) < datetime('now','-24 hours'))
+                     THEN 'Open for more than 24 hours'
+                   WHEN (t.status = 'in_progress' AND datetime(t.updated_at) < datetime('now','-48 hours'))
+                     THEN 'In progress without an update for more than 48 hours'
+                   ELSE NULL
+                 END AS issue
+          FROM support_tickets t
+          LEFT JOIN users u ON u.id = t.user_id
+          WHERE u.id IS NULL
+             OR u.account_type NOT IN ('customer','vendor')
+             OR t.status NOT IN ('open','in_progress','resolved','closed')
+             OR t.priority NOT IN ('low','normal','high','urgent')
+             OR (t.admin_reply IS NOT NULL AND (t.replied_at IS NULL OR t.replied_by IS NULL))
+             OR (t.admin_reply IS NULL AND (t.replied_at IS NOT NULL OR t.replied_by IS NOT NULL))
+             OR (t.status = 'open' AND datetime(t.created_at) < datetime('now','-24 hours'))
+             OR (t.status = 'in_progress' AND datetime(t.updated_at) < datetime('now','-48 hours'))
+          ORDER BY t.updated_at ASC LIMIT 200
+        `).all();
+        const findings = result.results || [];
+        const counts = {
+          totalFlagged: findings.length,
+          invalidOrMissingAccount: findings.filter(x => !x.account_type || !['customer','vendor'].includes(x.account_type)).length,
+          invalidStatusOrPriority: findings.filter(x => !['open','in_progress','resolved','closed'].includes(x.status) || !['low','normal','high','urgent'].includes(x.priority)).length,
+          replyMetadataIssues: findings.filter(x => (x.admin_reply && (!x.replied_at || !x.replied_by)) || (!x.admin_reply && (x.replied_at || x.replied_by))).length,
+          staleOpen: findings.filter(x => x.issue === 'Open for more than 24 hours').length,
+          staleInProgress: findings.filter(x => x.issue === 'In progress without an update for more than 48 hours').length
+        };
+        return Response.json({
+          success: true,
+          readOnly: true,
+          summary: counts,
+          findings,
+          message: findings.length
+            ? 'Review the flagged support tickets. This report does not change ticket records.'
+            : 'No support ticket integrity issues were detected in the checked records.'
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME support ticket integrity error:", error);
+        return jsonError("Unable to review support ticket integrity.", 500);
+      }
+    }
+
     // VENDOR BUSINESS PROFILE: GET
     if (path === "/api/vendor/profile" && method === "GET") {
       try {
