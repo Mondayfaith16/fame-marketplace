@@ -1082,6 +1082,46 @@ export default {
       }
     }
 
+    // ADMIN-ONLY READ-ONLY POS/AGENT APPLICATION INTEGRITY CHECK. Shortlisting is not provider approval.
+    if (path === "/api/admin/pos-agent/applications/integrity" && method === "GET") {
+      try {
+        const adminUser = await requireAdmin(request, env);
+        if (!adminUser) return jsonError("Administrator access required.",403);
+        await ensurePosAgentApplicationsTable(env);
+        const rows = await env.DB.prepare(`
+          SELECT id,user_id,service_interest,applicant_type,operating_location,status,admin_note,created_at,updated_at,
+                 (julianday('now')-julianday(created_at))*24 AS age_hours
+          FROM fame_pos_agent_applications ORDER BY created_at DESC LIMIT 300
+        `).all();
+        const allowedServices=["pos","cash","transfers","bills","all"];
+        const allowedTypes=["individual","business"];
+        const allowedStatuses=["submitted","reviewing","awaiting_customer","shortlisted","declined","closed"];
+        const activeCounts = new Map();
+        for (const row of rows.results || []) {
+          if (!["declined","closed"].includes(row.status)) activeCounts.set(row.user_id,(activeCounts.get(row.user_id)||0)+1);
+        }
+        const applications=(rows.results||[]).map(row=>{
+          const issues=[];
+          if(!allowedServices.includes(String(row.service_interest||"")))issues.push("Unrecognised service selection");
+          if(!allowedTypes.includes(String(row.applicant_type||"")))issues.push("Unrecognised applicant type");
+          if(!String(row.operating_location||"").trim()||String(row.operating_location).trim().length<2||String(row.operating_location).length>180)issues.push("Invalid operating location");
+          if(!allowedStatuses.includes(String(row.status||"")))issues.push("Unrecognised application status");
+          if(Number(row.age_hours)>72&&["submitted","reviewing","awaiting_customer","shortlisted"].includes(row.status))issues.push("Open application has been waiting over 72 hours");
+          if(row.status==="shortlisted")issues.push("Shortlisted is not provider approval or permission to operate");
+          if((activeCounts.get(row.user_id)||0)>1&&!["declined","closed"].includes(row.status))issues.push("Customer has multiple open applications; review for duplication");
+          return {id:row.id,service_interest:row.service_interest,applicant_type:row.applicant_type,
+            operating_location:row.operating_location,status:row.status,created_at:row.created_at,issues};
+        });
+        const flagged=applications.filter(row=>row.issues.length);
+        return Response.json({success:true,checked:applications.length,flagged:flagged.length,applications:flagged,
+          note:"Read-only check. Shortlisting does not create an agent account or grant provider approval. No KYC documents, bank credentials, terminal allocation, cash movement or settlement are handled here."},
+          {headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME POS/agent integrity check error:",error);
+        return jsonError("Unable to run the POS and agent application integrity check.",500);
+      }
+    }
+
     // CUSTOMER TRAVEL ENQUIRIES. This records requests only; it does not search inventory or book.
     if (path === "/api/customer/travel/requests" && (method === "GET" || method === "POST")) {
       try {
