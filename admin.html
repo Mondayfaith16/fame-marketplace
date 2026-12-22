@@ -483,6 +483,11 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="toolbar"><button type="button" onclick="loadAirtimeCashRequests()">Refresh Airtime-to-Cash Enquiries</button></div>
       <p id="airtimeCashRequestsAdminMessage" class="notice" role="status">Airtime-to-cash enquiries have not been loaded.</p>
       <div class="table-wrap"><table id="airtimeCashRequestsAdminTable"><thead><tr><th>Customer</th><th>Network</th><th>Contact Phone</th><th>Airtime Amount</th><th>Status</th><th>Admin Note</th><th>Created</th><th>Action</th></tr></thead><tbody><tr><td colspan="8">Not loaded yet.</td></tr></tbody></table></div>
+      <h3>Airtime-to-Cash Enquiry Integrity Check</h3>
+      <p class="muted">Read-only checks for invalid enquiry details and requests waiting over 24 hours. No airtime conversion partner, quote, transfer or wallet payout is connected. Never ask customers for OTPs, SIM PINs or account passwords.</p>
+      <div class="toolbar"><button type="button" onclick="runAirtimeCashIntegrityCheck()">Run Airtime-to-Cash Integrity Check</button></div>
+      <p id="airtimeCashIntegrityMessage" class="notice" role="status">Run the check to review airtime-to-cash exceptions.</p>
+      <div class="table-wrap"><table id="airtimeCashIntegrityTable"><thead><tr><th>Request</th><th>Network</th><th>Contact</th><th>Amount</th><th>Status</th><th>Issues</th></tr></thead><tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody></table></div>
       <h3>Customer Gift Card Requests</h3>
       <p class="muted">Review buy/sell enquiries. Gift card codes, PINs and redemption links are never collected or displayed here. Status updates do not send payments or payouts.</p>
       <div class="toolbar"><button type="button" onclick="loadGiftCardRequests()">Refresh Gift Card Requests</button></div>
@@ -1274,6 +1279,27 @@ async function updateAirtimeCashRequest(requestId){
     await loadAirtimeCashRequests();
     await loadAuditLogs();
   }catch(error){showMessage(error.message||"Unable to update enquiry.","error");}
+}
+
+async function runAirtimeCashIntegrityCheck(){
+  const message=$("airtimeCashIntegrityMessage");
+  if(!message)return;
+  message.textContent="Checking airtime-to-cash enquiries...";
+  try{
+    const result=await api("/api/admin/airtime-cash/integrity");
+    const requests=Array.isArray(result.requests)?result.requests:[];
+    setRows("airtimeCashIntegrityTable",requests.map(item=>
+      '<tr><td>'+esc(item.id)+'</td><td>'+esc(String(item.network||"").toUpperCase())+'</td>'+
+      '<td>•••• '+esc(item.phone_last4||"----")+'</td>'+
+      '<td>₦'+Number(item.amount_naira||0).toLocaleString("en-NG")+'</td>'+
+      '<td>'+statusBadge(item.status)+'</td><td>'+esc((item.issues||[]).join("; "))+'</td></tr>'
+    ).join(""));
+    message.textContent="Checked "+Number(result.checked||0)+" enquiry/enquiries. "+Number(result.flagged||0)+" require review. "+(result.note||"");
+    message.className="notice";
+  }catch(error){
+    message.textContent=error.message||"Unable to run airtime-to-cash integrity check.";
+    message.className="notice error";
+  }
 }
 
 async function loadGiftCardRequests(){
