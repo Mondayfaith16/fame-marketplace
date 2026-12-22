@@ -653,16 +653,18 @@ button.disabled=false;
 }
 
 function paymentInfo(order){
-const state=String(order.payment_status||"unpaid").toLowerCase();
-const orderState=String(order.status||"").toLowerCase();
+const state=String(order.payment_status||"").toLowerCase();
 
-if(["successful","paid"].includes(state)||["paid","processing","completed"].includes(orderState)){
-return["Successful","payment-success"];
+if(["successful","paid"].includes(state)){
+return["Paid — payment verified","payment-success"];
 }
 if(["failed","cancelled","canceled","reversed"].includes(state)){
-return["Failed","payment-failed"];
+return["Payment failed or reversed","payment-failed"];
 }
-return["Pending — awaiting payment","payment-pending"];
+if(["unpaid","pending","pending_payment",""].includes(state)){
+return["Unpaid — awaiting payment","payment-pending"];
+}
+return["Payment status needs review","payment-pending"];
 }
 
 async function loadOrders(){
