@@ -455,8 +455,11 @@ main>section{margin-bottom:28px}
       <label for="travelFlightTo">Destination city or airport</label><input id="travelFlightTo" maxlength="100" placeholder="e.g. Abuja">
       <label for="travelFlightDepart">Departure date</label><input id="travelFlightDepart" type="date">
       <label for="travelFlightReturn">Return date</label><input id="travelFlightReturn" type="date">
-      <label for="travelFlightPassengers">Passengers</label><input id="travelFlightPassengers" type="number" min="1" max="9" value="1">
-      <div id="travelFlightSummary" class="notice" role="status">Enter your route and travel date.</div><button class="gold-button" id="submitTravelFlight" type="button">Send Flight Enquiry</button>
+      <label for="travelFlightCabin">Cabin class</label><select id="travelFlightCabin"><option value="economy">Economy</option><option value="premium-economy">Premium economy</option><option value="business">Business</option><option value="first">First class</option></select>
+      <label for="travelFlightAdults">Adults (12+ years)</label><input id="travelFlightAdults" type="number" min="1" max="9" value="1">
+      <label for="travelFlightChildren">Children (2–11 years)</label><input id="travelFlightChildren" type="number" min="0" max="8" value="0">
+      <label for="travelFlightInfants">Infants (under 2 years)</label><input id="travelFlightInfants" type="number" min="0" max="8" value="0">
+      <div id="travelFlightSummary" class="notice" role="status">Enter your route, travel date and passenger details.</div><button class="gold-button" id="submitTravelFlight" type="button">Send Flight Enquiry</button>
     </div>
     <div class="product-card"><h3>Hotel Search</h3>
       <label for="travelHotelCity">City or destination</label><input id="travelHotelCity" maxlength="100" placeholder="Where do you need accommodation?">
@@ -611,8 +614,9 @@ main>section{margin-bottom:28px}
 function updateTravelSummaries(){
   const v=id=>document.getElementById(id)?.value?.trim()||"";
   const out=(id,s)=>{const e=document.getElementById(id);if(e)e.textContent=s;};
-  const trip=v("travelFlightType"),ff=v("travelFlightFrom"),ft=v("travelFlightTo"),fd=v("travelFlightDepart"),fr=v("travelFlightReturn"),fp=v("travelFlightPassengers");
-  out("travelFlightSummary",ff&&ft&&fd&&fp?(Number(fp)>=1&&Number(fp)<=9&&(trip!=="return"||(fr&&fr>=fd))?"Flight request: "+(trip==="return"?"Return":"One way")+" · "+ff+" to "+ft+" · Depart "+fd+(trip==="return"?" · Return "+fr:"")+" · "+fp+" passenger(s). Not submitted.":"Check flight dates and passenger count."):"Enter your route and travel date.");
+  const trip=v("travelFlightType"),ff=v("travelFlightFrom"),ft=v("travelFlightTo"),fd=v("travelFlightDepart"),fr=v("travelFlightReturn"),cabin=v("travelFlightCabin"),adults=Number(v("travelFlightAdults")),children=Number(v("travelFlightChildren")),infants=Number(v("travelFlightInfants")),total=adults+children+infants;
+  const validFlightCounts=Number.isInteger(adults)&&Number.isInteger(children)&&Number.isInteger(infants)&&adults>=1&&children>=0&&infants>=0&&total<=9&&infants<=adults;
+  out("travelFlightSummary",ff&&ft&&fd?(validFlightCounts&&(trip!=="return"||(fr&&fr>=fd))?"Flight request: "+(trip==="return"?"Return":"One way")+" · "+ff+" to "+ft+" · Depart "+fd+(trip==="return"?" · Return "+fr:"")+" · "+cabin.replace("-"," ")+" · "+adults+" adult(s), "+children+" child(ren), "+infants+" infant(s). Not submitted.":"Check dates and passenger counts. Maximum 9 passengers; infants cannot exceed adults."):"Enter your route and travel date.");
   const hc=v("travelHotelCity"),hi=v("travelHotelCheckin"),ho=v("travelHotelCheckout"),hr=v("travelHotelRooms"),hg=v("travelHotelGuests");
   out("travelHotelSummary",hc&&hi&&ho&&hr&&hg?(ho>hi&&Number(hr)>=1&&Number(hr)<=8&&Number(hg)>=1&&Number(hg)<=16?"Hotel request: "+hc+" · "+hi+" to "+ho+" · "+hr+" room(s) · "+hg+" guest(s). Not submitted.":"Check stay dates, rooms and guest count."):"Enter your destination and stay dates.");
   const bf=v("travelBusFrom"),bt=v("travelBusTo"),bd=v("travelBusDate"),bp=v("travelBusPassengers");
@@ -620,14 +624,14 @@ function updateTravelSummaries(){
   const ta=v("travelTransferAirport"),tp=v("travelTransferPickup"),td=v("travelTransferDropoff"),tdate=v("travelTransferDate"),tt=v("travelTransferTime"),tpass=v("travelTransferPassengers");
   out("travelTransferSummary",ta&&tp&&td&&tdate&&tt&&tpass?(tp.toLowerCase()!==td.toLowerCase()&&Number(tpass)>=1&&Number(tpass)<=8?"Transfer request: "+ta+" · "+tp+" to "+td+" · "+tdate+" at "+tt+" · "+tpass+" passenger(s). Not submitted.":"Check pickup, destination and passenger count."):"Enter airport, pickup and destination details.");
 }
-["travelFlightType","travelFlightFrom","travelFlightTo","travelFlightDepart","travelFlightReturn","travelFlightPassengers","travelHotelCity","travelHotelCheckin","travelHotelCheckout","travelHotelRooms","travelHotelGuests","travelBusFrom","travelBusTo","travelBusDate","travelBusPassengers","travelTransferAirport","travelTransferPickup","travelTransferDropoff","travelTransferDate","travelTransferTime","travelTransferPassengers"].forEach(id=>{const e=document.getElementById(id);e?.addEventListener("input",updateTravelSummaries);e?.addEventListener("change",updateTravelSummaries);});
+["travelFlightType","travelFlightFrom","travelFlightTo","travelFlightDepart","travelFlightReturn","travelFlightCabin","travelFlightAdults","travelFlightChildren","travelFlightInfants","travelHotelCity","travelHotelCheckin","travelHotelCheckout","travelHotelRooms","travelHotelGuests","travelBusFrom","travelBusTo","travelBusDate","travelBusPassengers","travelTransferAirport","travelTransferPickup","travelTransferDropoff","travelTransferDate","travelTransferTime","travelTransferPassengers"].forEach(id=>{const e=document.getElementById(id);e?.addEventListener("input",updateTravelSummaries);e?.addEventListener("change",updateTravelSummaries);});
 updateTravelSummaries();
 async function submitTravelRequest(type,buttonId){
   const button=document.getElementById(buttonId);
   const message=document.getElementById("travelRequestsMessage");
   const value=id=>document.getElementById(id)?.value?.trim()||"";
   let details={};
-  if(type==="flight")details={tripType:value("travelFlightType"),from:value("travelFlightFrom"),to:value("travelFlightTo"),depart:value("travelFlightDepart"),returnDate:value("travelFlightReturn"),passengers:Number(value("travelFlightPassengers"))};
+  if(type==="flight")details={tripType:value("travelFlightType"),from:value("travelFlightFrom"),to:value("travelFlightTo"),depart:value("travelFlightDepart"),returnDate:value("travelFlightReturn"),cabinClass:value("travelFlightCabin"),adults:Number(value("travelFlightAdults")),children:Number(value("travelFlightChildren")),infants:Number(value("travelFlightInfants"))};
   if(type==="hotel")details={city:value("travelHotelCity"),checkin:value("travelHotelCheckin"),checkout:value("travelHotelCheckout"),rooms:Number(value("travelHotelRooms")),guests:Number(value("travelHotelGuests"))};
   if(type==="bus")details={from:value("travelBusFrom"),to:value("travelBusTo"),travelDate:value("travelBusDate"),passengers:Number(value("travelBusPassengers"))};
   if(type==="transfer")details={airport:value("travelTransferAirport"),pickup:value("travelTransferPickup"),dropoff:value("travelTransferDropoff"),pickupDate:value("travelTransferDate"),pickupTime:value("travelTransferTime"),passengers:Number(value("travelTransferPassengers"))};
