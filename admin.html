@@ -1109,11 +1109,12 @@ async function loadEducationOrders(){
   try{
     const d=await api("/api/admin/education/orders");
     const orders=Array.isArray(d.orders)?d.orders:[];
+    const educationStatusLabels={pending_payment:"Awaiting payment",processing:"Supplier processing",successful:"PIN delivered",refund_required:"Refund review required",refunded:"Refund recorded",failed:"Purchase failed"};
     const rows=orders.map(order=>
       '<tr><td>'+esc(order.customer_name||order.customer_email||"Customer")+'</td>'+
       '<td>'+esc(String(order.exam_type||"").toUpperCase())+'<small>'+esc(order.package_name||"")+'</small></td>'+
       '<td>'+money(order.amount_kobo)+'</td>'+
-      '<td><span class="badge '+(order.status==="successful"?"success":order.status==="refund_required"?"danger":"pending")+'">'+esc(String(order.status||"unknown").replace(/_/g," "))+'</span></td>'+
+      '<td><span class="badge '+(order.status==="successful"?"success":order.status==="refund_required"?"danger":"pending")+'">'+esc(educationStatusLabels[order.status]||"Needs review")+'</span></td>'+
       '<td>'+esc(order.created_at||"")+'</td>'+
       '<td>'+esc(order.supplier_transaction_id||"Not assigned")+'</td>'+
       '<td>'+(order.status==="refund_required" ? '<button class="danger" onclick="recordEducationPinRefund(\''+esc(order.id)+'\')">Record Refund</button>' : "—")+'</td></tr>'
