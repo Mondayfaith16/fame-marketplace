@@ -2666,6 +2666,7 @@ async function loadSupportTickets() {
     list.innerHTML = tickets.map(ticket => `
       <article class="panel">
         <h4>${escapeHTML(ticket.subject)}</h4>
+        <small>Support reference: ${escapeHTML(ticket.id || "Unavailable")}</small>
         <p>${escapeHTML(ticket.message)}</p>
         <p><strong>Status:</strong> ${escapeHTML(supportStatusLabel(ticket.status))}</p>
         ${ticket.admin_reply ? '<div class="notice"><strong>FAME Support Reply</strong><p>'+escapeHTML(ticket.admin_reply)+'</p><small>Replied: '+escapeHTML(formatCashbackDate(ticket.replied_at))+'</small></div>' : ""}
