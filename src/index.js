@@ -7477,7 +7477,7 @@ export default {
         const [walletReversals, marketplaceReversals] = await Promise.all([
           env.DB.prepare(`
             SELECT p.id AS payment_id, p.payment_reference, p.user_id,
-                   p.amount_kobo, p.status AS payment_status,
+                   u.account_type, p.amount_kobo, p.status AS payment_status,
                    COALESCE(l.successful_count, 0) AS successful_deposit_ledger_count,
                    COALESCE(l.reversed_count, 0) AS reversed_deposit_ledger_count,
                    CASE
@@ -7490,6 +7490,7 @@ export default {
                      ELSE 'Review payment reversal'
                    END AS review_reason
             FROM wallet_funding_payments p
+            LEFT JOIN users u ON u.id = p.user_id
             LEFT JOIN (
               SELECT user_id, reference,
                      SUM(CASE WHEN status = 'successful' THEN 1 ELSE 0 END) AS successful_count,
@@ -7498,7 +7499,11 @@ export default {
               WHERE transaction_type = 'deposit'
               GROUP BY user_id, reference
             ) l ON l.user_id = p.user_id
-               AND l.reference = 'FAME-WALLET-DEPOSIT-' || p.payment_reference
+               AND l.reference = CASE
+                 WHEN u.account_type = 'vendor'
+                   THEN 'FAME-VENDOR-WALLET-DEPOSIT-' || p.payment_reference
+                 ELSE 'FAME-WALLET-DEPOSIT-' || p.payment_reference
+               END
             WHERE p.status = 'reversed'
                OR (p.status IN ('failed','cancelled') AND COALESCE(l.successful_count, 0) > 0)
                OR (p.status = 'successful' AND COALESCE(l.reversed_count, 0) > 0)
