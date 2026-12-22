@@ -2809,7 +2809,7 @@ export default {
         const balance = await env.DB.prepare(`
           SELECT COALESCE(SUM(
             CASE
-              WHEN transaction_type IN ('deposit', 'refund')
+              WHEN transaction_type IN ('deposit', 'refund', 'referral_reward')
                 THEN amount_kobo
               WHEN transaction_type IN ('payment', 'withdrawal')
                 THEN -amount_kobo
@@ -2887,7 +2887,7 @@ export default {
               AND (
                 SELECT COALESCE(SUM(
                   CASE
-                    WHEN transaction_type IN ('deposit', 'refund')
+                    WHEN transaction_type IN ('deposit', 'refund', 'referral_reward')
                       THEN amount_kobo
                     WHEN transaction_type IN ('payment', 'withdrawal')
                       THEN -amount_kobo
@@ -4076,7 +4076,7 @@ export default {
         const [wallet, payout, balance] = await Promise.all([
           env.DB.prepare("SELECT id FROM wallets WHERE user_id = ? AND currency = 'NGN' AND status = 'active' LIMIT 1").bind(user.id).first(),
           env.DB.prepare("SELECT bank_name, account_name, account_number_encrypted FROM customer_payout_bank_accounts WHERE id = ? AND customer_user_id = ? LIMIT 1").bind(payoutAccountId, user.id).first(),
-          env.DB.prepare("SELECT COALESCE((SELECT SUM(CASE WHEN transaction_type IN ('deposit','refund') THEN amount_kobo WHEN transaction_type IN ('payment','withdrawal') THEN -amount_kobo ELSE 0 END) FROM wallet_transactions WHERE user_id = ? AND status = 'successful'),0) - COALESCE((SELECT SUM(amount_kobo) FROM withdrawal_requests WHERE user_id = ? AND status IN ('pending','approved','processing')),0) AS available").bind(user.id, user.id).first()
+          env.DB.prepare("SELECT COALESCE((SELECT SUM(CASE WHEN transaction_type IN ('deposit','refund','referral_reward') THEN amount_kobo WHEN transaction_type IN ('payment','withdrawal') THEN -amount_kobo ELSE 0 END) FROM wallet_transactions WHERE user_id = ? AND status = 'successful'),0) - COALESCE((SELECT SUM(amount_kobo) FROM withdrawal_requests WHERE user_id = ? AND status IN ('pending','approved','processing')),0) AS available").bind(user.id, user.id).first()
         ]);
         if (!wallet) return jsonError("Your wallet is unavailable.", 409);
         if (!payout) return jsonError("Choose a bank account saved to your profile.", 404);
