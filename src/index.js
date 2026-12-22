@@ -736,6 +736,16 @@ export default {
         if (!["individual","business"].includes(applicantType)) return jsonError("Choose an applicant type.");
         if (location.length<2 || location.length>100 || /[<>]/.test(location)) return jsonError("Enter a valid city and state, up to 100 characters.");
         await ensurePosAgentApplicationsTable(env);
+        const existing = await env.DB.prepare(`
+          SELECT id,status FROM fame_pos_agent_applications
+          WHERE user_id=? AND service_interest=? AND operating_location=?
+            AND status IN ('submitted','reviewing','awaiting_customer','shortlisted')
+          ORDER BY created_at DESC LIMIT 1
+        `).bind(user.id,service,location).first();
+        if (existing) return Response.json({
+          success:true,applicationId:existing.id,status:existing.status,alreadySubmitted:true,
+          message:"You already have an active application for this service and location. Check your application history for its latest status."
+        },{headers:privateHeaders()});
         const id="FAME-AGENT-"+crypto.randomUUID();
         await env.DB.prepare(`
           INSERT INTO fame_pos_agent_applications
