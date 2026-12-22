@@ -664,7 +664,7 @@ async function loadTravelRequests(){
     for(const request of requests){
       const card=document.createElement("article");card.className="order-card";
       const title=document.createElement("h3");title.textContent=({flight:"Flight",hotel:"Hotel",bus:"Bus",transfer:"Airport transfer"}[request.request_type]||"Travel")+" enquiry";card.appendChild(title);
-      const details=document.createElement("p");details.textContent=Object.entries(request.details||{}).filter(([,v])=>v!==null&&v!=="").map(([k,v])=>k.replace(/[A-Z]/g," x=>x").replace(/([A-Z])/g," $1")+": "+v).join(" · ");card.appendChild(details);
+      const details=document.createElement("p");details.textContent=Object.entries(request.details||{}).filter(([,v])=>v!==null&&v!=="").map(([k,v])=>k.replace(/([A-Z])/g," $1").replace(/^./,c=>c.toUpperCase())+": "+v).join(" · ");card.appendChild(details);
       const status=document.createElement("p");status.textContent="Status: "+String(request.status||"received").replace(/_/g," ");card.appendChild(status);
       const created=document.createElement("p");created.textContent="Received: "+String(request.created_at||"");card.appendChild(created);
       if(request.admin_note){const note=document.createElement("p");note.textContent="FAME update: "+String(request.admin_note);card.appendChild(note);}
