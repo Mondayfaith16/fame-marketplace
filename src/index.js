@@ -7474,6 +7474,56 @@ export default {
           }
           order.issues = issues;
         }
+        const [walletReversals, marketplaceReversals] = await Promise.all([
+          env.DB.prepare(`
+            SELECT p.id AS payment_id, p.payment_reference, p.user_id,
+                   p.amount_kobo, p.status AS payment_status,
+                   COALESCE(l.successful_count, 0) AS successful_deposit_ledger_count,
+                   COALESCE(l.reversed_count, 0) AS reversed_deposit_ledger_count,
+                   CASE
+                     WHEN p.status = 'reversed' AND COALESCE(l.successful_count, 0) > 0
+                       THEN 'Provider payment is reversed but a successful wallet deposit remains'
+                     WHEN p.status IN ('failed','cancelled') AND COALESCE(l.successful_count, 0) > 0
+                       THEN 'Failed or cancelled provider payment has a successful wallet deposit'
+                     WHEN p.status = 'successful' AND COALESCE(l.reversed_count, 0) > 0
+                       THEN 'Successful provider payment has a reversed wallet deposit ledger entry'
+                     ELSE 'Review payment reversal'
+                   END AS review_reason
+            FROM wallet_funding_payments p
+            LEFT JOIN (
+              SELECT user_id, reference,
+                     SUM(CASE WHEN status = 'successful' THEN 1 ELSE 0 END) AS successful_count,
+                     SUM(CASE WHEN status = 'reversed' THEN 1 ELSE 0 END) AS reversed_count
+              FROM wallet_transactions
+              WHERE transaction_type = 'deposit'
+              GROUP BY user_id, reference
+            ) l ON l.user_id = p.user_id
+               AND l.reference = 'FAME-WALLET-DEPOSIT-' || p.payment_reference
+            WHERE p.status = 'reversed'
+               OR (p.status IN ('failed','cancelled') AND COALESCE(l.successful_count, 0) > 0)
+               OR (p.status = 'successful' AND COALESCE(l.reversed_count, 0) > 0)
+            ORDER BY p.created_at DESC LIMIT 300
+          `).all(),
+          env.DB.prepare(`
+            SELECT cp.id AS payment_id, cp.payment_reference,
+                   cp.customer_order_id AS order_id, cp.amount_kobo,
+                   cp.status AS payment_status, o.status AS order_status,
+                   CASE
+                     WHEN cp.status = 'reversed' AND o.status IN ('paid','completed')
+                       THEN 'Payment is reversed but the marketplace order remains paid or completed'
+                     WHEN cp.status IN ('failed','cancelled') AND o.status IN ('paid','completed')
+                       THEN 'Failed or cancelled payment is linked to a paid or completed order'
+                     ELSE 'Review marketplace payment reversal'
+                   END AS review_reason
+            FROM customer_order_payments cp
+            LEFT JOIN customer_orders o ON o.id = cp.customer_order_id
+            WHERE cp.status = 'reversed'
+               OR (cp.status IN ('failed','cancelled') AND o.status IN ('paid','completed'))
+            ORDER BY cp.created_at DESC LIMIT 300
+          `).all()
+        ]);
+        const walletReversalIssues = walletReversals.results || [];
+        const marketplaceReversalIssues = marketplaceReversals.results || [];
         const pending = orders.filter(order => order.status === "refund_required");
         const completedWithoutReference = orders.filter(order => order.status === "refunded" && !String(order.refund_reference || "").trim());
         const flagged = orders.filter(order => order.issues.length > 0);
@@ -7486,7 +7536,12 @@ export default {
           pendingRefundCount: pending.length,
           completedWithoutReferenceCount: completedWithoutReference.length,
           flaggedCount: flagged.length,
-          message: "Read-only cross-service refund report. It checks payment evidence, refund references and reused references. No money or order records were changed."
+          walletReversals: walletReversalIssues,
+          walletReversalIssueCount: walletReversalIssues.length,
+          marketplaceReversals: marketplaceReversalIssues,
+          marketplaceReversalIssueCount: marketplaceReversalIssues.length,
+          totalReversalIssues: walletReversalIssues.length + marketplaceReversalIssues.length,
+          message: "Read-only refund and reversal report. It checks refund references, original payment evidence, wallet deposit reversals and marketplace payment/order status consistency. No money or order records were changed."
         }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME refund integrity report error:", error);
