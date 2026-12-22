@@ -587,7 +587,7 @@ th,td{padding:14px 12px;line-height:1.5}
     </div>
     <div class="panel">
       <h3>FAME Withdrawal Requests</h3>
-      <div class="table-wrap"><table id="platformWithdrawalTable"><thead><tr><th>Amount</th><th>Bank</th><th>Account Name</th><th>Status</th><th>Date</th><th>Payout Reference</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+      <div class="table-wrap"><table id="platformWithdrawalTable"><thead><tr><th>Amount</th><th>Bank</th><th>Account Name</th><th>Account Number</th><th>Status</th><th>Date</th><th>Payout Reference</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="panel">
       <h3>FAME Revenue Ledger</h3>
@@ -1584,9 +1584,20 @@ async function loadWithdrawals(){
       <td>${esc(x.user_name)}<small>${esc(x.user_email)} · ${esc(x.account_type||"account")}</small></td>
       <td><small>${esc(x.id)}</small></td>
       <td>${money(x.amount_kobo)}</td><td>${esc(x.bank_name)}</td><td>${esc(x.account_name)}</td>
+      <td><button type="button" onclick="viewWithdrawalBankDetails('${esc(x.id)}')">View account number</button></td>
       <td>${statusBadge(x.status)}</td><td>${esc(x.payout_reference||"Not paid")}</td><td>${date(x.created_at)}</td>
       <td>${x.status==="pending"?`<div class="actions"><button class="success" onclick="reviewWithdrawal('${esc(x.id)}','approve')">Approve</button><button class="danger" onclick="reviewWithdrawal('${esc(x.id)}','reject')">Reject</button></div>`:["approved","processing"].includes(x.status)?`<button class="success" onclick="markVendorWithdrawalPaid('${esc(x.id)}')">Record Verified Transfer</button>`:"—"}</td>
     </tr>`).join(""));
+  }catch(e){showMessage(e.message,"error")}
+}
+
+async function viewWithdrawalBankDetails(id){
+  if(!confirm("View this customer's or vendor's saved bank account number? This access will be recorded in the admin audit log."))return;
+  try{
+    const d=await api("/api/admin/withdrawals/bank-details",{method:"POST",body:JSON.stringify({withdrawalId:id})});
+    const b=d.bankDetails||{};
+    alert("Bank: "+(b.bankName||"—")+"\\nAccount name: "+(b.accountName||"—")+"\\nAccount number: "+(b.accountNumber||"Unavailable"));
+    await loadAuditLogs();
   }catch(e){showMessage(e.message,"error")}
 }
 
@@ -1652,6 +1663,7 @@ function actionLabel(action){
     product_approved:"Service approved",
     product_rejected:"Service rejected",
     service_catalog_status_changed:"Catalogue service status changed",
+    withdrawal_bank_details_viewed:"Withdrawal bank details viewed",
     withdrawal_approved:"Withdrawal approved",
     withdrawal_rejected:"Withdrawal rejected",
     customer_withdrawal_paid:"Customer withdrawal paid",
