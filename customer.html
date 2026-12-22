@@ -863,9 +863,16 @@ async function loadGiftCardRequests(){
       heading.textContent=(item.action==="sell"?"Sell":"Buy")+" · "+String(item.brand||"").replaceAll("-"," ");
       const details=document.createElement("p");
       details.textContent=item.currency+" "+Number(item.face_value).toLocaleString()+" × "+item.quantity+" · "+String(item.region||"").toUpperCase();
+      const statusLabels={submitted:"Submitted for review",reviewing:"Under review",awaiting_customer:"Waiting for your response",accepted:"Accepted for processing",rejected:"Declined",completed:"Completed"};
       const status=document.createElement("p");
-      status.textContent="Status: "+String(item.status||"submitted").replaceAll("_"," ");
+      status.textContent="Status: "+(statusLabels[item.status]||String(item.status||"submitted").replaceAll("_"," "));
       card.append(heading,details,status);
+      if(item.admin_note){
+        const update=document.createElement("p");
+        update.className="notice";
+        update.textContent="FAME update: "+String(item.admin_note);
+        card.append(update);
+      }
       container.append(card);
     });
   }catch(error){message.textContent=error.message||"Unable to load gift card requests.";}
