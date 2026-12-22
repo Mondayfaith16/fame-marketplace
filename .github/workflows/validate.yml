@@ -39,13 +39,13 @@ jobs:
           try {
             for (const file of files) {
               const html = fs.readFileSync(file, 'utf8');
-              const blocks = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi)];
+              const blocks = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
               let fileChecked = 0;
               for (const [index, match] of blocks.entries()) {
                 const attrs = match[1] || '';
                 const source = match[2] || '';
-                if (/\\bsrc\\s*=/.test(attrs) || !source.trim()) continue;
-                const type = (attrs.match(/\\btype\\s*=\\s*["']?([^"'\\s>]+)/i) || [])[1] || '';
+                if (/\bsrc\s*=/.test(attrs) || !source.trim()) continue;
+                const type = (attrs.match(/\btype\s*=\s*["']?([^"'\s>]+)/i) || [])[1] || '';
                 if (type && !['text/javascript', 'application/javascript', 'module'].includes(type.toLowerCase())) continue;
                 const tempFile = path.join(tempDir, file.replace(/[^a-z0-9]/gi, '_') + '-' + index + '.js');
                 fs.writeFileSync(tempFile, source);
