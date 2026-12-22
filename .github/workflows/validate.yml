@@ -16,8 +16,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check Worker JavaScript syntax
-        run: node --check src/index.js
+      - name: Check JavaScript syntax
+        run: |
+          node --check src/index.js
+          node --check service-worker.js
+          node --check fame-theme.js
+      - name: Validate app configuration JSON
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('manifest.json', 'utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('wrangler.jsonc', 'utf8'))"
       - name: Check dashboard HTML for duplicate IDs
         run: |
           node --input-type=module <<'NODE'
