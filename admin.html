@@ -318,10 +318,10 @@ th,td{padding:14px 12px;line-height:1.5}
     </div>
     <div class="panel">
       <h2>Cross-Service Refund Reconciliation</h2>
-      <p class="muted">Read-only list of supplier failures awaiting customer refunds and refunds already recorded. It flags refunded orders without a saved transfer reference. Recording a refund here does not send money.</p>
+      <p class="muted">Read-only check of supplier failures and recorded refunds. It checks for missing refund references, missing original payment evidence, invalid order amounts and reused refund references. It does not send money or change records.</p>
       <div class="toolbar"><button type="button" onclick="runRefundIntegrityCheck()">Run refund check</button></div>
       <p id="refundIntegrityMessage" class="notice">Run the check to inspect refund records across Airtime, Data, bills, Exam PINs and Recharge PINs.</p>
-      <div class="table-wrap"><table id="refundIntegrityTable"><thead><tr><th>Order</th><th>Service</th><th>Amount</th><th>Status</th><th>Refund Transfer Reference</th><th>Failure / Notes</th><th>Last Updated</th></tr></thead><tbody><tr><td colspan="7">Not checked yet.</td></tr></tbody></table></div>
+      <div class="table-wrap"><table id="refundIntegrityTable"><thead><tr><th>Order</th><th>Service</th><th>Amount</th><th>Status</th><th>Refund Transfer Reference</th><th>Failure / Notes</th><th>Review Findings</th><th>Last Updated</th></tr></thead><tbody><tr><td colspan="8">Not checked yet.</td></tr></tbody></table></div>
       <p id="refundIntegrityTotals" class="muted"></p>
     </div>
     <div class="panel">
@@ -1578,23 +1578,23 @@ async function recordDirectVtuRefund(orderId){
 
 async function runRefundIntegrityCheck(){
   const message=$("refundIntegrityMessage");
-  message.textContent="Checking failed purchases and recorded refund references...";
+  message.textContent="Checking refund records and original payment evidence...";
   message.className="notice";
-  setRows("refundIntegrityTable",'<tr><td colspan="7">Checking...</td></tr>');
+  setRows("refundIntegrityTable",'<tr><td colspan="8">Checking...</td></tr>');
   $("refundIntegrityTotals").textContent="";
   try{
     const d=await api("/api/admin/refunds/integrity");
     const orders=d.orders||[];
-    setRows("refundIntegrityTable",orders.map(x=>`<tr><td>${esc(x.order_id)}</td><td>${esc(x.service_type)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${esc(x.refund_reference||"—")}</td><td>${esc(x.failure_reason||"—")}</td><td>${esc(x.updated_at||"—")}</td></tr>`).join("")||'<tr><td colspan="7">No refund review or completed refund records found.</td></tr>');
-    $("refundIntegrityTotals").textContent="Pending refund reviews: "+Number(d.pendingRefundCount||0)+" · Completed refunds missing transfer reference: "+Number(d.completedWithoutReferenceCount||0);
-    message.textContent=Number(d.completedWithoutReferenceCount||0)
-      ? "Review required: some refunded orders are missing a recorded transfer reference. No records were changed."
-      : "Refund records loaded. No completed refunds are missing transfer references in the returned records. No records were changed.";
-    message.className=Number(d.completedWithoutReferenceCount||0)?"notice":"notice success";
+    setRows("refundIntegrityTable",orders.map(x=>`<tr><td>${esc(x.order_id)}</td><td>${esc(x.service_type)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${esc(x.refund_reference||"—")}</td><td>${esc(x.failure_reason||"—")}</td><td>${(x.issues||[]).length?x.issues.map(esc).join("<br>"):"No findings"}</td><td>${esc(x.updated_at||"—")}</td></tr>`).join("")||'<tr><td colspan="8">No refund review or completed refund records found.</td></tr>');
+    $("refundIntegrityTotals").textContent="Orders checked: "+Number(d.checked||0)+" · Pending refund reviews: "+Number(d.pendingRefundCount||0)+" · Completed refunds missing reference: "+Number(d.completedWithoutReferenceCount||0)+" · Orders flagged for review: "+Number(d.flaggedCount||0);
+    message.textContent=Number(d.flaggedCount||0)
+      ? "Review required: the report found refund or payment-evidence issues. Check the findings column. No records or balances were changed."
+      : "Refund check complete. No issues were found in the returned records. No records or balances were changed.";
+    message.className=Number(d.flaggedCount||0)?"notice":"notice success";
   }catch(error){
     message.textContent=error.message||"Unable to load refund reconciliation.";
     message.className="notice";
-    setRows("refundIntegrityTable",'<tr><td colspan="7">Unable to load refund records.</td></tr>');
+    setRows("refundIntegrityTable",'<tr><td colspan="8">Unable to load refund records.</td></tr>');
   }
 }
 
