@@ -4568,6 +4568,40 @@ export default {
       }
     }
 
+    // VENDOR REFERRAL DASHBOARD
+    if (path === "/api/vendor/referrals" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.", 403);
+        const vendor = await env.DB.prepare("SELECT verification_status FROM vendors WHERE user_id = ? LIMIT 1").bind(user.id).first();
+        let profile = await env.DB.prepare("SELECT referral_code FROM fame_referral_codes WHERE user_id = ?").bind(user.id).first();
+        if (!profile) {
+          let code = makeReferralCode();
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              await env.DB.prepare("INSERT INTO fame_referral_codes (user_id, referral_code) VALUES (?, ?)").bind(user.id, code).run();
+              profile = { referral_code: code };
+              break;
+            } catch (error) {
+              if (attempt === 2) throw error;
+              code = makeReferralCode();
+            }
+          }
+        }
+        const rows = await env.DB.prepare(`
+          SELECT r.status, r.created_at, r.qualified_at, u.full_name, u.account_type, v.verification_status
+          FROM fame_referrals r INNER JOIN users u ON u.id = r.referred_user_id
+          LEFT JOIN vendors v ON v.user_id = u.id
+          WHERE r.referrer_user_id = ? ORDER BY r.created_at DESC LIMIT 100
+        `).bind(user.id).all();
+        const referrals = rows.results.map(row => ({ name: row.full_name, accountType: row.account_type, vendorVerificationStatus: row.verification_status || null, status: row.status, joinedAt: row.created_at, qualifiedAt: row.qualified_at }));
+        return Response.json({ success: true, referralCode: profile.referral_code, referralLink: new URL("/register.html?ref=" + encodeURIComponent(profile.referral_code), url.origin).toString(), vendorVerificationStatus: vendor?.verification_status || "unknown", totalReferrals: referrals.length, pendingReferrals: referrals.filter(item => item.status === "pending").length, qualifiedReferrals: referrals.filter(item => item.status === "qualified").length, referrals, rewardStatus: "Referral rewards are not yet activated. Vendor referrals must pass verification and the qualifying rules before rewards can be credited." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME vendor referrals error:", error);
+        return jsonError("Unable to load your referral details.", 500);
+      }
+    }
+
     // CUSTOMER CASHBACK BALANCE AND HISTORY
     if (path === "/api/customer/cashback" && method === "GET") {
       try {
@@ -6948,9 +6982,9 @@ export default {
         const vendorId = crypto.randomUUID();
         const passwordHash = await hashPassword(password);
         let referrer = null;
-        if (referralCode && accountType === "customer") {
-          referrer = await env.DB.prepare(`SELECT c.user_id, u.account_type, u.status FROM fame_referral_codes c INNER JOIN users u ON u.id = c.user_id WHERE c.referral_code = ? LIMIT 1`).bind(referralCode).first();
-          if (!referrer || referrer.account_type !== "customer" || referrer.status !== "active") return jsonError("That referral code is invalid or unavailable.");
+        if (referralCode) {
+          referrer = await env.DB.prepare(`SELECT c.user_id, u.account_type, u.status FROM fame_referral_codes c INNER JOIN users u ON u.id = c.user_id WHERE c.referral_code = ? AND u.status = 'active' AND (u.account_type = 'customer' OR (u.account_type = 'vendor' AND EXISTS (SELECT 1 FROM vendors v WHERE v.user_id = u.id AND v.verification_status = 'verified'))) LIMIT 1`).bind(referralCode).first();
+          if (!referrer) return jsonError("That referral code is invalid or unavailable.");
         }
         const newReferralCode = makeReferralCode();
         const statements = [
