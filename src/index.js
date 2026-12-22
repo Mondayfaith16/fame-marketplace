@@ -709,7 +709,7 @@ export default {
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         await ensureGiftCardRequestsTable(env);
         const rows = await env.DB.prepare(`
-          SELECT id, action, brand, region, currency, face_value, quantity, status, created_at, updated_at
+          SELECT id, action, brand, region, currency, face_value, quantity, status, admin_note, created_at, updated_at
           FROM fame_gift_card_requests WHERE user_id = ?
           ORDER BY created_at DESC LIMIT 100
         `).bind(user.id).all();
