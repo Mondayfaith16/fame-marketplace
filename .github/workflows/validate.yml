@@ -1,0 +1,44 @@
+name: Validate FAME
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker JavaScript syntax
+        run: node --check src/index.js
+      - name: Check dashboard HTML for duplicate IDs
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const files = ['index.html', 'login.html', 'register.html', 'customer.html', 'vendor.html', 'admin.html'];
+          let failed = false;
+          for (const file of files) {
+            const html = fs.readFileSync(file, 'utf8');
+            const ids = [...html.matchAll(/\\bid=["']([^"']+)["']/g)].map(match => match[1]);
+            const seen = new Set();
+            const duplicates = new Set();
+            for (const id of ids) {
+              if (seen.has(id)) duplicates.add(id);
+              seen.add(id);
+            }
+            if (duplicates.size) {
+              failed = true;
+              console.error(file + ': duplicate IDs: ' + [...duplicates].join(', '));
+            } else {
+              console.log(file + ': no duplicate IDs (' + ids.length + ' checked)');
+            }
+          }
+          if (failed) process.exit(1);
+          NODE
