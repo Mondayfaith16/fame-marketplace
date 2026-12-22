@@ -7000,16 +7000,32 @@ export default {
                   AND wt.amount_kobo = ? AND wt.status = 'successful'
                   AND wt.reference = ?
               )
-          `).bind(payoutReference, id, payoutReference, id, withdrawal.wallet_id, withdrawal.user_id, withdrawal.amount_kobo, ledgerReference)
+          `).bind(payoutReference, id, payoutReference, id, withdrawal.wallet_id, withdrawal.user_id, withdrawal.amount_kobo, ledgerReference),
+          env.DB.prepare(`
+            INSERT INTO admin_audit_logs
+              (id, admin_user_id, action, target_type, target_id, details)
+            SELECT ?, ?, ?, 'withdrawal', ?, ?
+            WHERE EXISTS (
+              SELECT 1 FROM withdrawal_requests w
+              INNER JOIN wallet_transactions wt
+                ON wt.wallet_id = w.wallet_id
+               AND wt.user_id = w.user_id
+               AND wt.transaction_type = 'withdrawal'
+               AND wt.amount_kobo = w.amount_kobo
+               AND wt.status = 'successful'
+               AND wt.reference = ?
+              WHERE w.id = ? AND w.status = 'paid' AND w.payout_reference = ?
+            )
+          `).bind(
+            crypto.randomUUID(), user.id,
+            withdrawal.account_type === "customer" ? "customer_withdrawal_paid" : "vendor_withdrawal_paid",
+            id, JSON.stringify({ amountKobo: withdrawal.amount_kobo, payoutReference, ledgerReference }),
+            ledgerReference, id, payoutReference
+          )
         ]);
-        if (Number(results[1]?.meta?.changes || 0) !== 1) {
-          return jsonError("The payout could not be reconciled to a unique wallet ledger entry. Refresh and investigate before retrying.", 409);
+        if (Number(results[1]?.meta?.changes || 0) !== 1 || Number(results[2]?.meta?.changes || 0) !== 1) {
+          return jsonError("The payout could not be reconciled with its wallet ledger and audit record. Refresh and investigate before retrying.", 409);
         }
-        await auditInsert(env, user.id,
-          withdrawal.account_type === "customer" ? "customer_withdrawal_paid" : "vendor_withdrawal_paid",
-          "withdrawal", id,
-          { amountKobo: withdrawal.amount_kobo, payoutReference, ledgerReference }
-        ).run();
         return Response.json({
           success: true,
           message: "Verified transfer reference recorded and matched to the wallet withdrawal ledger."
