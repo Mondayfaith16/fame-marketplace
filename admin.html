@@ -269,9 +269,9 @@ th,td{padding:14px 12px;line-height:1.5}
       <h3>Successful Payment and Order Mismatches</h3>
       <p class="muted">Read-only list of successful marketplace payments whose order is missing, amount differs, order status is inconsistent, or multiple successful payments are linked to one order.</p>
       <div class="table-wrap"><table id="orderPaymentMismatchTable"><thead><tr><th>Payment Reference</th><th>Order ID</th><th>Payment Amount</th><th>Order Amount</th><th>Payment Status</th><th>Order Status</th><th>Reason to Review</th></tr></thead><tbody><tr><td colspan="7">Not checked yet.</td></tr></tbody></table></div>
-      <h3>Customer Wallet Deposit and Ledger Mismatches</h3>
+      <h3>Wallet Deposit and Ledger Mismatches</h3>
       <p class="muted">Read-only checks for missing customer/wallet records, successful deposits without exactly one matching ledger credit, incorrect amounts or wallets, credits against unsuccessful payments, and stale pending deposits. No wallet balances are changed.</p>
-      <div class="table-wrap"><table id="walletDepositMismatchTable"><thead><tr><th>Payment Reference</th><th>Customer</th><th>Amount</th><th>Payment Status</th><th>Ledger Entries</th><th>Ledger Amount</th><th>Reason to Review</th></tr></thead><tbody><tr><td colspan="7">Not checked yet.</td></tr></tbody></table></div>
+      <div class="table-wrap"><table id="walletDepositMismatchTable"><thead><tr><th>Payment Reference</th><th>Account</th><th>Amount</th><th>Payment Status</th><th>Ledger Entries</th><th>Ledger Amount</th><th>Reason to Review</th></tr></thead><tbody><tr><td colspan="7">Not checked yet.</td></tr></tbody></table></div>
     </div>
     <div class="panel">
       <h2>Customer Wallet Deposits</h2>
@@ -1033,7 +1033,7 @@ async function runPaymentIntegrityCheck(){
     const mismatches=d.orderPaymentMismatches||[];
     setRows("orderPaymentMismatchTable",mismatches.map(x=>`<tr><td>${esc(x.payment_reference)}</td><td>${esc(x.order_id||"Missing")}</td><td>${money(x.payment_amount_kobo)}</td><td>${x.order_amount_kobo===null||x.order_amount_kobo===undefined?"—":money(x.order_amount_kobo)}</td><td>${statusBadge(x.payment_status)}</td><td>${statusBadge(x.order_status||"missing")}</td><td>${esc(x.mismatch_reason)}</td></tr>`).join("")||'<tr><td colspan="7">No successful payment/order mismatches found in the returned records.</td></tr>');
     const depositMismatches=d.walletDepositMismatches||[];
-    setRows("walletDepositMismatchTable",depositMismatches.map(x=>`<tr><td>${esc(x.payment_reference)}</td><td>${esc(x.customer_name||x.user_id)}</td><td>${money(x.amount_kobo)} ${esc(x.currency||"NGN")}</td><td>${statusBadge(x.payment_status)}</td><td>${esc(x.ledger_count)}</td><td>${x.ledger_amount_kobo===null||x.ledger_amount_kobo===undefined?"—":money(x.ledger_amount_kobo)}</td><td>${esc(x.mismatch_reason)}</td></tr>`).join("")||'<tr><td colspan="7">No wallet deposit and ledger mismatches found in the returned records.</td></tr>');
+    setRows("walletDepositMismatchTable",depositMismatches.map(x=>`<tr><td>${esc(x.payment_reference)}</td><td>${esc((x.customer_name||x.user_id)+" · "+(x.account_type||"account"))}</td><td>${money(x.amount_kobo)} ${esc(x.currency||"NGN")}</td><td>${statusBadge(x.payment_status)}</td><td>${esc(x.ledger_count)}</td><td>${x.ledger_amount_kobo===null||x.ledger_amount_kobo===undefined?"—":money(x.ledger_amount_kobo)}</td><td>${esc(x.mismatch_reason)}</td></tr>`).join("")||'<tr><td colspan="7">No wallet deposit and ledger mismatches found in the returned records.</td></tr>');
     const wallet=d.walletFundingPayments||{};
     const marketplace=d.marketplacePayments||{};
     const missing=Number(wallet.successful_without_transaction_id||0)+Number(marketplace.successful_without_transaction_id||0);
