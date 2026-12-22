@@ -457,17 +457,6 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="toolbar"><button type="button" onclick="loadGiftCardRequests()">Refresh Gift Card Requests</button></div>
       <p id="giftCardRequestsAdminMessage" class="notice" role="status">Gift card requests have not been loaded.</p>
       <div class="table-wrap"><table id="giftCardRequestsAdminTable"><thead><tr><th>Customer</th><th>Request</th><th>Region / Currency</th><th>Face Value</th><th>Quantity</th><th>Status</th><th>Admin Note</th><th>Created</th><th>Action</th></tr></thead><tbody><tr><td colspan="9">Not loaded yet.</td></tr></tbody></table></div>
-      <h3>AccessVtu Supplier Wallet</h3>
-      <p class="muted">Check the live AccessVtu supplier wallet balance securely. This is read-only and does not fund the supplier account or make purchases.</p>
-      <div class="toolbar"><button type="button" onclick="loadAccessVtuWallet()">Check AccessVtu Wallet Balance</button></div>
-      <p id="accessVtuWalletMessage" class="notice" role="status">Wallet balance has not been checked yet.</p>
-      <div class="table-wrap"><table id="accessVtuWalletTable"><thead><tr><th>Supplier</th><th>Account Name</th><th>Account Type</th><th>Available Balance</th><th>Last Checked</th></tr></thead><tbody><tr><td colspan="5">Not checked yet.</td></tr></tbody></table></div>
-      <h3>Live AccessVtu Recharge PIN Catalogue</h3>
-      <p class="muted">Read-only network and data-PIN catalogue check. This does not generate PINs, debit the supplier wallet or change FAME prices.</p>
-      <div class="toolbar"><button type="button" onclick="loadAccessVtuPinCatalogue()">Check AccessVtu PIN Networks</button></div>
-      <p id="accessVtuPinMessage" class="notice" role="status">Configure ACCESSVTU_API_KEY in Cloudflare Worker secrets, then check the supplier catalogue.</p>
-      <div class="table-wrap"><table id="accessVtuAirtimePinTable"><thead><tr><th>Airtime PIN Network</th><th>Supplier Network ID</th><th>Code</th></tr></thead><tbody><tr><td colspan="3">Not checked yet.</td></tr></tbody></table></div>
-      <div class="table-wrap"><table id="accessVtuDataPinTable"><thead><tr><th>Data PIN Network</th><th>Data Size</th><th>Plan Type</th><th>Validity</th><th>Supplier Cost (Admin Only)</th></tr></thead><tbody><tr><td colspan="5">Not checked yet.</td></tr></tbody></table></div>
       <h3>IA-Café Budget Data Supplier Catalogue</h3>
       <p class="muted">Read-only live wholesale catalogue for MTN, Glo, 9mobile and Airtel. Supplier costs are visible to Admin only. This check does not purchase data, debit the supplier wallet or change FAME selling prices.</p>
       <div class="toolbar"><button type="button" onclick="checkIACafeConnection()">Check IA-Café API Key</button><button type="button" onclick="loadIACafeBudgetData()">Refresh IA-Café Budget Data Plans</button></div>
@@ -1011,31 +1000,6 @@ async function recordDirectBillRefund(orderId){
     showMessage(d.message);
     await Promise.all([loadDirectBillOrders(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
-}
-
-async function loadAccessVtuWallet(){
-  const message=$("accessVtuWalletMessage");
-  message.textContent="Checking AccessVtu supplier wallet...";
-  try{
-    const d=await api("/api/admin/accessvtu/wallet");
-    const checked=d.checkedAt?new Date(d.checkedAt).toLocaleString():"—";
-    setRows("accessVtuWalletTable","<tr><td>"+esc(d.supplier||"AccessVtu")+"</td><td>"+esc(d.accountName||"—")+"</td><td>"+esc(d.accountType||"—")+"</td><td><strong>"+money(Math.round(Number(d.balanceNaira)*100))+"</strong></td><td>"+esc(checked)+"</td></tr>");
-    message.textContent="AccessVtu wallet balance retrieved successfully. Read-only check; no funds moved.";
-  }catch(e){
-    message.textContent=e.message;
-    showMessage(e.message,"error");
-  }
-}
-
-async function loadAccessVtuPinCatalogue(){
-  const message=$("accessVtuPinMessage");
-  message.textContent="Checking AccessVtu airtime and data PIN catalogues...";
-  try{
-    const d=await api("/api/admin/accessvtu/pin-catalogue");
-    setRows("accessVtuAirtimePinTable",(d.airtimeNetworks||[]).map(x=>"<tr><td>"+esc(x.name)+"</td><td>"+esc(x.id)+"</td><td>"+esc(x.code||"—")+"</td></tr>").join(""));
-    setRows("accessVtuDataPinTable",(d.dataPlans||[]).map(x=>"<tr><td>"+esc(x.network)+"</td><td>"+esc(x.dataSize||"—")+"</td><td>"+esc(x.planType||"—")+"</td><td>"+esc(x.validity||"—")+"</td><td>"+money(Math.round(Number(x.supplierPriceNaira)*100))+"</td></tr>").join(""));
-    message.textContent=(d.airtimeNetworks||[]).length+" airtime PIN networks found; "+(d.dataPlans||[]).length+" data PIN plans returned. Read-only check only; no PINs generated.";
-  }catch(e){message.textContent=e.message;showMessage(e.message,"error")}
 }
 
 async function checkIACafeConnection(){
