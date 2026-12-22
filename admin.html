@@ -321,6 +321,9 @@ th,td{padding:14px 12px;line-height:1.5}
       <h2>Electricity & Cable TV Orders</h2>
       <div class="notice">Review verified bill orders, supplier processing and refund attention. No supplier costs or private API credentials are displayed.</div>
       <div class="toolbar"><input placeholder="Search electricity and cable orders..." oninput="filterTable('directBillsTable',this.value)"><button onclick="loadDirectBillOrders()">Refresh Orders</button></div>
+      <div class="toolbar"><button type="button" onclick="runDirectBillIntegrityCheck()">Run Supplier Delivery Check</button></div>
+      <p id="directBillIntegrityMessage" class="muted">The supplier check is read-only. It flags long-running paid orders, missing delivery references and payment or amount mismatches.</p>
+      <div class="table-wrap"><table id="directBillIntegrityTable"><thead><tr><th>Order</th><th>Service</th><th>Status</th><th>Amount</th><th>Supplier Reference</th><th>Issues</th></tr></thead><tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody></table></div>
       <div class="table-wrap"><table id="directBillsTable"><thead><tr><th>Order</th><th>Customer</th><th>Service</th><th>Account</th><th>Amount</th><th>Status</th><th>Supplier Result</th><th>Failure</th></tr></thead><tbody></tbody></table></div>
     </div>
   </section>
@@ -1340,6 +1343,27 @@ async function loadDirectBillOrders(){
     }).join(""));
     if(!orders.length)setRows("directBillsTable",'<tr><td colspan="8">No electricity or cable TV orders yet.</td></tr>');
   }catch(e){showMessage(e.message,"error")}
+}
+
+async function runDirectBillIntegrityCheck(){
+  const message=$("directBillIntegrityMessage");
+  if(message)message.textContent="Checking electricity and cable TV delivery records...";
+  setRows("directBillIntegrityTable",'<tr><td colspan="6">Checking...</td></tr>');
+  try{
+    const d=await api("/api/admin/direct-bills/integrity");
+    const issues=Array.isArray(d.issues)?d.issues:[];
+    setRows("directBillIntegrityTable",issues.map(x=>
+      '<tr><td><small>'+esc(x.id)+'</small><small>'+esc(x.updatedAt||"")+'</small></td>'+
+      '<td>'+esc(String(x.serviceType||"").toUpperCase()+" · "+String(x.provider||"").toUpperCase())+'</td>'+
+      '<td>'+statusBadge(x.status)+'</td><td>'+money(x.amountKobo)+'</td>'+
+      '<td>'+esc(x.supplierTransactionId||x.supplierRequestRef||"—")+'</td>'+
+      '<td>'+x.issues.map(esc).join("<br>")+'</td></tr>'
+    ).join("")||'<tr><td colspan="6">No electricity or cable supplier delivery issues found in the checked records.</td></tr>');
+    if(message)message.textContent="Checked "+Number(d.checked||0)+" records. Items needing attention: "+Number(d.issueCount||0)+". Read-only check; no orders or payments were changed.";
+  }catch(e){
+    if(message)message.textContent=e.message||"Unable to run the bill supplier delivery check.";
+    setRows("directBillIntegrityTable",'<tr><td colspan="6">Check could not be completed.</td></tr>');
+  }
 }
 
 async function registerVtuAgentWebhook(){
