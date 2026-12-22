@@ -5021,6 +5021,68 @@ export default {
       }
     }
 
+    // ADMIN-ONLY READ-ONLY PAYMENT INTEGRITY CHECK. Does not alter payment or wallet records.
+    if (path === "/api/admin/transactions/payment-integrity" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+
+        const duplicates = await env.DB.prepare(`
+          SELECT flutterwave_transaction_id AS transaction_id,
+                 COUNT(*) AS record_count,
+                 GROUP_CONCAT(source || ':' || record_id, ' | ') AS records
+          FROM (
+            SELECT flutterwave_transaction_id, 'wallet_funding_payments' AS source, id AS record_id
+            FROM wallet_funding_payments
+            WHERE provider = 'flutterwave'
+              AND flutterwave_transaction_id IS NOT NULL
+              AND TRIM(flutterwave_transaction_id) <> ''
+            UNION ALL
+            SELECT flutterwave_transaction_id, 'customer_order_payments' AS source, id AS record_id
+            FROM customer_order_payments
+            WHERE provider = 'flutterwave'
+              AND flutterwave_transaction_id IS NOT NULL
+              AND TRIM(flutterwave_transaction_id) <> ''
+          )
+          GROUP BY flutterwave_transaction_id
+          HAVING COUNT(*) > 1
+          ORDER BY record_count DESC
+          LIMIT 100
+        `).all();
+
+        const [walletTotals, orderTotals] = await Promise.all([
+          env.DB.prepare(`
+            SELECT COUNT(*) AS total,
+                   SUM(CASE WHEN provider = 'flutterwave' AND status = 'successful' THEN 1 ELSE 0 END) AS successful,
+                   SUM(CASE WHEN provider = 'flutterwave' AND status = 'successful'
+                     AND (flutterwave_transaction_id IS NULL OR TRIM(flutterwave_transaction_id) = '') THEN 1 ELSE 0 END) AS successful_without_transaction_id
+            FROM wallet_funding_payments
+          `).first(),
+          env.DB.prepare(`
+            SELECT COUNT(*) AS total,
+                   SUM(CASE WHEN provider = 'flutterwave' AND status = 'successful' THEN 1 ELSE 0 END) AS successful,
+                   SUM(CASE WHEN provider = 'flutterwave' AND status = 'successful'
+                     AND (flutterwave_transaction_id IS NULL OR TRIM(flutterwave_transaction_id) = '') THEN 1 ELSE 0 END) AS successful_without_transaction_id
+            FROM customer_order_payments
+          `).first()
+        ]);
+
+        return Response.json({
+          success: true,
+          readOnly: true,
+          duplicateTransactionIds: duplicates.results || [],
+          duplicateCount: (duplicates.results || []).length,
+          walletFundingPayments: walletTotals || {},
+          marketplacePayments: orderTotals || {},
+          uniqueIndexesNotApplied: true,
+          message: "Read-only integrity report. No payment, wallet, order or database records were changed."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME payment integrity report error:", error);
+        return jsonError("Unable to run the payment integrity report. No records were changed.", 500);
+      }
+    }
+
     // ADMIN TRANSACTIONS
     if (path === "/api/admin/transactions" && method === "GET") {
       try {
