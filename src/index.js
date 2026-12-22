@@ -1048,6 +1048,40 @@ export default {
       }
     }
 
+    // ADMIN-ONLY READ-ONLY AIRTIME-TO-CASH INTEGRITY CHECK. No airtime transfer, quote, payout or wallet credit.
+    if (path === "/api/admin/airtime-cash/integrity" && method === "GET") {
+      try {
+        const adminUser = await requireAdmin(request, env);
+        if (!adminUser) return jsonError("Administrator access required.", 403);
+        await ensureAirtimeCashRequestsTable(env);
+        const rows = await env.DB.prepare(`
+          SELECT id,network,phone_encrypted,phone_last4,amount_naira,status,created_at,updated_at,
+                 (julianday('now')-julianday(created_at))*24 AS age_hours
+          FROM fame_airtime_cash_requests ORDER BY created_at DESC LIMIT 300
+        `).all();
+        const allowedNetworks = ["mtn","airtel","glo","9mobile"];
+        const allowedStatuses = ["submitted","reviewing","awaiting_customer","declined","closed"];
+        const requests = (rows.results || []).map(row => {
+          const issues = [];
+          if (!allowedNetworks.includes(String(row.network || ""))) issues.push("Unrecognised mobile network");
+          if (!Number.isSafeInteger(Number(row.amount_naira)) || Number(row.amount_naira) < 100 || Number(row.amount_naira) > 1000000) issues.push("Invalid airtime amount");
+          if (!/^[0-9]{4}$/.test(String(row.phone_last4 || ""))) issues.push("Invalid masked contact record");
+          if (!String(row.phone_encrypted || "").trim()) issues.push("Encrypted contact record missing");
+          if (!allowedStatuses.includes(String(row.status || ""))) issues.push("Unrecognised request status");
+          if (Number(row.age_hours) > 24 && ["submitted","reviewing","awaiting_customer"].includes(row.status)) issues.push("Open enquiry has been waiting over 24 hours");
+          return { id:row.id,network:row.network,phone_last4:row.phone_last4,amount_naira:row.amount_naira,
+                   status:row.status,created_at:row.created_at,age_hours:Math.max(0,Number(row.age_hours)||0),issues };
+        });
+        const flagged = requests.filter(row => row.issues.length);
+        return Response.json({success:true,checked:requests.length,flagged:flagged.length,requests:flagged,
+          note:"Read-only review only. FAME has no authorised airtime conversion partner or verified transfer/payout workflow. Do not ask customers to transfer airtime or promise wallet credit."},
+          {headers:privateHeaders()});
+      } catch(error) {
+        console.error("FAME airtime-to-cash integrity check error:",error);
+        return jsonError("Unable to run the airtime-to-cash integrity check.",500);
+      }
+    }
+
     // CUSTOMER TRAVEL ENQUIRIES. This records requests only; it does not search inventory or book.
     if (path === "/api/customer/travel/requests" && (method === "GET" || method === "POST")) {
       try {
