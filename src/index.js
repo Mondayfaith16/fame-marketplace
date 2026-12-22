@@ -686,6 +686,10 @@ export default {
         if (!orderId || orderId.length > 100) return jsonError("A valid Recharge PIN order ID is required.");
         if (refundReference.length < 4 || refundReference.length > 150) return jsonError("Enter the actual customer refund transfer reference.");
         await ensureRechargePinOrdersTable(env);
+        const rechargeColumns = await env.DB.prepare("PRAGMA table_info(fame_recharge_pin_orders)").all();
+        if (!(rechargeColumns.results || []).some(column => column.name === "refund_reference")) {
+          await env.DB.prepare("ALTER TABLE fame_recharge_pin_orders ADD COLUMN refund_reference TEXT").run();
+        }
         const order = await env.DB.prepare("SELECT id, status, amount_kobo FROM fame_recharge_pin_orders WHERE id = ? LIMIT 1").bind(orderId).first();
         if (!order) return jsonError("Recharge PIN order not found.", 404);
         if (order.status !== "refund_required") return jsonError("Only Recharge PIN orders marked for refund review can be completed.", 409);
@@ -6114,12 +6118,14 @@ export default {
         const reference=String(data.refundReference||"").trim();
         if(!id || id.length>100) return jsonError("A valid bill order ID is required.");
         if(reference.length<4 || reference.length>150) return jsonError("Enter the actual refund transfer reference.");
+        const billColumns=await env.DB.prepare("PRAGMA table_info(fame_direct_bill_orders)").all();
+        if(!(billColumns.results||[]).some(column=>column.name==="refund_reference")) await env.DB.prepare("ALTER TABLE fame_direct_bill_orders ADD COLUMN refund_reference TEXT").run();
         const order=await env.DB.prepare("SELECT id,status,amount_kobo FROM fame_direct_bill_orders WHERE id=? LIMIT 1").bind(id).first();
         if(!order) return jsonError("Bill order not found.",404);
         if(order.status!=="refund_required") return jsonError("Only orders marked for refund review can be completed.",409);
         const details=JSON.stringify({amountKobo:order.amount_kobo,refundReference:reference});
         const results=await env.DB.batch([
-          env.DB.prepare("UPDATE fame_direct_bill_orders SET status='refunded',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='refund_required'").bind("Refund completed. Reference: "+reference,id),
+          env.DB.prepare("UPDATE fame_direct_bill_orders SET status='refunded',refund_reference=?,failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='refund_required'").bind(reference,"Refund completed. Reference: "+reference,id),
           env.DB.prepare("INSERT INTO admin_audit_logs (id,admin_user_id,action,target_type,target_id,details) SELECT ?,?,'direct_bill_refund_completed','direct_bill_order',?,? WHERE changes()=1").bind(crypto.randomUUID(),admin.id,id,details)
         ]);
         if(Number(results?.[0]?.meta?.changes||0)!==1) return jsonError("This refund was already updated. Refresh the order list.",409);
@@ -6587,12 +6593,16 @@ export default {
         if (!orderId || orderId.length > 100) return jsonError("A valid Exam PIN order ID is required.");
         if (refundReference.length < 4 || refundReference.length > 150) return jsonError("Enter the actual customer refund transfer reference.");
         await ensureEducationOrdersTable(env);
+        const educationColumns = await env.DB.prepare("PRAGMA table_info(fame_education_orders)").all();
+        if (!(educationColumns.results || []).some(column => column.name === "refund_reference")) {
+          await env.DB.prepare("ALTER TABLE fame_education_orders ADD COLUMN refund_reference TEXT").run();
+        }
         const order = await env.DB.prepare("SELECT id, status, amount_kobo FROM fame_education_orders WHERE id = ? LIMIT 1").bind(orderId).first();
         if (!order) return jsonError("Exam PIN order not found.", 404);
         if (order.status !== "refund_required") return jsonError("Only Exam PIN orders marked for refund review can be completed.", 409);
         const details = JSON.stringify({ amountKobo: order.amount_kobo, refundReference });
         const results = await env.DB.batch([
-          env.DB.prepare("UPDATE fame_education_orders SET status = 'refunded', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'refund_required'").bind("Customer refund completed. Reference: " + refundReference, orderId),
+          env.DB.prepare("UPDATE fame_education_orders SET status = 'refunded', refund_reference = ?, failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'refund_required'").bind(refundReference, "Customer refund completed. Reference: " + refundReference, orderId),
           auditInsert(env, admin.id, "education_pin_refund_completed", "education_order", orderId, details)
         ]);
         if (Number(results?.[0]?.meta?.changes || 0) !== 1) return jsonError("This refund was already updated. Refresh the order list.", 409);
@@ -6906,12 +6916,16 @@ export default {
         const refundReference = String(data.refundReference||"").trim();
         if (!orderId || orderId.length>100) return jsonError("A valid order ID is required.");
         if (refundReference.length<4 || refundReference.length>150) return jsonError("Enter the actual bank or payment refund reference.");
+        const vtuColumns = await env.DB.prepare("PRAGMA table_info(fame_direct_vtu_orders)").all();
+        if (!(vtuColumns.results || []).some(column => column.name === "refund_reference")) {
+          await env.DB.prepare("ALTER TABLE fame_direct_vtu_orders ADD COLUMN refund_reference TEXT").run();
+        }
         const order = await env.DB.prepare("SELECT id,status,amount_kobo,user_id FROM fame_direct_vtu_orders WHERE id=? LIMIT 1").bind(orderId).first();
         if (!order) return jsonError("Airtime/Data order not found.",404);
         if (order.status!=="refund_required") return jsonError("Only orders marked for refund review can be completed.",409);
         const details = JSON.stringify({amountKobo:order.amount_kobo,refundReference});
         const results = await env.DB.batch([
-          env.DB.prepare("UPDATE fame_direct_vtu_orders SET status='refunded',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='refund_required'").bind("Refund completed. Reference: "+refundReference,orderId),
+          env.DB.prepare("UPDATE fame_direct_vtu_orders SET status='refunded',refund_reference=?,failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='refund_required'").bind(refundReference,"Refund completed. Reference: "+refundReference,orderId),
           env.DB.prepare("INSERT INTO admin_audit_logs (id,admin_user_id,action,target_type,target_id,details) SELECT ?,?,'direct_vtu_refund_completed','direct_vtu_order',?,? WHERE changes()=1").bind(crypto.randomUUID(),admin.id,orderId,details)
         ]);
         if (Number(results?.[0]?.meta?.changes||0)!==1) return jsonError("This refund was already updated. Refresh the order list.",409);
