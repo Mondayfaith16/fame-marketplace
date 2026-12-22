@@ -2285,6 +2285,7 @@ export default {
           return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment is confirmed. Your order is safely recorded and is awaiting supplier fulfilment."},{headers:privateHeaders()});
         }
 
+        let finalOrder;
         if (order.status === "pending_payment") {
           let verificationResponse;
           try {
@@ -2317,7 +2318,7 @@ export default {
             SET status = 'paid', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
             WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'
           `).bind(order.id, user.id, paymentReference).run();
-          const finalOrder = await env.DB.prepare(`
+          finalOrder = await env.DB.prepare(`
             SELECT status FROM fame_direct_vtu_orders
             WHERE id = ? AND user_id = ? LIMIT 1
           `).bind(order.id, user.id).first();
@@ -2370,7 +2371,6 @@ export default {
               console.error("FAME VTUAgent purchase connection error:",supplierError);
             }
           }
-        }
         finalOrder = await env.DB.prepare(`
           SELECT status FROM fame_direct_vtu_orders
           WHERE id = ? AND user_id = ? LIMIT 1
