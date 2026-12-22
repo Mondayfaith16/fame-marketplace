@@ -5700,6 +5700,101 @@ export default {
       }
     }
 
+    // READ-ONLY CUSTOMER AND VENDOR WALLET BALANCE AUDIT
+    if (path === "/api/admin/wallets/integrity" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        const [wallets, ledgerIssues, platform] = await Promise.all([
+          env.DB.prepare(`
+            SELECT w.id AS wallet_id, w.user_id, w.currency, w.status AS wallet_status,
+                   u.full_name, u.account_type,
+                   COUNT(wt.id) AS ledger_entries,
+                   COALESCE(SUM(CASE WHEN wt.status = 'successful' THEN
+                     CASE
+                       WHEN u.account_type = 'vendor' AND wt.transaction_type IN ('vendor_earning','referral_reward') THEN wt.amount_kobo
+                       WHEN u.account_type = 'vendor' AND wt.transaction_type = 'withdrawal' THEN -wt.amount_kobo
+                       WHEN u.account_type = 'customer' AND wt.transaction_type IN ('deposit','refund','referral_reward') THEN wt.amount_kobo
+                       WHEN u.account_type = 'customer' AND wt.transaction_type IN ('payment','withdrawal') THEN -wt.amount_kobo
+                       ELSE 0 END
+                     ELSE 0 END),0) AS ledger_net_kobo,
+                   COALESCE(SUM(CASE WHEN wt.status = 'pending' AND wt.transaction_type = 'vendor_earning' THEN wt.amount_kobo ELSE 0 END),0) AS pending_vendor_earnings_kobo,
+                   COALESCE(r.reserved_kobo,0) AS reserved_withdrawals_kobo
+            FROM wallets w
+            LEFT JOIN users u ON u.id = w.user_id
+            LEFT JOIN wallet_transactions wt ON wt.wallet_id = w.id AND wt.user_id = w.user_id
+            LEFT JOIN (
+              SELECT user_id, wallet_id, SUM(amount_kobo) AS reserved_kobo
+              FROM withdrawal_requests
+              WHERE status IN ('pending','approved','processing')
+              GROUP BY user_id, wallet_id
+            ) r ON r.user_id = w.user_id AND r.wallet_id = w.id
+            GROUP BY w.id, w.user_id, w.currency, w.status, u.full_name, u.account_type, r.reserved_kobo
+            ORDER BY u.account_type, u.full_name
+            LIMIT 500
+          `).all(),
+          env.DB.prepare(`
+            SELECT wt.id AS transaction_id, wt.wallet_id, wt.user_id,
+                   u.full_name, u.account_type, wt.transaction_type,
+                   wt.amount_kobo, wt.status, wt.reference, wt.created_at,
+                   CASE
+                     WHEN w.id IS NULL THEN 'Ledger entry references a missing wallet'
+                     WHEN u.id IS NULL THEN 'Ledger entry references a missing user'
+                     WHEN w.user_id <> wt.user_id THEN 'Ledger user does not own the referenced wallet'
+                     WHEN wt.amount_kobo IS NULL OR wt.amount_kobo <= 0 THEN 'Ledger amount is zero, negative or invalid'
+                     WHEN wt.status NOT IN ('pending','successful','failed','reversed') THEN 'Ledger entry has an unrecognised status'
+                     WHEN wt.transaction_type NOT IN ('deposit','payment','withdrawal','refund','referral_reward','vendor_earning') THEN 'Ledger entry has an unrecognised transaction type'
+                     WHEN wt.transaction_type = 'vendor_earning' AND u.account_type <> 'vendor' THEN 'Vendor earning is assigned to a non-vendor account'
+                     WHEN wt.transaction_type IN ('deposit','payment','refund') AND u.account_type <> 'customer' THEN 'Customer wallet movement is assigned to a non-customer account'
+                     ELSE 'Review required'
+                   END AS review_reason
+            FROM wallet_transactions wt
+            LEFT JOIN wallets w ON w.id = wt.wallet_id
+            LEFT JOIN users u ON u.id = wt.user_id
+            WHERE w.id IS NULL OR u.id IS NULL OR w.user_id <> wt.user_id
+               OR wt.amount_kobo IS NULL OR wt.amount_kobo <= 0
+               OR wt.status NOT IN ('pending','successful','failed','reversed')
+               OR wt.transaction_type NOT IN ('deposit','payment','withdrawal','refund','referral_reward','vendor_earning')
+               OR (wt.transaction_type = 'vendor_earning' AND u.account_type <> 'vendor')
+               OR (wt.transaction_type IN ('deposit','payment','refund') AND u.account_type <> 'customer')
+            ORDER BY wt.created_at DESC LIMIT 300
+          `).all(),
+          env.DB.prepare(`
+            SELECT
+              COALESCE((SELECT SUM(amount_kobo) FROM platform_wallet_transactions WHERE transaction_type='credit' AND status='successful'),0) AS credits_kobo,
+              COALESCE((SELECT SUM(amount_kobo) FROM platform_wallet_transactions WHERE transaction_type='debit' AND status='successful'),0) AS debits_kobo,
+              COALESCE((SELECT SUM(amount_kobo) FROM platform_withdrawals WHERE status IN ('requested','approved','processing')),0) AS reserved_kobo
+          `).first()
+        ]);
+        const walletRows = wallets.results || [];
+        const summary = walletRows.map(w => {
+          const net = Number(w.ledger_net_kobo || 0);
+          const reserved = Number(w.reserved_withdrawals_kobo || 0);
+          return { ...w, available_kobo: net - reserved,
+            review_reason: !w.full_name ? 'Wallet has no linked user' :
+              !['customer','vendor'].includes(w.account_type) ? 'Wallet owner has an unsupported account type' :
+              w.currency !== 'NGN' ? 'Wallet currency is not NGN' :
+              w.wallet_status !== 'active' ? 'Wallet is not active' :
+              net - reserved < 0 ? 'Reserved withdrawals exceed ledger-derived available balance' : null };
+        });
+        const flaggedWallets = summary.filter(w => w.review_reason);
+        const platformCredits = Number(platform?.credits_kobo || 0);
+        const platformDebits = Number(platform?.debits_kobo || 0);
+        const platformReserved = Number(platform?.reserved_kobo || 0);
+        return Response.json({
+          success: true, readOnly: true,
+          walletCount: summary.length, flaggedWalletCount: flaggedWallets.length,
+          wallets: summary, flaggedWallets, ledgerIssues: ledgerIssues.results || [],
+          ledgerIssueCount: (ledgerIssues.results || []).length,
+          platform: { credits_kobo: platformCredits, debits_kobo: platformDebits,
+            reserved_kobo: platformReserved, available_kobo: platformCredits - platformDebits - platformReserved },
+          message: "Read-only ledger-derived balance audit. No wallet balances, ledger entries or payouts were changed. Ledger-derived figures are not bank settlement confirmation."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME wallet balance integrity report error:", error);
+        return jsonError("Unable to run the wallet balance audit. No records were changed.", 500);
+      }
+    }
+
     // ADMIN TRANSACTIONS
     if (path === "/api/admin/transactions" && method === "GET") {
       try {
