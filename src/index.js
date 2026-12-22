@@ -488,43 +488,6 @@ export default {
         return jsonError("Unable to load the Nigerian bank list.", 502);
       }
     }
-    // ADMIN-ONLY READ-ONLY ACCESSVTU ACCOUNT BALANCE. Never returns or logs the API key.
-    if (path === "/api/admin/accessvtu/wallet" && method === "GET") {
-      try {
-        const admin = await requireAdmin(request, env);
-        if (!admin) return jsonError("Administrator access required.", 403);
-        if (!env.ACCESSVTU_API_KEY) return jsonError("AccessVtu API key is not configured in Cloudflare.", 503);
-        const upstream = await fetch("https://accessvtu.com.ng/api/user", {
-          method: "GET",
-          headers: {
-            Authorization: "Token " + env.ACCESSVTU_API_KEY,
-            Accept: "application/json"
-          }
-        });
-        const payload = await upstream.json().catch(() => ({}));
-        if (!upstream.ok || payload.status !== "success") {
-          console.error("AccessVtu profile request failed:", upstream.status);
-          return jsonError(upstream.status === 401 ? "AccessVtu rejected the API key. Check the Cloudflare secret." : "AccessVtu account balance is temporarily unavailable.", 502);
-        }
-        const balance = Number(payload.balance ?? payload.wallet ?? payload.user?.wallet);
-        if (!Number.isFinite(balance) || balance < 0) {
-          console.error("AccessVtu profile returned an invalid wallet balance.");
-          return jsonError("AccessVtu returned an unreadable wallet balance.", 502);
-        }
-        return Response.json({
-          success: true,
-          supplier: "AccessVtu",
-          balanceNaira: balance,
-          accountName: String(payload.user?.name || "").slice(0, 100),
-          accountType: String(payload.user?.type || "").slice(0, 50),
-          checkedAt: new Date().toISOString()
-        }, { headers: privateHeaders() });
-      } catch (error) {
-        console.error("AccessVtu wallet balance check failed:", error);
-        return jsonError("Unable to check the AccessVtu wallet balance. Please try again.", 502);
-      }
-    }
-
     // CUSTOMER RECHARGE PIN ORDER HISTORY. PIN values are never included in this list.
     if (path === "/api/customer/recharge-pins/orders" && method === "GET") {
       try {
@@ -543,86 +506,6 @@ export default {
       } catch (error) {
         console.error("FAME customer recharge PIN history error:", error);
         return jsonError("Unable to load your recharge PIN order history.", 500);
-      }
-    }
-
-    // CUSTOMER-ONLY RECONCILIATION FOR A PAID RECHARGE PIN ORDER. Never resubmits PIN generation.
-    if (path === "/api/customer/recharge-pins/status" && method === "POST") {
-      try {
-        const user = await getSessionUser(request, env);
-        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
-        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
-        if (!env.ACCESSVTU_API_KEY) return jsonError("Recharge PIN supplier is not configured.", 503);
-        const data = await request.json().catch(() => ({}));
-        const orderId = String(data.orderId || "").trim();
-        if (!orderId || orderId.length > 100) return jsonError("A valid recharge PIN order is required.");
-        await ensureRechargePinOrdersTable(env);
-        const order = await env.DB.prepare(`
-          SELECT id, status, quantity, supplier_request_ref, supplier_transaction_id
-          FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ? LIMIT 1
-        `).bind(orderId, user.id).first();
-        if (!order) return jsonError("Recharge PIN order not found.", 404);
-        if (order.status !== "processing") {
-          return Response.json({ success: true, orderStatus: order.status, message: "This order does not need supplier status reconciliation." }, { headers: privateHeaders() });
-        }
-        const transactionRef = String(order.supplier_transaction_id || order.supplier_request_ref || "").trim();
-        if (!transactionRef) return jsonError("The supplier transaction reference is not available. The order remains processing.", 409);
-        const upstream = await fetch("https://accessvtu.com.ng/api/transaction/" + encodeURIComponent(transactionRef), {
-          headers: { Authorization: "Token " + env.ACCESSVTU_API_KEY, Accept: "application/json" }
-        });
-        const result = await upstream.json().catch(() => ({}));
-        const returnedRef = String(result["request-id"] || result.request_id || "").trim();
-        if (returnedRef && returnedRef !== transactionRef) {
-          console.error("AccessVtu recharge PIN status reference mismatch:", order.id);
-          return jsonError("The supplier returned a mismatched transaction reference. The order remains processing.", 502);
-        }
-        const supplierStatus = String(result.Status || result.status || "").toLowerCase();
-        if (upstream.ok && supplierStatus === "successful") {
-          const pins = String(result.pin || "").split(",").map(value => value.trim());
-          const serials = String(result.serial || "").split(",").map(value => value.trim());
-          if (pins.length !== Number(order.quantity) || pins.some(pin => pin.length < 4 || pin.length > 120) ||
-              (result.quantity !== undefined && Number(result.quantity) !== Number(order.quantity))) {
-            console.error("AccessVtu recharge PIN status returned an invalid PIN set:", order.id);
-            return jsonError("The supplier result is incomplete or does not match this order. It remains processing for review.", 502);
-          }
-          if (!env.FAME_RECHARGE_PIN_ENCRYPTION_KEY) return jsonError("Secure recharge PIN storage is not configured. The order remains processing.", 503);
-          const supplierAmountNaira = Number(result.amount);
-          if (!Number.isFinite(supplierAmountNaira) || supplierAmountNaira < 0 || supplierAmountNaira > 100000000) {
-            return jsonError("The supplier returned an invalid cost. The order remains processing for review.", 502);
-          }
-          const encrypted = await encryptRechargePinPayload(env, order.id, {
-            pins: pins.map((pin, index) => ({ pin, serial: serials[index] || "" })),
-            network: String(result.network || order.network_name).slice(0, 80),
-            denomination: String(result.pinsize || order.denomination_naira).slice(0, 40),
-            supplierReference: transactionRef
-          });
-          await env.DB.prepare(`
-            UPDATE fame_recharge_pin_orders
-            SET pin_payload_encrypted = ?, supplier_cost_kobo = ?, status = 'successful',
-                supplier_transaction_id = ?, failure_reason = NULL,
-                fulfilled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND user_id = ? AND status = 'processing'
-          `).bind(encrypted, Math.round(supplierAmountNaira * 100), transactionRef, order.id, user.id).run();
-          const updated = await env.DB.prepare("SELECT status FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
-          return Response.json({ success: true, orderStatus: updated?.status || "processing", message: "Supplier has confirmed the PIN order. Your PINs are securely stored and ready to view." }, { headers: privateHeaders() });
-        }
-        if (supplierStatus === "failed" || supplierStatus === "fail") {
-          await env.DB.prepare(`
-            UPDATE fame_recharge_pin_orders
-            SET status = 'refund_required', failure_reason = ?, supplier_transaction_id = ?,
-                updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND user_id = ? AND status = 'processing'
-          `).bind(String(result.message || result.response || "Supplier reported that PIN generation failed.").slice(0, 500), transactionRef, order.id, user.id).run();
-          return Response.json({ success: true, orderStatus: "refund_required", message: "The supplier reports that PIN generation failed. FAME support must review your refund." }, { headers: privateHeaders() });
-        }
-        if (!upstream.ok && upstream.status !== 202) {
-          console.error("AccessVtu recharge PIN status lookup failed:", upstream.status, order.id);
-          return jsonError("The supplier status is temporarily unavailable. Your order remains processing; do not pay again.", 502);
-        }
-        return Response.json({ success: true, orderStatus: "processing", message: "Your PIN order is still processing. Check again later." }, { headers: privateHeaders() });
-      } catch (error) {
-        console.error("FAME recharge PIN status reconciliation error:", error);
-        return jsonError("Unable to check this recharge PIN order right now.", 500);
       }
     }
 
@@ -983,64 +866,6 @@ export default {
       } catch (error) {
         console.error("FAME admin airtime-to-cash request update error:",error);
         return jsonError("Unable to update this airtime-to-cash request.",500);
-      }
-    }
-
-    // CUSTOMER-SAFE ACCESSVTU AIRTIME PIN NETWORKS. Read-only; never returns supplier costs.
-    if (path === "/api/customer/accessvtu/pin-networks" && method === "GET") {
-      try {
-        const user = await getSessionUser(request, env);
-        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
-        if (!env.ACCESSVTU_API_KEY) return jsonError("Recharge PIN supplier is not configured.", 503);
-        const upstream = await fetch("https://accessvtu.com.ng/api/get-pin-networks?service=airtimepin", {
-          headers: { Authorization: "Token " + env.ACCESSVTU_API_KEY, Accept: "application/json" }
-        });
-        const payload = await upstream.json().catch(() => ({}));
-        if (!upstream.ok || payload.status !== "success" || !Array.isArray(payload.data)) {
-          console.error("AccessVtu customer PIN network catalogue failed:", upstream.status);
-          return jsonError("Unable to load the recharge PIN networks.", 502);
-        }
-        const networks = payload.data
-          .filter(x => x && Number.isSafeInteger(Number(x.id)) && Number(x.id) > 0 && String(x.name || "").trim())
-          .map(x => ({ id: Number(x.id), name: String(x.name).slice(0, 80), code: String(x.code || "").slice(0, 40) }));
-        return Response.json({ success: true, networks, note: "Network list only. Prices, payments and PIN generation are not enabled." }, { headers: privateHeaders() });
-      } catch (error) {
-        console.error("FAME customer recharge PIN network error:", error);
-        return jsonError("Unable to load recharge PIN networks right now.", 502);
-      }
-    }
-
-    // ADMIN-ONLY READ-ONLY ACCESSVTU PIN CATALOGUE. No PINs are generated by this route.
-    if (path === "/api/admin/accessvtu/pin-catalogue" && method === "GET") {
-      try {
-        const admin = await requireAdmin(request, env);
-        if (!admin) return jsonError("Administrator access required.", 403);
-        if (!env.ACCESSVTU_API_KEY) return jsonError("AccessVtu API key is not configured in Cloudflare.", 503);
-        const headers = { Authorization: "Token " + env.ACCESSVTU_API_KEY, Accept: "application/json" };
-        const [airtimeResponse, dataResponse] = await Promise.all([
-          fetch("https://accessvtu.com.ng/api/get-pin-networks?service=airtimepin", { headers }),
-          fetch("https://accessvtu.com.ng/api/get-pin-networks?service=Datapin", { headers })
-        ]);
-        const [airtimePayload, dataPayload] = await Promise.all([
-          airtimeResponse.json().catch(() => ({})), dataResponse.json().catch(() => ({}))
-        ]);
-        if (!airtimeResponse.ok || airtimePayload.status !== "success" || !Array.isArray(airtimePayload.data)) {
-          console.error("AccessVtu airtime PIN catalogue failed:", airtimeResponse.status);
-          return jsonError("AccessVtu could not return its airtime PIN network list.", 502);
-        }
-        if (!dataResponse.ok || (dataPayload.status && dataPayload.status !== "success")) {
-          console.error("AccessVtu data PIN catalogue failed:", dataResponse.status);
-          return jsonError("AccessVtu could not return its data PIN catalogue.", 502);
-        }
-        const airtimeNetworks = airtimePayload.data.filter(x => x && Number.isSafeInteger(Number(x.id)) && String(x.name || "").trim())
-          .map(x => ({ id: Number(x.id), name: String(x.name).slice(0, 80), code: String(x.code || "").slice(0, 40) }));
-        const dataRows = Array.isArray(dataPayload) ? dataPayload : Array.isArray(dataPayload.data) ? dataPayload.data : Array.isArray(dataPayload.plans) ? dataPayload.plans : [];
-        const dataPlans = dataRows.filter(x => x && Number.isSafeInteger(Number(x.plan_id)) && String(x.network || "").trim() && Number.isFinite(Number(x.price)) && Number(x.price) > 0)
-          .map(x => ({ planId: Number(x.plan_id), network: String(x.network).slice(0, 40), dataSize: String(x.datasize || "").slice(0, 40), planType: String(x.type || "").slice(0, 40), validity: String(x.day || "").slice(0, 30), supplierPriceNaira: Number(x.price) }));
-        return Response.json({ success: true, airtimeNetworks, dataPlans, dataPlanCatalogueAvailable: dataPlans.length > 0, note: "Read-only catalogue check. No supplier wallet debit or PIN generation occurred." }, { headers: privateHeaders() });
-      } catch (error) {
-        console.error("AccessVtu PIN catalogue connection error:", error);
-        return jsonError("Unable to connect to AccessVtu. Please try again.", 502);
       }
     }
 
