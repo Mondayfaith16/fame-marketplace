@@ -1927,6 +1927,37 @@ async function placeOrder(card, productId) {
   }
 }
 
+function printOrderReceipt(order) {
+  const receiptWindow = window.open("", "_blank", "width=720,height=800");
+  if (!receiptWindow) {
+    alert("Please allow pop-ups to print your FAME receipt.");
+    return;
+  }
+  const serviceName = order.service_name || order.product_name || "FAME Service";
+  const category = order.service_category || order.category || "Digital service";
+  const vendorName = order.business_name || order.vendor_name || "FAME Vendor";
+  const total = Number(order.total_amount_kobo || 0);
+  const unitPrice = Number(order.unit_price_kobo || 0);
+  const quantity = Number(order.quantity || 1);
+  const details = {
+    "Order ID": order.id || "Unavailable",
+    "Order date": formatOrderDate(order),
+    "Service": serviceName,
+    "Category": category,
+    "Vendor": vendorName,
+    "Quantity": quantity,
+    "Unit price": formatNaira(unitPrice),
+    "Total paid": formatNaira(total),
+    "Payment status": formatPaymentStatus(order)
+  };
+  const rows = Object.entries(details).map(([label, value]) =>
+    "<tr><th>" + escapeHTML(label) + "</th><td>" + escapeHTML(value) + "</td></tr>"
+  ).join("");
+  receiptWindow.document.write("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>FAME Receipt</title><style>body{font-family:Arial,sans-serif;color:#21152d;padding:28px;max-width:680px;margin:auto}header{text-align:center;border-bottom:2px solid #54208b;padding-bottom:18px}h1{color:#54208b;margin-bottom:4px}p{color:#555}table{width:100%;border-collapse:collapse;margin:24px 0}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #ddd}th{width:38%;color:#555}footer{text-align:center;color:#666;font-size:12px;margin-top:28px}@media print{body{padding:0}.no-print{display:none}}</style></head><body><header><h1>FAME</h1><strong>Excellence Without Limits</strong><p>Official order payment receipt</p></header><table>" + rows + "</table><footer>Thank you for using FAME.<br>Keep this receipt for your records.</footer><p class='no-print' style='text-align:center'><button onclick='window.print()'>Print / Save as PDF</button></p></body></html>");
+  receiptWindow.document.close();
+  receiptWindow.focus();
+}
+
 function renderOrder(order) {
   const item = document.createElement("div");
   item.className = "order-card";
@@ -2034,6 +2065,14 @@ function renderOrder(order) {
     confirmation.className = "success notice";
     confirmation.textContent = "FAME has confirmed payment for this order.";
     actionArea.appendChild(confirmation);
+    const receiptButton = document.createElement("button");
+    receiptButton.className = "gold-button";
+    receiptButton.style.marginTop = "8px";
+    receiptButton.textContent = "Print Receipt";
+    receiptButton.addEventListener("click", function() {
+      printOrderReceipt(order);
+    });
+    actionArea.appendChild(receiptButton);
   }
 
   return item;
