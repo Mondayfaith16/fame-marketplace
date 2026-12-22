@@ -488,6 +488,11 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="toolbar"><button type="button" onclick="loadGiftCardRequests()">Refresh Gift Card Requests</button></div>
       <p id="giftCardRequestsAdminMessage" class="notice" role="status">Gift card requests have not been loaded.</p>
       <div class="table-wrap"><table id="giftCardRequestsAdminTable"><thead><tr><th>Customer</th><th>Request</th><th>Region / Currency</th><th>Face Value</th><th>Quantity</th><th>Status</th><th>Admin Note</th><th>Created</th><th>Action</th></tr></thead><tbody><tr><td colspan="9">Not loaded yet.</td></tr></tbody></table></div>
+      <h3>Gift Card Request Integrity Check</h3>
+      <p class="muted">Read-only check for invalid request details and enquiries waiting over 24 hours. This workflow has no gift card valuation, inventory, supplier delivery or settlement tracking. Never request or store card codes, PINs or redemption links.</p>
+      <div class="toolbar"><button type="button" onclick="runGiftCardIntegrityCheck()">Run Gift Card Integrity Check</button></div>
+      <p id="giftCardIntegrityMessage" class="notice" role="status">Run the check to review gift card request exceptions.</p>
+      <div class="table-wrap"><table id="giftCardIntegrityTable"><thead><tr><th>Request</th><th>Action</th><th>Card</th><th>Region</th><th>Value</th><th>Quantity</th><th>Status</th><th>Issues</th></tr></thead><tbody><tr><td colspan="8">Not checked yet.</td></tr></tbody></table></div>
       <h3>IA-Café Budget Data Supplier Catalogue</h3>
       <p class="muted">Read-only live wholesale catalogue for MTN, Glo, 9mobile and Airtel. Supplier costs are visible to Admin only. This check does not purchase data, debit the supplier wallet or change FAME selling prices.</p>
       <div class="toolbar"><button type="button" onclick="checkIACafeConnection()">Check IA-Café API Key</button><button type="button" onclick="loadIACafeBudgetData()">Refresh IA-Café Budget Data Plans</button></div>
@@ -1303,6 +1308,27 @@ async function updateGiftCardRequest(requestId){
     await loadGiftCardRequests();
     await loadAuditLogs();
   }catch(error){showMessage(error.message||"Unable to update gift card request.","error");}
+}
+
+async function runGiftCardIntegrityCheck(){
+  const message=$("giftCardIntegrityMessage");
+  if(!message)return;
+  message.textContent="Checking gift card requests...";
+  try{
+    const result=await api("/api/admin/gift-cards/integrity");
+    const requests=Array.isArray(result.requests)?result.requests:[];
+    setRows("giftCardIntegrityTable",requests.map(item=>
+      '<tr><td>'+esc(item.id)+'</td><td>'+esc(String(item.action||"").toUpperCase())+'</td>'+
+      '<td>'+esc(item.brand)+'</td><td>'+esc(String(item.region||"").toUpperCase())+' · '+esc(item.currency)+'</td>'+
+      '<td>'+esc(item.face_value)+'</td><td>'+esc(item.quantity)+'</td>'+
+      '<td>'+statusBadge(item.status)+'</td><td>'+esc((item.issues||[]).join("; "))+'</td></tr>'
+    ).join(""));
+    message.textContent="Checked "+Number(result.checked||0)+" request(s). "+Number(result.flagged||0)+" require review. "+(result.note||"");
+    message.className="notice";
+  }catch(error){
+    message.textContent=error.message||"Unable to run gift card integrity check.";
+    message.className="notice error";
+  }
 }
 
 async function loadRechargePinOrders(){
