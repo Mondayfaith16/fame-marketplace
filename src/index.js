@@ -6693,6 +6693,59 @@ export default {
       }
     }
 
+    // READ-ONLY ELECTRICITY AND CABLE TV SUPPLIER DELIVERY RECONCILIATION
+    if (path === "/api/admin/direct-bills/integrity" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_direct_bill_orders (
+            id TEXT PRIMARY KEY,user_id TEXT NOT NULL,service_type TEXT NOT NULL,
+            provider TEXT NOT NULL,account_number TEXT NOT NULL,account_type TEXT,
+            subscriber_name TEXT,package_code TEXT,package_name TEXT,
+            subscription_type TEXT NOT NULL DEFAULT 'renew',
+            amount_kobo INTEGER NOT NULL,supplier_cost_kobo INTEGER NOT NULL,
+            phone TEXT NOT NULL,payment_reference TEXT UNIQUE,
+            supplier_request_ref TEXT NOT NULL UNIQUE,supplier_transaction_id TEXT,
+            supplier_result TEXT,status TEXT NOT NULL DEFAULT 'pending_payment',
+            failure_reason TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,paid_at TEXT,fulfilled_at TEXT
+          )
+        `).run();
+        const rows = await env.DB.prepare(`
+          SELECT id,service_type,provider,status,amount_kobo,supplier_cost_kobo,
+                 payment_reference,supplier_request_ref,supplier_transaction_id,
+                 failure_reason,created_at,updated_at,paid_at,fulfilled_at,
+                 CASE WHEN status='processing' AND julianday(updated_at) < julianday('now','-15 minutes') THEN 1 ELSE 0 END AS processing_too_long
+          FROM fame_direct_bill_orders
+          ORDER BY updated_at DESC LIMIT 500
+        `).all();
+        const issues = [];
+        for (const row of (rows.results || [])) {
+          const problems = [];
+          const amount = Number(row.amount_kobo);
+          const cost = Number(row.supplier_cost_kobo);
+          if (row.status === "processing" && !row.paid_at) problems.push("Processing order has no confirmed paid timestamp.");
+          if (row.status === "processing" && Number(row.processing_too_long) === 1) problems.push("Supplier processing has exceeded 15 minutes; reconcile with supplier.");
+          if (row.status === "pending_payment" && row.paid_at) problems.push("Order has a paid timestamp but remains pending payment.");
+          if (row.status === "successful" && !row.fulfilled_at) problems.push("Successful order has no fulfilment timestamp.");
+          if (row.status === "refund_required" && (!row.payment_reference || !row.paid_at)) problems.push("Refund review has no confirmed payment reference and paid timestamp.");
+          if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(cost) || cost <= 0 || cost > amount) problems.push("Invalid bill amount or supplier cost.");
+          if (row.status === "successful" && !row.supplier_transaction_id) problems.push("Successful supplier order has no supplier transaction reference.");
+          if (problems.length) issues.push({
+            id: row.id, serviceType: row.service_type, provider: row.provider,
+            status: row.status, amountKobo: amount,
+            supplierRequestRef: row.supplier_request_ref,
+            supplierTransactionId: row.supplier_transaction_id,
+            updatedAt: row.updated_at, issues: problems
+          });
+        }
+        return Response.json({success:true,checked:(rows.results||[]).length,issueCount:issues.length,issues},{headers:privateHeaders()});
+      } catch (error) {
+        console.error("FAME direct bill integrity check error:", error);
+        return jsonError("Unable to run the electricity and cable TV supplier check.", 500);
+      }
+    }
+
     // CUSTOMER ELECTRICITY AND CABLE TV ORDER CREATION
     if (path === "/api/customer/direct-bills/orders" && method === "POST") {
       try {
