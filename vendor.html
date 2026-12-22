@@ -1153,7 +1153,7 @@ async function loadVendorReferrals(){
   $("vendorReferralTotal").textContent=String(data.totalReferrals||0);
   $("vendorReferralPending").textContent=String(data.pendingReferrals||0);
   $("vendorReferralQualified").textContent=String(data.qualifiedReferrals||0);
-  $("vendorReferralRewardsEarned").textContent=naira(Number(data.referralRewardsEarnedNaira||0));
+  $("vendorReferralRewardsEarned").textContent=formatNaira(Math.round(Number(data.referralRewardsEarnedNaira||0)*100));
   $("vendorReferralCode").value=data.referralCode||"";
   $("vendorReferralLink").value=data.referralLink||"";
   message.textContent=data.rewardStatus||"Referral details loaded.";
