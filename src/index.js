@@ -2274,59 +2274,67 @@ export default {
           LIMIT 1
         `).bind(paymentReference, user.id).first();
         if (!order) return jsonError("Airtime/Data payment record not found in your account.", 404);
-        if (order.status === "paid" || order.status === "processing" || order.status === "successful") {
-          return Response.json({success:true,paymentStatus:"successful",orderStatus:order.status,message:"Payment is already confirmed. Automatic delivery is being prepared."},{headers:privateHeaders()});
+        if (order.status === "processing" || order.status === "successful") {
+          return Response.json({success:true,paymentStatus:"successful",orderStatus:order.status,message:order.status === "successful" ? "Payment is confirmed and your purchase was delivered." : "Payment is confirmed and your purchase is processing."},{headers:privateHeaders()});
         }
-        if (order.status !== "pending_payment") return jsonError("This order is not in a valid state for payment confirmation.", 409);
-        let verificationResponse;
-        try {
-          verificationResponse = await fetch(
-            `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(paymentReference)}`,
-            {method:"GET",headers:{"Authorization":`Bearer ${env.FLW_SECRET_KEY}`,"Content-Type":"application/json"}}
-          );
-        } catch (verifyError) {
-          console.error("FAME direct VTU verification connection error:", verifyError);
-          return jsonError("We could not reach the payment provider to verify this payment. Please try again.", 502);
-        }
-        const verification = await verificationResponse.json().catch(() => ({}));
-        const paid = verification?.data;
-        if (!verificationResponse.ok || verification.status !== "success" || !paid) {
-          return jsonError("Payment verification is not yet available. Please try again.", 502);
-        }
-        const expectedAmountKobo = Number(order.amount_kobo);
-        const receivedAmount = Number(paid.amount);
-        const verified = paid.status === "successful" &&
-          paid.tx_ref === paymentReference &&
-          String(paid.currency || "").toUpperCase() === "NGN" &&
-          Number.isSafeInteger(expectedAmountKobo) && expectedAmountKobo > 0 &&
-          Number.isFinite(receivedAmount) &&
-          Math.round(receivedAmount * 100) === expectedAmountKobo;
-        if (!verified) {
-          return Response.json({success:false,paymentStatus:"pending",message:"Flutterwave has not confirmed the exact payment for this order yet. Please check again shortly."},{status:202,headers:privateHeaders()});
-        }
-        const updated = await env.DB.prepare(`
-          UPDATE fame_direct_vtu_orders
-          SET status = 'paid', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-          WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'
-        `).bind(order.id, user.id, paymentReference).run();
-        let finalOrder = await env.DB.prepare(`
-          SELECT status FROM fame_direct_vtu_orders
-          WHERE id = ? AND user_id = ? LIMIT 1
-        `).bind(order.id, user.id).first();
-        if (!["paid","processing","successful","refund_required"].includes(finalOrder?.status)) {
-          return jsonError("Payment was verified, but FAME could not update the order. Please contact support before paying again.", 500);
+        if (!["pending_payment","paid"].includes(order.status)) return jsonError("This order is not in a valid state for payment confirmation.", 409);
+
+        // A previously verified paid order may safely resume only the supplier step.
+        // The atomic paid -> processing claim below prevents duplicate supplier submissions.
+        if (order.status === "paid" && (env.FAME_VTU_PURCHASES_ENABLED !== "true" || !env.VTUAGENT_API_KEY)) {
+          return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment is confirmed. Your order is safely recorded and is awaiting supplier fulfilment."},{headers:privateHeaders()});
         }
 
-        // Only the request that changes paid -> processing may submit the supplier purchase.
-        if (Number(updated.meta?.changes || 0) === 1) {
-          if (env.FAME_VTU_PURCHASES_ENABLED !== "true" || !env.VTUAGENT_API_KEY) {
-            return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment confirmed. Supplier delivery is not enabled yet; your order is safely recorded."},{headers:privateHeaders()});
+        if (order.status === "pending_payment") {
+          let verificationResponse;
+          try {
+            verificationResponse = await fetch(
+              `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(paymentReference)}`,
+              {method:"GET",headers:{"Authorization":`Bearer ${env.FLW_SECRET_KEY}`,"Content-Type":"application/json"}}
+            );
+          } catch (verifyError) {
+            console.error("FAME direct VTU verification connection error:", verifyError);
+            return jsonError("We could not reach the payment provider to verify this payment. Please try again.", 502);
           }
-          const claimed = await env.DB.prepare(`
+          const verification = await verificationResponse.json().catch(() => ({}));
+          const paid = verification?.data;
+          if (!verificationResponse.ok || verification.status !== "success" || !paid) {
+            return jsonError("Payment verification is not yet available. Please try again.", 502);
+          }
+          const expectedAmountKobo = Number(order.amount_kobo);
+          const receivedAmount = Number(paid.amount);
+          const verified = paid.status === "successful" &&
+            paid.tx_ref === paymentReference &&
+            String(paid.currency || "").toUpperCase() === "NGN" &&
+            Number.isSafeInteger(expectedAmountKobo) && expectedAmountKobo > 0 &&
+            Number.isFinite(receivedAmount) &&
+            Math.round(receivedAmount * 100) === expectedAmountKobo;
+          if (!verified) {
+            return Response.json({success:false,paymentStatus:"pending",message:"Flutterwave has not confirmed the exact payment for this order yet. Please check again shortly."},{status:202,headers:privateHeaders()});
+          }
+          const updated = await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
-            SET status = 'processing', updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND user_id = ? AND status = 'paid'
-          `).bind(order.id, user.id).run();
+            SET status = 'paid', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'
+          `).bind(order.id, user.id, paymentReference).run();
+          const finalOrder = await env.DB.prepare(`
+            SELECT status FROM fame_direct_vtu_orders
+            WHERE id = ? AND user_id = ? LIMIT 1
+          `).bind(order.id, user.id).first();
+          if (!["paid","processing","successful","refund_required"].includes(finalOrder?.status)) {
+            return jsonError("Payment was verified, but FAME could not update the order. Please contact support before paying again.", 500);
+          }
+          if (Number(updated.meta?.changes || 0) !== 1) {
+            return Response.json({success:true,paymentStatus:"successful",orderStatus:finalOrder.status,message:"Payment is confirmed. Your order status has been refreshed."},{headers:privateHeaders()});
+          }
+        }
+
+        // Both newly verified and previously verified paid orders reach this one-time claim.
+        const claimed = await env.DB.prepare(`
+          UPDATE fame_direct_vtu_orders
+          SET status = 'processing', updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND user_id = ? AND status = 'paid'
+        `).bind(order.id, user.id).run();
           if (Number(claimed.meta?.changes || 0) === 1) {
             const supplierUrl = order.service_type === "airtime"
               ? "https://api.vtuagent.com/v1/airtime/purchase"
