@@ -72,7 +72,7 @@ jobs:
           import fs from 'node:fs';
           const files = ['src/index.js', 'index.html', 'login.html', 'register.html', 'customer.html', 'vendor.html', 'admin.html'];
           let failed = false;
-          const duplicate = /((?:async\\s+)?function\\s+([A-Za-z_$][\\w$]*)\\s*\\([^)]*\\)\\s*\\{)\\s*\\1/g;
+          const duplicate = /((?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{)\s*\1/g;
           for (const file of files) {
             const source = fs.readFileSync(file, 'utf8');
             const matches = [...source.matchAll(duplicate)];
