@@ -223,13 +223,15 @@ th,td{padding:14px 12px;line-height:1.5}
   <section id="referrals" class="section">
     <div class="panel">
       <h2>Referral Overview</h2>
-      <p class="muted">Read-only tracking for customer, vendor and mixed referrals. Rewards remain disabled until qualification rules and reward amounts are approved and tested.</p>
+      <p class="muted">Track customer and vendor referrals, qualifying activity, wallet rewards credited and FAME's total referral cost.</p>
       <div class="stats">
         <div class="stat"><span>Total Referrals</span><strong id="referralTotal">0</strong></div>
         <div class="stat"><span>Pending</span><strong id="referralPending">0</strong></div>
         <div class="stat"><span>Qualified</span><strong id="referralQualified">0</strong></div>
         <div class="stat"><span>Referred Customers</span><strong id="referralCustomers">0</strong></div>
         <div class="stat"><span>Referred Vendors</span><strong id="referralVendors">0</strong></div>
+        <div class="stat"><span>Rewards Credited</span><strong id="referralRewardsCount">0</strong></div>
+        <div class="stat"><span>Total Reward Cost</span><strong id="referralRewardsCost">₦0.00</strong></div>
       </div>
       <div class="toolbar"><input placeholder="Search referrals..." oninput="filterTable('referralTable',this.value)"><button onclick="loadReferrals()">Refresh</button></div>
       <p id="referralAdminMessage" class="muted" role="status">Referral records have not been loaded.</p>
@@ -791,6 +793,8 @@ async function loadReferrals(){
     $("referralQualified").textContent=Number(summary.qualified||0).toLocaleString();
     $("referralCustomers").textContent=Number(summary.referredCustomers||0).toLocaleString();
     $("referralVendors").textContent=Number(summary.referredVendors||0).toLocaleString();
+    $("referralRewardsCount").textContent=Number(data.rewardSummary?.count||0).toLocaleString();
+    $("referralRewardsCost").textContent=naira(Number(data.rewardSummary?.totalNaira||0));
     const rows=(data.referrals||[]).map(r=>`<tr>
       <td>${esc(r.referrer_name)}</td><td>${esc(r.referrer_type)}</td>
       <td>${esc(r.referral_code)}</td><td>${esc(r.referred_name)}</td>
