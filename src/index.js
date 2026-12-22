@@ -2985,6 +2985,28 @@ export default {
 
         await env.DB.batch(statements);
 
+        // Qualify a customer referral only after the referred customer has a genuinely
+        // paid marketplace order and the vendor has confirmed successful fulfilment.
+        await env.DB.prepare(`
+          UPDATE fame_referrals
+          SET status = 'qualified', qualified_at = CURRENT_TIMESTAMP
+          WHERE referred_user_id = ? AND status = 'pending'
+            AND EXISTS (
+              SELECT 1 FROM users u
+              WHERE u.id = fame_referrals.referred_user_id
+                AND u.account_type = 'customer' AND u.status = 'active'
+            )
+            AND EXISTS (
+              SELECT 1 FROM customer_orders o
+              INNER JOIN customer_order_payments cp ON cp.customer_order_id = o.id
+              INNER JOIN marketplace_service_transactions mst ON mst.customer_order_id = o.id
+              WHERE o.customer_user_id = fame_referrals.referred_user_id
+                AND o.id = ? AND o.status = 'completed'
+                AND cp.status = 'successful'
+                AND mst.status = 'successful'
+            )
+        `).bind(order.customer_user_id, orderId).run();
+
         const finalState = await env.DB.prepare(`
           SELECT o.status AS order_status,
                  cp.status AS payment_status,
@@ -4963,6 +4985,27 @@ export default {
         ]);
         if (Number(results[0]?.meta?.changes || 0) !== 1 || Number(results[1]?.meta?.changes || 0) !== 1) {
           return jsonError("The vendor decision could not be confirmed. Refresh and check the records.", 409);
+        }
+        if (status === "verified") {
+          await env.DB.prepare(`
+            UPDATE fame_referrals
+            SET status = 'qualified', qualified_at = CURRENT_TIMESTAMP
+            WHERE referred_user_id = ?
+              AND status = 'pending'
+              AND EXISTS (
+                SELECT 1 FROM users u
+                INNER JOIN vendors v ON v.user_id = u.id
+                WHERE u.id = fame_referrals.referred_user_id
+                  AND u.account_type = 'vendor'
+                  AND u.status = 'active'
+                  AND v.verification_status = 'verified'
+              )
+          `).bind(id).run();
+        } else {
+          await env.DB.prepare(`
+            UPDATE fame_referrals SET status = 'rejected'
+            WHERE referred_user_id = ? AND status = 'pending'
+          `).bind(id).run();
         }
         return Response.json({
           success: true, vendorId: id, verificationStatus: status, auditRecorded: true,
