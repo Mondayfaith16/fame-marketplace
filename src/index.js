@@ -1948,7 +1948,10 @@ export default {
         }
 
         const transactionId = paid.id == null ? null : String(paid.id);
-        if (transactionId !== null) {
+        if (transactionId === null || !/^\d{1,40}$/.test(transactionId)) {
+          return jsonError("Flutterwave did not return a valid transaction identifier. No FAME credit or order settlement was applied.", 502);
+        }
+        {
           if (!/^\d{1,40}$/.test(transactionId)) {
             return jsonError("Flutterwave returned an invalid transaction identifier. Wallet credit was not applied.", 502);
           }
@@ -3259,7 +3262,10 @@ export default {
         }
 
         const transactionId = paid.id == null ? null : String(paid.id);
-        if (transactionId !== null) {
+        if (transactionId === null || !/^\d{1,40}$/.test(transactionId)) {
+          return jsonError("Flutterwave did not return a valid transaction identifier. No FAME credit or order settlement was applied.", 502);
+        }
+        {
           if (!/^\d{1,40}$/.test(transactionId)) {
             return jsonError("Flutterwave returned an invalid transaction identifier. The order was not marked as paid.", 502);
           }
@@ -3807,7 +3813,10 @@ export default {
         }
 
         const transactionId = paid.id == null ? null : String(paid.id);
-        if (transactionId !== null) {
+        if (transactionId === null || !/^\d{1,40}$/.test(transactionId)) {
+          return jsonError("Flutterwave did not return a valid transaction identifier. No FAME credit or order settlement was applied.", 502);
+        }
+        {
           if (!/^\d{1,40}$/.test(transactionId)) {
             return jsonError("Flutterwave returned an invalid transaction identifier. Wallet credit was not applied.", 502);
           }
