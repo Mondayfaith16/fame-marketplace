@@ -266,6 +266,9 @@ th,td{padding:14px 12px;line-height:1.5}
       <p id="paymentIntegrityMessage" class="notice">Run the check to inspect the current database records.</p>
       <div class="table-wrap"><table id="paymentIntegrityTable"><thead><tr><th>Flutterwave Transaction ID</th><th>Number of Records</th><th>Linked Records</th></tr></thead><tbody><tr><td colspan="3">Not checked yet.</td></tr></tbody></table></div>
       <div id="paymentIntegrityTotals" class="muted"></div>
+      <h3>Successful Payment and Order Mismatches</h3>
+      <p class="muted">Read-only list of successful marketplace payments whose order is missing, amount differs, order status is inconsistent, or multiple successful payments are linked to one order.</p>
+      <div class="table-wrap"><table id="orderPaymentMismatchTable"><thead><tr><th>Payment Reference</th><th>Order ID</th><th>Payment Amount</th><th>Order Amount</th><th>Payment Status</th><th>Order Status</th><th>Reason to Review</th></tr></thead><tbody><tr><td colspan="7">Not checked yet.</td></tr></tbody></table></div>
     </div>
     <div class="panel">
       <h2>Customer Wallet Deposits</h2>
@@ -967,6 +970,8 @@ async function runPaymentIntegrityCheck(){
     const d=await api("/api/admin/transactions/payment-integrity");
     const duplicates=d.duplicateTransactionIds||[];
     setRows("paymentIntegrityTable",duplicates.map(x=>`<tr><td>${esc(x.transaction_id)}</td><td>${esc(x.record_count)}</td><td>${esc(x.records)}</td></tr>`).join("")||'<tr><td colspan="3">No duplicate transaction IDs found.</td></tr>');
+    const mismatches=d.orderPaymentMismatches||[];
+    setRows("orderPaymentMismatchTable",mismatches.map(x=>`<tr><td>${esc(x.payment_reference)}</td><td>${esc(x.order_id||"Missing")}</td><td>${money(x.payment_amount_kobo)}</td><td>${x.order_amount_kobo===null||x.order_amount_kobo===undefined?"—":money(x.order_amount_kobo)}</td><td>${statusBadge(x.payment_status)}</td><td>${statusBadge(x.order_status||"missing")}</td><td>${esc(x.mismatch_reason)}</td></tr>`).join("")||'<tr><td colspan="7">No successful payment/order mismatches found in the returned records.</td></tr>');
     const wallet=d.walletFundingPayments||{};
     const marketplace=d.marketplacePayments||{};
     const missing=Number(wallet.successful_without_transaction_id||0)+Number(marketplace.successful_without_transaction_id||0);
@@ -982,6 +987,7 @@ async function runPaymentIntegrityCheck(){
       "Wallet funding: "+Number(wallet.total||0)+" records; "+Number(wallet.successful||0)+" successful; "+Number(wallet.successful_without_transaction_id||0)+" successful missing IDs. "+
       "Marketplace payments: "+Number(marketplace.total||0)+" records; "+Number(marketplace.successful||0)+" successful; "+Number(marketplace.successful_without_transaction_id||0)+" successful missing IDs. "+
       "Duplicate transaction ID groups: "+Number(d.duplicateCount||0)+". "+
+      "Successful payment/order mismatches returned: "+Number(d.orderPaymentMismatchCount||0)+". "+
       (d.uniqueIndexesNotApplied
         ? "Missing database unique indexes: "+(d.missingUniqueIndexes||[]).join(", ")+". "
         : "Both database unique indexes are applied.");
