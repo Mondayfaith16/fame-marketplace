@@ -148,6 +148,7 @@ th,td{padding:14px 12px;line-height:1.5}
     <button class="active" data-section="overview">Overview</button>
     <button data-section="customers">Customers</button>
     <button data-section="vendors">Vendors</button>
+    <button data-section="referrals">Referrals</button>
     <button data-section="products">Vendor Services</button>
     <button data-section="transactions">Transactions</button>
     <button data-section="directVtu">Airtime & Data Orders</button>
@@ -216,6 +217,23 @@ th,td{padding:14px 12px;line-height:1.5}
         <button onclick="loadVendors()">Refresh</button>
       </div>
       <div class="table-wrap"><table id="vendorTable"><thead><tr><th>Vendor</th><th>Business</th><th>Contact</th><th>Address</th><th>Verification</th><th>Account Status</th><th>Verification Actions</th><th>Account Actions</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="referrals" class="section">
+    <div class="panel">
+      <h2>Referral Overview</h2>
+      <p class="muted">Read-only tracking for customer, vendor and mixed referrals. Rewards remain disabled until qualification rules and reward amounts are approved and tested.</p>
+      <div class="stats-grid">
+        <div class="stat"><span>Total Referrals</span><strong id="referralTotal">0</strong></div>
+        <div class="stat"><span>Pending</span><strong id="referralPending">0</strong></div>
+        <div class="stat"><span>Qualified</span><strong id="referralQualified">0</strong></div>
+        <div class="stat"><span>Referred Customers</span><strong id="referralCustomers">0</strong></div>
+        <div class="stat"><span>Referred Vendors</span><strong id="referralVendors">0</strong></div>
+      </div>
+      <div class="toolbar"><input placeholder="Search referrals..." oninput="filterTable('referralTable',this.value)"><button onclick="loadReferrals()">Refresh</button></div>
+      <p id="referralAdminMessage" class="muted" role="status">Referral records have not been loaded.</p>
+      <div class="table-wrap"><table id="referralTable"><thead><tr><th>Referrer</th><th>Referrer Type</th><th>Referral Code</th><th>Invited Account</th><th>Account Type</th><th>Account Status</th><th>Vendor Verification</th><th>Referral Status</th><th>Joined</th><th>Qualified</th></tr></thead><tbody><tr><td colspan="10">Load referral records.</td></tr></tbody></table></div>
     </div>
   </section>
 
@@ -722,6 +740,7 @@ function nav(section, updateUrl=true){
   const loaders={
     customers:loadCustomers,
     vendors:loadVendors,
+    referrals:loadReferrals,
     products:loadProducts,
     transactions:loadTransactions,
     directVtu:loadDirectVtuOrders,
@@ -760,6 +779,32 @@ window.addEventListener("popstate", () => {
   const pageButton = document.querySelector('#navigation button[data-section="' + CSS.escape(page) + '"]');
   if (pageButton) nav(page, false);
 });
+
+async function loadReferrals(){
+  const message=$("referralAdminMessage");
+  if(message)message.textContent="Loading referral records...";
+  try{
+    const data=await api("/api/admin/referrals");
+    const summary=data.summary||{};
+    $("referralTotal").textContent=Number(summary.total||0).toLocaleString();
+    $("referralPending").textContent=Number(summary.pending||0).toLocaleString();
+    $("referralQualified").textContent=Number(summary.qualified||0).toLocaleString();
+    $("referralCustomers").textContent=Number(summary.referredCustomers||0).toLocaleString();
+    $("referralVendors").textContent=Number(summary.referredVendors||0).toLocaleString();
+    const rows=(data.referrals||[]).map(r=>`<tr>
+      <td>${esc(r.referrer_name)}</td><td>${esc(r.referrer_type)}</td>
+      <td>${esc(r.referral_code)}</td><td>${esc(r.referred_name)}</td>
+      <td>${esc(r.referred_type)}</td><td>${esc(r.referred_account_status)}</td>
+      <td>${esc(r.referred_type==="vendor"?(r.referred_vendor_verification||"not available"):"—")}</td>
+      <td>${statusBadge(r.status)}</td><td>${esc(date(r.created_at))}</td>
+      <td>${esc(date(r.qualified_at))}</td></tr>`).join("");
+    setRows("referralTable",rows);
+    if(message)message.textContent=(data.referrals||[]).length+" recent referral record(s) loaded. Showing up to 500.";
+  }catch(error){
+    if(message)message.textContent=error.message||"Unable to load referral records.";
+    setRows("referralTable","");
+  }
+}
 
 async function loadAdminStats(){
   const d=await api("/api/admin/stats");
