@@ -1064,7 +1064,7 @@ export default {
       }
     }
 
-    if (path === "/api/health" && method === "GET") {    if (path === "/api/health" && method === "GET") {
+    if (path === "/api/health" && method === "GET") {
       return Response.json({ success: true, message: "FAME backend is running" });
     }
 
