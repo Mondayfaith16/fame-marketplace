@@ -301,6 +301,14 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="table-wrap"><table id="marketplaceServiceTable"><thead><tr><th>Reference</th><th>Customer</th><th>Business</th><th>Service</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="panel">
+      <h2>Cross-Service Refund Reconciliation</h2>
+      <p class="muted">Read-only list of supplier failures awaiting customer refunds and refunds already recorded. It flags refunded orders without a saved transfer reference. Recording a refund here does not send money.</p>
+      <div class="toolbar"><button type="button" onclick="runRefundIntegrityCheck()">Run refund check</button></div>
+      <p id="refundIntegrityMessage" class="notice">Run the check to inspect refund records across Airtime, Data, bills, Exam PINs and Recharge PINs.</p>
+      <div class="table-wrap"><table id="refundIntegrityTable"><thead><tr><th>Order</th><th>Service</th><th>Amount</th><th>Status</th><th>Refund Transfer Reference</th><th>Failure / Notes</th><th>Last Updated</th></tr></thead><tbody><tr><td colspan="7">Not checked yet.</td></tr></tbody></table></div>
+      <p id="refundIntegrityTotals" class="muted"></p>
+    </div>
+    <div class="panel">
       <h2>Customer Orders</h2>
       <div class="notice">Orders awaiting payment are not completed transactions. This table displays order records separately.</div>
       <div class="table-wrap"><table id="ordersTable"><thead><tr><th>Order ID</th><th>Customer</th><th>Vendor</th><th>Service</th><th>Quantity</th><th>Total</th><th>Status</th></tr></thead><tbody></tbody></table></div>
@@ -1371,6 +1379,28 @@ async function recordDirectVtuRefund(orderId){
     showMessage(d.message);
     await Promise.all([loadDirectVtuOrders(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
+}
+
+async function runRefundIntegrityCheck(){
+  const message=$("refundIntegrityMessage");
+  message.textContent="Checking failed purchases and recorded refund references...";
+  message.className="notice";
+  setRows("refundIntegrityTable",'<tr><td colspan="7">Checking...</td></tr>');
+  $("refundIntegrityTotals").textContent="";
+  try{
+    const d=await api("/api/admin/refunds/integrity");
+    const orders=d.orders||[];
+    setRows("refundIntegrityTable",orders.map(x=>`<tr><td>${esc(x.order_id)}</td><td>${esc(x.service_type)}</td><td>${money(x.amount_kobo)}</td><td>${statusBadge(x.status)}</td><td>${esc(x.refund_reference||"—")}</td><td>${esc(x.failure_reason||"—")}</td><td>${esc(x.updated_at||"—")}</td></tr>`).join("")||'<tr><td colspan="7">No refund review or completed refund records found.</td></tr>');
+    $("refundIntegrityTotals").textContent="Pending refund reviews: "+Number(d.pendingRefundCount||0)+" · Completed refunds missing transfer reference: "+Number(d.completedWithoutReferenceCount||0);
+    message.textContent=Number(d.completedWithoutReferenceCount||0)
+      ? "Review required: some refunded orders are missing a recorded transfer reference. No records were changed."
+      : "Refund records loaded. No completed refunds are missing transfer references in the returned records. No records were changed.";
+    message.className=Number(d.completedWithoutReferenceCount||0)?"notice":"notice success";
+  }catch(error){
+    message.textContent=error.message||"Unable to load refund reconciliation.";
+    message.className="notice";
+    setRows("refundIntegrityTable",'<tr><td colspan="7">Unable to load refund records.</td></tr>');
+  }
 }
 
 async function runMarketplaceFulfilmentIntegrityCheck(){
