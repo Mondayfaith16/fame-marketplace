@@ -509,6 +509,11 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="toolbar"><button type="button" onclick="loadRechargePinOrders()">Refresh Recharge PIN Orders</button></div>
       <p id="rechargePinOrdersMessage" class="notice" role="status">Recharge PIN order history has not been loaded.</p>
       <div class="table-wrap"><table id="rechargePinOrdersTable"><thead><tr><th>Customer</th><th>Type / Network</th><th>Denomination</th><th>Quantity</th><th>Delivery</th><th>Customer Amount</th><th>Supplier Cost</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody><tr><td colspan="10">Not loaded yet.</td></tr></tbody></table></div>
+      <h3>PIN Delivery Reconciliation</h3>
+      <p class="muted">Read-only check for stuck paid orders, missing supplier references, missing encrypted PIN delivery, and refund records without transfer references. PIN values are never displayed.</p>
+      <div class="toolbar"><button type="button" onclick="runPinServicesIntegrityCheck()">Run PIN Delivery Check</button></div>
+      <p id="pinServicesIntegrityMessage" class="notice" role="status">Not checked yet.</p>
+      <div class="table-wrap"><table id="pinServicesIntegrityTable"><thead><tr><th>Order</th><th>Service</th><th>Product</th><th>Status</th><th>Amount</th><th>Supplier Reference / Issues</th></tr></thead><tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody></table></div>
       <p class="muted">NECO and NABTEB are not currently listed by this supplier. A separate authorised supplier is required before FAME can offer those PINs.</p>
       <h3>Activation safeguards</h3>
       <ul class="muted">
@@ -1143,6 +1148,26 @@ async function recordEducationPinRefund(orderId){
     showMessage(d.message);
     await Promise.all([loadEducationOrders(),loadRechargePinOrders(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
+}
+
+async function runPinServicesIntegrityCheck(){
+  const message=$("pinServicesIntegrityMessage");
+  if(message)message.textContent="Checking Exam and Recharge PIN delivery records...";
+  setRows("pinServicesIntegrityTable",'<tr><td colspan="6">Checking...</td></tr>');
+  try{
+    const d=await api("/api/admin/pin-services/integrity");
+    const issues=Array.isArray(d.issues)?d.issues:[];
+    setRows("pinServicesIntegrityTable",issues.map(x=>
+      '<tr><td><small>'+esc(x.id)+'</small><small>'+esc(x.updatedAt||"")+'</small></td>'+
+      '<td>'+esc(x.serviceType||"")+'</td><td>'+esc(x.product||"")+'</td>'+
+      '<td>'+statusBadge(x.status)+'</td><td>'+money(x.amountKobo)+'</td>'+
+      '<td>'+esc(x.supplierTransactionId||x.supplierRequestRef||"—")+'<small>'+x.issues.map(esc).join("; ")+'</small></td></tr>'
+    ).join("")||'<tr><td colspan="6">No Exam or Recharge PIN delivery issues found in the checked records.</td></tr>');
+    if(message)message.textContent="Checked "+Number(d.checked||0)+" orders ("+Number(d.educationOrders||0)+" Exam PIN, "+Number(d.rechargePinOrders||0)+" Recharge PIN). Items needing attention: "+Number(d.issueCount||0)+". Read-only check; no orders or payments were changed.";
+  }catch(e){
+    if(message)message.textContent=e.message||"Unable to run the PIN supplier delivery check.";
+    setRows("pinServicesIntegrityTable",'<tr><td colspan="6">Check could not be completed.</td></tr>');
+  }
 }
 
 async function loadEducationOrders(){
