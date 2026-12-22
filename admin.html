@@ -671,6 +671,13 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="table-wrap"><table id="platformWithdrawalTable"><thead><tr><th>Amount</th><th>Bank</th><th>Account Name</th><th>Account Number</th><th>Status</th><th>Date</th><th>Payout Reference</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="panel">
+      <h3>FAME Platform Payout Integrity</h3>
+      <div class="notice">Read-only reconciliation of FAME revenue withdrawals, bank references and platform ledger debits. It does not change the ledger or transfer money.</div>
+      <button type="button" onclick="loadPlatformWithdrawalIntegrity()">Run FAME payout integrity check</button>
+      <p id="platformWithdrawalIntegritySummary" class="muted">Run the check to review recent FAME revenue withdrawals.</p>
+      <div class="table-wrap"><table id="platformWithdrawalIntegrityTable"><thead><tr><th>Withdrawal ID</th><th>Status</th><th>Amount</th><th>Transfer Reference</th><th>Issues</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="panel">
       <h3>FAME Revenue Ledger</h3>
       <div class="table-wrap"><table id="platformWalletTable"><thead><tr><th>Type</th><th>Amount</th><th>Status</th><th>Reference</th><th>Description</th><th>Date</th></tr></thead><tbody></tbody></table></div>
     </div>
@@ -1927,6 +1934,20 @@ async function loadWithdrawals(){
       <td>${x.status==="pending"?`<div class="actions"><button class="success" onclick="reviewWithdrawal('${esc(x.id)}','approve')">Approve</button><button class="danger" onclick="reviewWithdrawal('${esc(x.id)}','reject')">Reject</button></div>`:["approved","processing"].includes(x.status)?`<button class="success" onclick="markVendorWithdrawalPaid('${esc(x.id)}')">Record Verified Transfer</button>`:"—"}</td>
     </tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
+}
+
+async function loadPlatformWithdrawalIntegrity(){
+  const summary=$("platformWithdrawalIntegritySummary");
+  if(summary)summary.textContent="Checking FAME platform withdrawals…";
+  try{
+    const d=await api("/api/admin/platform-withdrawals/integrity");
+    const issues=d.issues||[];
+    if(summary)summary.textContent="Checked "+Number(d.checked||0)+" FAME withdrawals. "+Number(d.issueCount||0)+" require review. No records were changed.";
+    setRows("platformWithdrawalIntegrityTable",issues.map(x=>"<tr><td><small>"+esc(x.id)+"</small></td><td>"+statusBadge(x.status)+"</td><td>"+money(x.amountKobo)+"</td><td>"+esc(x.payoutReference||"—")+"</td><td>"+x.issues.map(esc).join("<br>")+"</td></tr>").join(""));
+  }catch(e){
+    if(summary)summary.textContent="Unable to complete the FAME payout integrity check.";
+    showMessage(e.message,"error");
+  }
 }
 
 async function loadWithdrawalIntegrity(){
