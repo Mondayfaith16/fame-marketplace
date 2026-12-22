@@ -696,7 +696,8 @@ async function loadPosAgentApplications(){
       const details=document.createElement("p");
       details.textContent=(item.applicant_type==="business"?"Registered business":"Individual")+" · "+item.operating_location+" · "+String(item.created_at||"");
       const status=document.createElement("p");
-      status.textContent="Status: "+String(item.status||"submitted").replaceAll("_"," ");
+      const statusLabels={submitted:"Submitted for review",reviewing:"Under review",awaiting_customer:"Awaiting your information",shortlisted:"Shortlisted for further review — not provider approval",declined:"Declined",closed:"Closed"};
+      status.textContent="Status: "+(statusLabels[item.status]||"Submitted for review");
       card.append(heading,details,status);
       if(item.admin_note){const note=document.createElement("p");note.textContent="FAME update: "+item.admin_note;card.append(note);}
       container.append(card);
@@ -734,7 +735,7 @@ function updatePosAgentInterestSummary(){
     return;
   }
   const labels={pos:"POS terminal and card payments",cash:"Cash in and cash out",transfers:"Bank transfers",bills:"Bill payments",all:"All agent services"};
-  summary.textContent="Interest: "+labels[service.value]+" · "+(type.value==="business"?"Registered business":"Individual")+" · "+location.value.trim()+". This is not an application and nothing has been submitted.";
+  summary.textContent="Application draft: "+labels[service.value]+" · "+(type.value==="business"?"Registered business":"Individual")+" · "+location.value.trim()+". Nothing is submitted until you press the application button.";
 }
 ["posAgentInterest","posAgentBusinessType","posAgentLocation"].forEach(id=>{
   const element=document.getElementById(id);
