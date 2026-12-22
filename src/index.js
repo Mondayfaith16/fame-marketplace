@@ -364,6 +364,7 @@ async function ensurePayoutBankTables(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (env.DB) await ensureReferralTables(env);
     const path = url.pathname;
     const method = request.method;
 
@@ -6929,7 +6930,8 @@ export default {
         const password = String(data.password || "");
         const businessName = String(data.businessName || "").trim();
         const businessPhone = String(data.businessPhone || "").trim();
-        const businessAddress = String(data.businessAddress || "").trim();\n        const referralCode = String(data.referralCode || "").trim().toUpperCase();
+        const businessAddress = String(data.businessAddress || "").trim();
+        const referralCode = String(data.referralCode || "").trim().toUpperCase();
         if (!fullName || !email || !phone || !country || !accountType || !password) return jsonError("Please complete all required personal information.");
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonError("Please enter a valid email address.");
         if (!["customer", "vendor"].includes(accountType)) return jsonError("Invalid account type.");
@@ -6944,7 +6946,13 @@ export default {
         const userId = crypto.randomUUID();
         const walletId = crypto.randomUUID();
         const vendorId = crypto.randomUUID();
-        const passwordHash = await hashPassword(password);\n        let referrer = null;\n        if (referralCode && accountType === "customer") {\n          referrer = await env.DB.prepare(`SELECT c.user_id, u.account_type, u.status FROM fame_referral_codes c INNER JOIN users u ON u.id = c.user_id WHERE c.referral_code = ? LIMIT 1`).bind(referralCode).first();\n          if (!referrer || referrer.account_type !== "customer" || referrer.status !== "active") return jsonError("That referral code is invalid or unavailable.");\n        }\n        const newReferralCode = makeReferralCode();
+        const passwordHash = await hashPassword(password);
+        let referrer = null;
+        if (referralCode && accountType === "customer") {
+          referrer = await env.DB.prepare(`SELECT c.user_id, u.account_type, u.status FROM fame_referral_codes c INNER JOIN users u ON u.id = c.user_id WHERE c.referral_code = ? LIMIT 1`).bind(referralCode).first();
+          if (!referrer || referrer.account_type !== "customer" || referrer.status !== "active") return jsonError("That referral code is invalid or unavailable.");
+        }
+        const newReferralCode = makeReferralCode();
         const statements = [
           env.DB.prepare(`
             INSERT INTO users (id, full_name, email, phone, country, account_type, password_hash)
@@ -6952,7 +6960,11 @@ export default {
           `).bind(userId, fullName, email, phone, country, accountType, passwordHash),
           env.DB.prepare("INSERT INTO wallets (id, user_id, currency) VALUES (?, ?, 'NGN')").bind(walletId, userId)
         ];
-        statements.push(env.DB.prepare("INSERT INTO fame_referral_codes (user_id, referral_code) VALUES (?, ?)").bind(userId, newReferralCode));\n        if (referrer) {\n          statements.push(env.DB.prepare("INSERT INTO fame_referrals (id, referrer_user_id, referred_user_id, referral_code) VALUES (?, ?, ?, ?)").bind(crypto.randomUUID(), referrer.user_id, userId, referralCode));\n        }\n        if (accountType === "vendor") {
+        statements.push(env.DB.prepare("INSERT INTO fame_referral_codes (user_id, referral_code) VALUES (?, ?)").bind(userId, newReferralCode));
+        if (referrer) {
+          statements.push(env.DB.prepare("INSERT INTO fame_referrals (id, referrer_user_id, referred_user_id, referral_code) VALUES (?, ?, ?, ?)").bind(crypto.randomUUID(), referrer.user_id, userId, referralCode));
+        }
+        if (accountType === "vendor") {
           statements.push(env.DB.prepare(`
             INSERT INTO vendors (id, user_id, business_name, business_phone, business_address, verification_status)
             VALUES (?, ?, ?, ?, ?, 'pending')
@@ -6961,7 +6973,8 @@ export default {
         await env.DB.batch(statements);
         return Response.json({
           success: true,
-          referralCode: newReferralCode,\n          message: accountType === "vendor"
+          referralCode: newReferralCode,
+          message: accountType === "vendor"
             ? "Your FAME vendor account and business profile have been created. Your verification status is pending."
             : "Your FAME customer account has been created. You can now sign in."
         }, { status: 201, headers: privateHeaders() });
