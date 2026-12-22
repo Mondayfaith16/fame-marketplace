@@ -1211,6 +1211,42 @@ export default {
       }
     }
 
+    // ADMIN-ONLY READ-ONLY IA-CAFE API KEY CHECK. Calls whoami only; no purchase or wallet debit.
+    if (path === "/api/admin/iacafe/connection-check" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!env.IACAFE_API_KEY) return jsonError("IA-Café API key is not configured in Cloudflare.", 503);
+        const response = await fetch("https://iacafe.com.ng/devapi/v1/whoami", {
+          method: "GET",
+          headers: { Authorization: "Bearer " + env.IACAFE_API_KEY, Accept: "application/json" }
+        });
+        const responseText = await response.text();
+        let payload = {};
+        try { payload = JSON.parse(responseText); } catch {}
+        const errorValue = payload.error;
+        const supplierMessage = String(
+          payload.message ||
+          (errorValue && typeof errorValue === "object" ? errorValue.message || errorValue.detail || errorValue.code : errorValue) ||
+          payload.detail ||
+          ""
+        ).replace(/[\\r\\n\\t]+/g, " ").slice(0, 180);
+        const authenticated = response.ok && payload.success === true;
+        return Response.json({
+          success: true,
+          authenticated,
+          httpStatus: response.status,
+          username: authenticated ? String(payload.data?.username || "").slice(0, 80) : "",
+          message: authenticated
+            ? "IA-Café accepted the API key. Connection check passed."
+            : "IA-Café did not accept the API key." + (supplierMessage ? " " + supplierMessage : " HTTP " + response.status + ".")
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("IA-Café API key connection check error:", error);
+        return jsonError("Unable to reach IA-Café for the read-only connection check.", 502);
+      }
+    }
+
     // ADMIN-ONLY READ-ONLY IA-CAFE BUDGET DATA CATALOGUE. No supplier purchases or FAME price changes.
     if (path === "/api/admin/iacafe/budget-data-plans" && method === "GET") {
       try {
