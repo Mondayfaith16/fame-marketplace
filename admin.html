@@ -1098,7 +1098,7 @@ async function updatePosAgentApplication(applicationId){
   }catch(error){showMessage(error.message||"Unable to update agent-service application.","error");}
 }
 
-async function loadAirtimeCashRequests(){async function loadAirtimeCashRequests(){
+async function loadAirtimeCashRequests(){
   const message=$("airtimeCashRequestsAdminMessage");
   if(!message)return;
   message.textContent="Loading airtime-to-cash enquiries...";
