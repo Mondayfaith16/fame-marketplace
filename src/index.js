@@ -690,9 +690,10 @@ export default {
         if (!(rechargeColumns.results || []).some(column => column.name === "refund_reference")) {
           await env.DB.prepare("ALTER TABLE fame_recharge_pin_orders ADD COLUMN refund_reference TEXT").run();
         }
-        const order = await env.DB.prepare("SELECT id, status, amount_kobo FROM fame_recharge_pin_orders WHERE id = ? LIMIT 1").bind(orderId).first();
+        const order = await env.DB.prepare("SELECT id, status, amount_kobo, payment_reference, paid_at FROM fame_recharge_pin_orders WHERE id = ? LIMIT 1").bind(orderId).first();
         if (!order) return jsonError("Recharge PIN order not found.", 404);
         if (order.status !== "refund_required") return jsonError("Only Recharge PIN orders marked for refund review can be completed.", 409);
+        if (!order.payment_reference || !order.paid_at || !Number.isSafeInteger(Number(order.amount_kobo)) || Number(order.amount_kobo) <= 0) return jsonError("This order has no confirmed payment record or valid paid amount. Review it before recording a refund.", 409);
         const details = JSON.stringify({ amountKobo: order.amount_kobo, refundReference });
         const results = await env.DB.batch([
           env.DB.prepare("UPDATE fame_recharge_pin_orders SET status = 'refunded', refund_reference = ?, failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'refund_required'").bind(refundReference, "Customer refund completed. Reference: " + refundReference, orderId),
@@ -6120,9 +6121,10 @@ export default {
         if(reference.length<4 || reference.length>150) return jsonError("Enter the actual refund transfer reference.");
         const billColumns=await env.DB.prepare("PRAGMA table_info(fame_direct_bill_orders)").all();
         if(!(billColumns.results||[]).some(column=>column.name==="refund_reference")) await env.DB.prepare("ALTER TABLE fame_direct_bill_orders ADD COLUMN refund_reference TEXT").run();
-        const order=await env.DB.prepare("SELECT id,status,amount_kobo FROM fame_direct_bill_orders WHERE id=? LIMIT 1").bind(id).first();
+        const order=await env.DB.prepare("SELECT id,status,amount_kobo,payment_reference,paid_at FROM fame_direct_bill_orders WHERE id=? LIMIT 1").bind(id).first();
         if(!order) return jsonError("Bill order not found.",404);
         if(order.status!=="refund_required") return jsonError("Only orders marked for refund review can be completed.",409);
+        if(!order.payment_reference || !order.paid_at || !Number.isSafeInteger(Number(order.amount_kobo)) || Number(order.amount_kobo)<=0) return jsonError("This order has no confirmed payment record or valid paid amount. Review it before recording a refund.",409);
         const details=JSON.stringify({amountKobo:order.amount_kobo,refundReference:reference});
         const results=await env.DB.batch([
           env.DB.prepare("UPDATE fame_direct_bill_orders SET status='refunded',refund_reference=?,failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='refund_required'").bind(reference,"Refund completed. Reference: "+reference,id),
@@ -6597,9 +6599,10 @@ export default {
         if (!(educationColumns.results || []).some(column => column.name === "refund_reference")) {
           await env.DB.prepare("ALTER TABLE fame_education_orders ADD COLUMN refund_reference TEXT").run();
         }
-        const order = await env.DB.prepare("SELECT id, status, amount_kobo FROM fame_education_orders WHERE id = ? LIMIT 1").bind(orderId).first();
+        const order = await env.DB.prepare("SELECT id, status, amount_kobo, payment_reference, paid_at FROM fame_education_orders WHERE id = ? LIMIT 1").bind(orderId).first();
         if (!order) return jsonError("Exam PIN order not found.", 404);
         if (order.status !== "refund_required") return jsonError("Only Exam PIN orders marked for refund review can be completed.", 409);
+        if (!order.payment_reference || !order.paid_at || !Number.isSafeInteger(Number(order.amount_kobo)) || Number(order.amount_kobo) <= 0) return jsonError("This order has no confirmed payment record or valid paid amount. Review it before recording a refund.", 409);
         const details = JSON.stringify({ amountKobo: order.amount_kobo, refundReference });
         const results = await env.DB.batch([
           env.DB.prepare("UPDATE fame_education_orders SET status = 'refunded', refund_reference = ?, failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'refund_required'").bind(refundReference, "Customer refund completed. Reference: " + refundReference, orderId),
@@ -6920,9 +6923,10 @@ export default {
         if (!(vtuColumns.results || []).some(column => column.name === "refund_reference")) {
           await env.DB.prepare("ALTER TABLE fame_direct_vtu_orders ADD COLUMN refund_reference TEXT").run();
         }
-        const order = await env.DB.prepare("SELECT id,status,amount_kobo,user_id FROM fame_direct_vtu_orders WHERE id=? LIMIT 1").bind(orderId).first();
+        const order = await env.DB.prepare("SELECT id,status,amount_kobo,user_id,payment_reference,paid_at FROM fame_direct_vtu_orders WHERE id=? LIMIT 1").bind(orderId).first();
         if (!order) return jsonError("Airtime/Data order not found.",404);
         if (order.status!=="refund_required") return jsonError("Only orders marked for refund review can be completed.",409);
+        if(!order.payment_reference || !order.paid_at || !Number.isSafeInteger(Number(order.amount_kobo)) || Number(order.amount_kobo)<=0) return jsonError("This order has no confirmed payment record or valid paid amount. Review it before recording a refund.",409);
         const details = JSON.stringify({amountKobo:order.amount_kobo,refundReference});
         const results = await env.DB.batch([
           env.DB.prepare("UPDATE fame_direct_vtu_orders SET status='refunded',refund_reference=?,failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='refund_required'").bind(refundReference,"Refund completed. Reference: "+refundReference,orderId),
