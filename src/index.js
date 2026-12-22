@@ -5444,6 +5444,11 @@ export default {
           `).first()
         ]);
 
+        const indexRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_wallet_funding_flutterwave_id_unique', 'idx_customer_order_flutterwave_id_unique')").all();
+        const appliedIndexNames = new Set((indexRows.results || []).map(row => row.name));
+        const requiredUniqueIndexes = ['idx_wallet_funding_flutterwave_id_unique', 'idx_customer_order_flutterwave_id_unique'];
+        const missingUniqueIndexes = requiredUniqueIndexes.filter(name => !appliedIndexNames.has(name));
+
         return Response.json({
           success: true,
           readOnly: true,
@@ -5453,7 +5458,9 @@ export default {
           duplicateResultsLimit: 100,
           walletFundingPayments: walletTotals || {},
           marketplacePayments: orderTotals || {},
-          uniqueIndexesNotApplied: true,
+          uniqueIndexesNotApplied: missingUniqueIndexes.length > 0,
+          appliedUniqueIndexes: requiredUniqueIndexes.filter(name => appliedIndexNames.has(name)),
+          missingUniqueIndexes,
           message: "Read-only integrity report. No payment, wallet, order or database records were changed."
         }, { headers: privateHeaders() });
       } catch (error) {
