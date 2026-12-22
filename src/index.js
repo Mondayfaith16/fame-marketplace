@@ -5707,6 +5707,95 @@ export default {
       }
     }
 
+    // ADMIN MARKETPLACE FULFILMENT INTEGRITY
+    if (path === "/api/admin/marketplace/fulfilment-integrity" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        const result = await env.DB.prepare(`
+          SELECT o.id AS order_id, o.status AS order_status,
+                 o.total_amount_kobo,
+                 COALESCE(p.payment_count, 0) AS successful_payment_count,
+                 p.payment_reference,
+                 COALESCE(s.transaction_count, 0) AS service_transaction_count,
+                 s.service_status,
+                 COALESCE(c.commission_count, 0) AS commission_count,
+                 c.commission_status,
+                 COALESCE(w.earning_count, 0) AS successful_vendor_earning_count,
+                 COALESCE(cb.cashback_count, 0) AS successful_cashback_count,
+                 CASE
+                   WHEN o.status = 'completed' AND COALESCE(p.payment_count, 0) <> 1
+                     THEN 'Completed order does not have exactly one successful payment'
+                   WHEN o.status = 'completed' AND COALESCE(s.transaction_count, 0) <> 1
+                     THEN 'Completed order does not have exactly one service transaction'
+                   WHEN o.status = 'completed' AND s.service_status <> 'successful'
+                     THEN 'Completed order service transaction is not successful'
+                   WHEN s.service_status = 'successful' AND o.status <> 'completed'
+                     THEN 'Service transaction is successful but order is not completed'
+                   WHEN c.commission_status IN ('earned','paid') AND s.service_status <> 'successful'
+                     THEN 'Vendor commission was released before successful service fulfilment'
+                   WHEN COALESCE(cb.cashback_count, 0) > 0
+                     AND (o.status <> 'completed' OR s.service_status <> 'successful')
+                     THEN 'Customer cashback exists before successful service fulfilment'
+                   ELSE 'Review required'
+                 END AS review_reason
+          FROM customer_orders o
+          LEFT JOIN (
+            SELECT customer_order_id, COUNT(*) AS payment_count,
+                   MAX(payment_reference) AS payment_reference
+            FROM customer_order_payments
+            WHERE status = 'successful'
+            GROUP BY customer_order_id
+          ) p ON p.customer_order_id = o.id
+          LEFT JOIN (
+            SELECT customer_order_id, vendor_id, COUNT(*) AS transaction_count,
+                   MAX(status) AS service_status
+            FROM marketplace_service_transactions
+            GROUP BY customer_order_id, vendor_id
+          ) s ON s.customer_order_id = o.id AND s.vendor_id = o.vendor_id
+          LEFT JOIN (
+            SELECT customer_order_id, vendor_id, COUNT(*) AS commission_count,
+                   MAX(status) AS commission_status
+            FROM marketplace_vendor_commissions
+            GROUP BY customer_order_id, vendor_id
+          ) c ON c.customer_order_id = o.id AND c.vendor_id = o.vendor_id
+          LEFT JOIN (
+            SELECT reference, COUNT(*) AS earning_count
+            FROM wallet_transactions
+            WHERE transaction_type = 'vendor_earning' AND status = 'successful'
+            GROUP BY reference
+          ) w ON w.reference = 'FAME-EARNING-' || o.id
+          LEFT JOIN (
+            SELECT customer_order_id, COUNT(*) AS cashback_count
+            FROM customer_cashback_transactions
+            WHERE transaction_type = 'credit' AND status = 'successful'
+            GROUP BY customer_order_id
+          ) cb ON cb.customer_order_id = o.id
+          WHERE (o.status = 'completed' AND (
+                   COALESCE(p.payment_count, 0) <> 1
+                OR COALESCE(s.transaction_count, 0) <> 1
+                OR s.service_status <> 'successful'
+                ))
+             OR (s.service_status = 'successful' AND o.status <> 'completed')
+             OR (c.commission_status IN ('earned','paid') AND s.service_status <> 'successful')
+             OR (COALESCE(cb.cashback_count, 0) > 0
+                 AND (o.status <> 'completed' OR s.service_status <> 'successful'))
+          ORDER BY o.updated_at DESC
+          LIMIT 200
+        `).all();
+        return Response.json({
+          success: true,
+          readOnly: true,
+          checked: result.results?.length || 0,
+          issues: result.results || [],
+          issueCount: (result.results || []).length,
+          message: "Read-only marketplace fulfilment reconciliation. No orders, payments, commissions, earnings or cashback were changed."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME marketplace fulfilment integrity report error:", error);
+        return jsonError("Unable to run marketplace fulfilment reconciliation. No records were changed.", 500);
+      }
+    }
+
     // ADMIN COMMISSIONS
     if (path === "/api/admin/commissions" && method === "GET") {
       try {
