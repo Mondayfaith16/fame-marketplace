@@ -509,6 +509,26 @@ export default {
       }
     }
 
+    // RECHARGE PIN STATUS: supplier integration has been removed. Existing orders remain unchanged.
+    if (path === "/api/customer/recharge-pins/status" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json().catch(() => ({}));
+        const orderId = String(data.orderId || "").trim();
+        if (!orderId || orderId.length > 100) return jsonError("A valid recharge PIN order is required.");
+        await ensureRechargePinOrdersTable(env);
+        const order = await env.DB.prepare("SELECT id, status FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ? LIMIT 1").bind(orderId, user.id).first();
+        if (!order) return jsonError("Recharge PIN order not found.", 404);
+        if (order.status === "processing") return jsonError("Recharge PIN supplier service is currently unavailable. Your order remains unchanged; contact FAME support for review.", 503);
+        return Response.json({ success: true, orderStatus: order.status, message: "This order does not need supplier status reconciliation." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME recharge PIN status check error:", error);
+        return jsonError("Unable to check this recharge PIN order right now.", 500);
+      }
+    }
+
     // CUSTOMER-ONLY PIN DELIVERY. PINs are decrypted only for their owning customer after fulfilment.
     if (path.startsWith("/api/customer/recharge-pins/orders/") && path.endsWith("/pins") && method === "GET") {
       try {
