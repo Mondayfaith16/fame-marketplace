@@ -336,6 +336,13 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="table-wrap"><table id="commissionIntegrityTable"><thead><tr><th>Order</th><th>Payment Reference</th><th>Order Total</th><th>Commission</th><th>Order Status</th><th>Service Status</th><th>Commission Status</th><th>Review Reason</th></tr></thead><tbody><tr><td colspan="8">Not checked yet.</td></tr></tbody></table></div>
     </div>
     <div class="panel">
+      <h2>Marketplace Fulfilment Integrity</h2>
+      <p class="muted">Read-only reconciliation of completed orders, successful payments, service transactions, vendor commission status and customer cashback. This report does not change financial or order records.</p>
+      <div class="toolbar"><button type="button" onclick="runMarketplaceFulfilmentIntegrityCheck()">Run fulfilment check</button></div>
+      <p id="marketplaceFulfilmentIntegrityMessage" class="notice">Run the check to inspect marketplace fulfilment records.</p>
+      <div class="table-wrap"><table id="marketplaceFulfilmentIntegrityTable"><thead><tr><th>Order</th><th>Payment Ref</th><th>Order Status</th><th>Payment Count</th><th>Service Status</th><th>Commission</th><th>Vendor Earnings</th><th>Cashback</th><th>Review Reason</th></tr></thead><tbody><tr><td colspan="9">Not checked yet.</td></tr></tbody></table></div>
+    </div>
+    <div class="panel">
       <h2>Commission Overview</h2>
       <p class="muted">This section contains recorded commission transactions only. Rate settings are managed separately in the other commission sections.</p>
       <div class="toolbar"><input placeholder="Search commission records..." oninput="filterTable('commissionTable',this.value)"><button onclick="loadCommissions()">Refresh</button></div>
@@ -1364,6 +1371,26 @@ async function recordDirectVtuRefund(orderId){
     showMessage(d.message);
     await Promise.all([loadDirectVtuOrders(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
+}
+
+async function runMarketplaceFulfilmentIntegrityCheck(){
+  const message=$("marketplaceFulfilmentIntegrityMessage");
+  message.textContent="Checking marketplace order and fulfilment records...";
+  message.className="notice";
+  setRows("marketplaceFulfilmentIntegrityTable",'<tr><td colspan="9">Checking...</td></tr>');
+  try{
+    const d=await api("/api/admin/marketplace/fulfilment-integrity");
+    const issues=d.issues||[];
+    setRows("marketplaceFulfilmentIntegrityTable",issues.map(x=>`<tr><td>${esc(x.order_id)}</td><td>${esc(x.payment_reference||"—")}</td><td>${statusBadge(x.order_status)}</td><td>${esc(x.successful_payment_count)}</td><td>${statusBadge(x.service_status||"missing")}</td><td>${statusBadge(x.commission_status||"missing")}</td><td>${esc(x.successful_vendor_earning_count)}</td><td>${esc(x.successful_cashback_count)}</td><td>${esc(x.review_reason)}</td></tr>`).join("")||'<tr><td colspan="9">No fulfilment mismatches found in the returned records.</td></tr>');
+    message.textContent=issues.length
+      ? "Review required: "+Number(d.issueCount||issues.length)+" fulfilment issue(s) returned. No records were changed."
+      : "No fulfilment mismatches found in the returned records. No records were changed.";
+    message.className=issues.length?"notice":"notice success";
+  }catch(error){
+    message.textContent=error.message||"Unable to run the marketplace fulfilment check.";
+    message.className="notice";
+    setRows("marketplaceFulfilmentIntegrityTable",'<tr><td colspan="9">Unable to load the report.</td></tr>');
+  }
 }
 
 async function runCommissionIntegrityCheck(){
