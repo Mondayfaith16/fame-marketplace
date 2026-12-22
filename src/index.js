@@ -5623,7 +5623,7 @@ export default {
 
         const walletDepositMismatches = await env.DB.prepare(`
           SELECT p.id AS payment_id, p.payment_reference, p.user_id,
-                 u.full_name AS customer_name, p.wallet_id, p.amount_kobo,
+                 u.full_name AS customer_name, u.account_type, p.wallet_id, p.amount_kobo,
                  p.currency, p.status AS payment_status, p.flutterwave_transaction_id,
                  p.verified_at, p.created_at,
                  w.id AS matched_wallet_id, w.status AS wallet_status,
