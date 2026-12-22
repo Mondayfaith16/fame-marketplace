@@ -171,6 +171,7 @@ main>section{margin-bottom:28px}
   <a href="?page=data-prices" onclick="closeCustomerMenu()">FAME Data & Cable Prices</a>
   <a href="?page=orders" onclick="closeCustomerMenu()">My Orders</a>
   <a href="?page=transactions" onclick="closeCustomerMenu()">Transactions</a>
+  <a href="?page=notifications" onclick="closeCustomerMenu()">Notifications</a>
   <a href="?page=support" onclick="closeCustomerMenu()">Support</a>
 </nav>
 
@@ -560,6 +561,15 @@ main>section{margin-bottom:28px}
     <p>View your wallet activity and service order payment records together.</p>
     <div id="transactionsMessage" class="notice" role="status">Loading your transactions...</div>
     <div id="transactionsList"></div>
+  </section>
+
+  <section class="panel" id="notificationsSection" hidden>
+    <h2>FAME Notifications</h2>
+    <p>Updates about your orders and support requests appear here.</p>
+    <div id="customerNotificationsMessage" class="notice" role="status">Loading notifications...</div>
+    <div id="customerNotificationsList"></div>
+    <button type="button" onclick="markAllCustomerNotificationsRead()">Mark all as read</button>
+    <button type="button" onclick="loadCustomerNotifications()">Refresh</button>
   </section>
 
   <section class="panel" id="supportSection">
@@ -2720,15 +2730,37 @@ document.getElementById("supportTicketForm").addEventListener("submit", async ev
   }
 });
 
+async function loadCustomerNotifications() {
+  const message = document.getElementById("customerNotificationsMessage");
+  const list = document.getElementById("customerNotificationsList");
+  if (!message || !list) return;
+  try {
+    const data = await apiRequest("/api/account/notifications");
+    const items = Array.isArray(data.notifications) ? data.notifications : [];
+    message.textContent = Number(data.unreadCount || 0) + " unread notification(s).";
+    if (!items.length) { list.innerHTML = "<p>No notifications yet.</p>"; return; }
+    list.innerHTML = items.map(item => '<article class="panel"><strong>'+escapeHTML(item.title)+'</strong><p>'+escapeHTML(item.message)+'</p><small>'+escapeHTML(formatCashbackDate(item.created_at))+' · '+(item.read_at ? "Read" : "Unread")+'</small>'+(item.read_at ? "" : '<p><button type="button" onclick="markCustomerNotificationRead(\''+escapeHTML(item.id)+'\')">Mark as read</button></p>')+'</article>').join("");
+  } catch (error) { message.textContent = error.message || "Unable to load notifications."; }
+}
+async function markCustomerNotificationRead(id) {
+  try { await apiRequest("/api/account/notifications/read", {method:"POST",body:JSON.stringify({notificationId:id})}); await loadCustomerNotifications(); }
+  catch (error) { document.getElementById("customerNotificationsMessage").textContent = error.message || "Unable to update notification."; }
+}
+async function markAllCustomerNotificationsRead() {
+  try { await apiRequest("/api/account/notifications/read", {method:"POST",body:"{}"}); await loadCustomerNotifications(); }
+  catch (error) { document.getElementById("customerNotificationsMessage").textContent = error.message || "Unable to update notifications."; }
+}
+
 function showCustomerPage(page) {
   const pages = {
     overview:"overviewSection", wallet:"walletSection", "financial-hub":"financialHubSection", cashback:"cashbackSection", referrals:"referralsSection",
     services:"servicesSection", marketplace:"marketplaceSection", electricity:"electricitySection",
     "cable-tv":"cableTvSection", "exam-pins":"examPinsSection", "recharge-pins":"rechargePinsSection",
     "gift-cards":"giftCardsSection", "airtime-to-cash":"airtimeToCashSection", "pos-agents":"posAgentsSection", travel:"travelSection", "data-prices":"fameDataPricesSection",
-    orders:"ordersSection", transactions:"transactionsSection", support:"supportSection"
+    orders:"ordersSection", transactions:"transactionsSection", notifications:"notificationsSection", support:"supportSection"
   };
   const target = pages[page] || pages.overview;
+  if (page === "notifications") loadCustomerNotifications();
   document.querySelectorAll("main section[id]").forEach(section => {
     section.hidden = section.id !== target;
   });
