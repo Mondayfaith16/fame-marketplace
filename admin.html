@@ -329,6 +329,13 @@ th,td{padding:14px 12px;line-height:1.5}
 
   <section id="commissions" class="section">
     <div class="panel">
+      <h2>Commission Reconciliation</h2>
+      <p class="muted">Read-only check for successful marketplace payments with missing or duplicate commission records, mismatched sale amounts, commission status inconsistencies, or missing FAME revenue-ledger credits.</p>
+      <div class="toolbar"><button type="button" onclick="runCommissionIntegrityCheck()">Run commission check</button></div>
+      <p id="commissionIntegrityMessage" class="notice">Run the check to inspect commission records.</p>
+      <div class="table-wrap"><table id="commissionIntegrityTable"><thead><tr><th>Order</th><th>Payment Reference</th><th>Order Total</th><th>Commission</th><th>Order Status</th><th>Service Status</th><th>Commission Status</th><th>Review Reason</th></tr></thead><tbody><tr><td colspan="8">Not checked yet.</td></tr></tbody></table></div>
+    </div>
+    <div class="panel">
       <h2>Commission Overview</h2>
       <p class="muted">This section contains recorded commission transactions only. Rate settings are managed separately in the other commission sections.</p>
       <div class="toolbar"><input placeholder="Search commission records..." oninput="filterTable('commissionTable',this.value)"><button onclick="loadCommissions()">Refresh</button></div>
@@ -1347,6 +1354,26 @@ async function recordDirectVtuRefund(orderId){
     showMessage(d.message);
     await Promise.all([loadDirectVtuOrders(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
+}
+
+async function runCommissionIntegrityCheck(){
+  const message=$("commissionIntegrityMessage");
+  message.textContent="Checking commission and FAME revenue records...";
+  message.className="notice";
+  setRows("commissionIntegrityTable",'<tr><td colspan="8">Checking...</td></tr>');
+  try{
+    const d=await api("/api/admin/commissions/integrity");
+    const issues=d.issues||[];
+    setRows("commissionIntegrityTable",issues.map(x=>`<tr><td>${esc(x.order_id)}</td><td>${esc(x.payment_reference)}</td><td>${money(x.total_amount_kobo)}</td><td>${x.commission_amount_kobo==null?"—":money(x.commission_amount_kobo)}</td><td>${statusBadge(x.order_status)}</td><td>${statusBadge(x.service_status||"missing")}</td><td>${statusBadge(x.commission_status||"missing")}</td><td>${esc(x.review_reason)}</td></tr>`).join("")||'<tr><td colspan="8">No commission mismatches found in the returned records.</td></tr>');
+    message.textContent=issues.length
+      ? "Review required: "+Number(d.issueCount||issues.length)+" commission issue(s) returned. This report did not change any records."
+      : "No commission mismatches found in the returned records. This report did not change any records.";
+    message.className=issues.length?"notice":"notice success";
+  }catch(error){
+    message.textContent=error.message||"Unable to run the commission reconciliation check.";
+    message.className="notice";
+    setRows("commissionIntegrityTable",'<tr><td colspan="8">Unable to load the report.</td></tr>');
+  }
 }
 
 async function loadCommissions(){
