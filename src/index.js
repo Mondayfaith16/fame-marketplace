@@ -802,6 +802,46 @@ export default {
       }
     }
 
+    // ADMIN-ONLY, READ-ONLY GIFT CARD REQUEST INTEGRITY CHECK. No valuation, settlement or card-code handling.
+    if (path === "/api/admin/gift-cards/integrity" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await ensureGiftCardRequestsTable(env);
+        const rows = await env.DB.prepare(`
+          SELECT id,action,brand,region,currency,face_value,quantity,status,admin_note,created_at,updated_at,
+                 (julianday('now')-julianday(created_at))*24 AS age_hours
+          FROM fame_gift_card_requests
+          ORDER BY created_at DESC LIMIT 300
+        `).all();
+        const allowedActions = ["buy","sell"];
+        const allowedBrands = ["amazon","apple","google-play","steam","playstation","xbox","itunes","other"];
+        const regionCurrencies = { us:"USD", uk:"GBP", eu:"EUR", ng:"NGN" };
+        const allowedStatuses = ["submitted","reviewing","awaiting_customer","accepted","rejected","completed"];
+        const requests = (rows.results || []).map(row => {
+          const issues = [];
+          if (!allowedActions.includes(String(row.action || ""))) issues.push("Invalid request action");
+          if (!allowedBrands.includes(String(row.brand || ""))) issues.push("Unrecognised gift card brand");
+          if (regionCurrencies[row.region] && row.currency !== regionCurrencies[row.region]) issues.push("Region and currency do not match");
+          if (!regionCurrencies[row.region] && row.region !== "other") issues.push("Unrecognised card region");
+          if (!Number.isFinite(Number(row.face_value)) || Number(row.face_value) <= 0 || Number(row.face_value) > 100000) issues.push("Invalid face value");
+          if (!Number.isSafeInteger(Number(row.quantity)) || Number(row.quantity) < 1 || Number(row.quantity) > 20) issues.push("Invalid quantity");
+          if (!allowedStatuses.includes(String(row.status || ""))) issues.push("Unrecognised request status");
+          if (Number(row.age_hours) > 24 && ["submitted","reviewing","awaiting_customer","accepted"].includes(row.status)) issues.push("Open request has been waiting over 24 hours");
+          if (row.status === "completed" && !String(row.admin_note || "").trim()) issues.push("Marked completed without an admin note; no trade settlement is recorded by FAME");
+          return { id:row.id, action:row.action, brand:row.brand, region:row.region, currency:row.currency,
+                   face_value:row.face_value, quantity:row.quantity, status:row.status, created_at:row.created_at,
+                   age_hours:Math.max(0,Number(row.age_hours)||0), issues };
+        });
+        const flagged = requests.filter(row => row.issues.length);
+        return Response.json({ success:true, checked:requests.length, flagged:flagged.length, requests:flagged,
+          note:"Read-only review only. FAME has no gift card valuation, inventory, supplier fulfilment or settlement record in this workflow. Do not request card codes/PINs or promise payment or delivery." },
+          { headers:privateHeaders() });
+      } catch (error) {
+        console.error("FAME gift card integrity check error:",error);
+        return jsonError("Unable to run the gift card integrity check.",500);
+      }
+    }
+
     // POS & AGENT SERVICE INTEREST APPLICATIONS. No provider onboarding, money movement or KYC document collection.
     if (path === "/api/customer/pos-agent/applications" && method === "GET") {
       try {
