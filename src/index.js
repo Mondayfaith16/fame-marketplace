@@ -58,8 +58,7 @@ async function issueReferralRewards(env, referralId) {
     const wallet = await env.DB.prepare("SELECT id FROM wallets WHERE user_id = ? AND currency = 'NGN' AND status = 'active' LIMIT 1").bind(reward.userId).first();
     if (!wallet) throw new Error("Referral reward wallet is unavailable for user " + reward.userId);
     const reference = `FAME-REFERRAL-${referral.id}-${reward.type}`;
-    const existing = await env.DB.prepare("SELECT id FROM fame_referral_rewards WHERE referral_id = ? AND user_id = ? AND reward_type = ?").bind(referral.id, reward.userId, reward.type).first();
-    if (existing) continue;
+    // Retry safely if a previous attempt created the reward record but missed the wallet ledger.
     await env.DB.batch([
       env.DB.prepare(`
         INSERT OR IGNORE INTO fame_referral_rewards
@@ -4723,7 +4722,7 @@ export default {
       }
     }
 
-    // ADMIN REFERRAL OVERVIEW (read-only until reward rules are approved)
+    // ADMIN REFERRAL OVERVIEW
     if (path === "/api/admin/referrals" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
