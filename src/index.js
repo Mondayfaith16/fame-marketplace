@@ -7029,6 +7029,19 @@ export default {
         const result = await env.DB.prepare(`
           SELECT w.id, w.user_id, w.wallet_id, w.amount_kobo, w.status,
                  w.payout_reference, w.created_at, u.account_type,
+                 CASE WHEN NOT EXISTS (
+                   SELECT 1 FROM wallets wallet_check
+                   WHERE wallet_check.id = w.wallet_id
+                     AND wallet_check.user_id = w.user_id
+                     AND wallet_check.currency = 'NGN'
+                 ) THEN 1 ELSE 0 END AS wallet_record_mismatch,
+                 CASE WHEN COALESCE(TRIM(w.bank_name),'') = ''
+                   OR COALESCE(TRIM(w.account_name),'') = ''
+                   OR COALESCE(TRIM(w.account_number_encrypted),'') = ''
+                   THEN 1 ELSE 0 END AS missing_payout_bank_details,
+                 CASE WHEN CAST(w.amount_kobo AS INTEGER) <= 0
+                   OR CAST(w.amount_kobo AS INTEGER) <> w.amount_kobo
+                   THEN 1 ELSE 0 END AS invalid_withdrawal_amount,
                  CASE WHEN w.status = 'paid' AND NOT EXISTS (
                    SELECT 1 FROM wallet_transactions wt
                    WHERE wt.wallet_id = w.wallet_id AND wt.user_id = w.user_id
@@ -7061,11 +7074,16 @@ export default {
         `).all();
         const issues = result.results.filter(x =>
           Number(x.missing_paid_ledger) || Number(x.duplicate_payout_reference) ||
-          Number(x.rejected_withdrawal_debit) || Number(x.ledger_before_paid)
+          Number(x.rejected_withdrawal_debit) || Number(x.ledger_before_paid) ||
+          Number(x.wallet_record_mismatch) || Number(x.missing_payout_bank_details) ||
+          Number(x.invalid_withdrawal_amount)
         ).map(x => ({
           id: x.id, status: x.status, amountKobo: x.amount_kobo,
           payoutReference: x.payout_reference, accountType: x.account_type,
           issues: [
+            Number(x.wallet_record_mismatch) ? "Withdrawal wallet does not belong to this user or is missing" : null,
+            Number(x.missing_payout_bank_details) ? "Saved payout bank details are incomplete" : null,
+            Number(x.invalid_withdrawal_amount) ? "Withdrawal amount is invalid" : null,
             Number(x.missing_paid_ledger) ? "Paid withdrawal has no matching successful wallet ledger entry" : null,
             Number(x.duplicate_payout_reference) ? "Payout reference is used by multiple withdrawals" : null,
             Number(x.rejected_withdrawal_debit) ? "Rejected withdrawal has a successful wallet debit" : null,
