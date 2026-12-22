@@ -6936,6 +6936,87 @@ export default {
       }
     }
 
+    // READ-ONLY CROSS-SERVICE REFUND RECONCILIATION
+    if (path === "/api/admin/refunds/integrity" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await ensureRechargePinOrdersTable(env);
+        await ensureEducationOrdersTable(env);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_direct_bill_orders (
+            id TEXT PRIMARY KEY,user_id TEXT NOT NULL,service_type TEXT NOT NULL,
+            provider TEXT NOT NULL,account_number TEXT NOT NULL,account_type TEXT,
+            subscriber_name TEXT,package_code TEXT,package_name TEXT,
+            subscription_type TEXT NOT NULL DEFAULT 'renew',
+            amount_kobo INTEGER NOT NULL,supplier_cost_kobo INTEGER NOT NULL,
+            phone TEXT NOT NULL,payment_reference TEXT UNIQUE,
+            supplier_request_ref TEXT NOT NULL UNIQUE,supplier_transaction_id TEXT,
+            supplier_result TEXT,status TEXT NOT NULL DEFAULT 'pending_payment',
+            failure_reason TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,paid_at TEXT,fulfilled_at TEXT
+          )
+        `).run();
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_direct_vtu_orders (
+            id TEXT PRIMARY KEY,user_id TEXT NOT NULL,
+            service_type TEXT NOT NULL CHECK(service_type IN ('airtime','data')),
+            network TEXT NOT NULL,plan_id TEXT,plan_name TEXT,recipient_phone TEXT NOT NULL,
+            face_value_kobo INTEGER,amount_kobo INTEGER NOT NULL,supplier_cost_kobo INTEGER NOT NULL,
+            payment_reference TEXT UNIQUE,supplier_request_ref TEXT NOT NULL UNIQUE,
+            supplier_transaction_id TEXT,status TEXT NOT NULL DEFAULT 'pending_payment',
+            failure_reason TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,paid_at TEXT,fulfilled_at TEXT
+          )
+        `).run();
+        const tables = [
+          ["fame_recharge_pin_orders", "rechargeColumns"],
+          ["fame_education_orders", "educationColumns"],
+          ["fame_direct_bill_orders", "billColumns"],
+          ["fame_direct_vtu_orders", "vtuColumns"]
+        ];
+        for (const [table] of tables) {
+          const columns = await env.DB.prepare("PRAGMA table_info(" + table + ")").all();
+          if (!(columns.results || []).some(column => column.name === "refund_reference")) {
+            await env.DB.prepare("ALTER TABLE " + table + " ADD COLUMN refund_reference TEXT").run();
+          }
+        }
+        const result = await env.DB.prepare(`
+          SELECT id AS order_id, 'Recharge PIN' AS service_type, amount_kobo,
+                 status, failure_reason, refund_reference, created_at, updated_at
+          FROM fame_recharge_pin_orders WHERE status IN ('refund_required','refunded')
+          UNION ALL
+          SELECT id, 'Exam PIN', amount_kobo, status, failure_reason,
+                 refund_reference, created_at, updated_at
+          FROM fame_education_orders WHERE status IN ('refund_required','refunded')
+          UNION ALL
+          SELECT id, CASE service_type WHEN 'electricity' THEN 'Electricity' ELSE 'Cable TV' END,
+                 amount_kobo, status, failure_reason, refund_reference, created_at, updated_at
+          FROM fame_direct_bill_orders WHERE status IN ('refund_required','refunded')
+          UNION ALL
+          SELECT id, CASE service_type WHEN 'airtime' THEN 'Airtime' ELSE 'Data' END,
+                 amount_kobo, status, failure_reason, refund_reference, created_at, updated_at
+          FROM fame_direct_vtu_orders WHERE status IN ('refund_required','refunded')
+          ORDER BY updated_at DESC
+          LIMIT 500
+        `).all();
+        const orders = result.results || [];
+        const missingReferences = orders.filter(order => order.status === "refunded" && !String(order.refund_reference || "").trim());
+        const pending = orders.filter(order => order.status === "refund_required");
+        return Response.json({
+          success: true,
+          readOnly: true,
+          orders,
+          issueCount: missingReferences.length,
+          pendingRefundCount: pending.length,
+          completedWithoutReferenceCount: missingReferences.length,
+          message: "Read-only cross-service refund report. It lists refund reviews and flags refunded orders missing a recorded transfer reference. No money or order records were changed."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME refund integrity report error:", error);
+        return jsonError("Unable to run the cross-service refund reconciliation report. No records were changed.", 500);
+      }
+    }
+
     // READ-ONLY WITHDRAWAL AND PAYOUT INTEGRITY REPORT
     if (path === "/api/admin/withdrawals/integrity" && method === "GET") {
       try {
