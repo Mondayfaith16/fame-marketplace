@@ -259,6 +259,14 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="table-wrap"><table id="checkoutRecoveryTable"><thead><tr><th>Payment Reference</th><th>Customer</th><th>Order</th><th>Amount</th><th>Order Status</th><th>Created</th><th>Provider Check</th></tr></thead><tbody></tbody></table></div>
     </div>
     <div class="panel">
+      <h2>Flutterwave Payment Integrity</h2>
+      <p class="muted">Read-only database check across customer wallet deposits and marketplace payments. It identifies reused provider transaction IDs and successful payments missing a transaction ID. It does not change payment records, balances or database indexes.</p>
+      <div class="toolbar"><button type="button" onclick="runPaymentIntegrityCheck()">Run integrity check</button></div>
+      <p id="paymentIntegrityMessage" class="notice">Run the check to inspect the current database records.</p>
+      <div class="table-wrap"><table id="paymentIntegrityTable"><thead><tr><th>Flutterwave Transaction ID</th><th>Number of Records</th><th>Linked Records</th></tr></thead><tbody><tr><td colspan="3">Not checked yet.</td></tr></tbody></table></div>
+      <div id="paymentIntegrityTotals" class="muted"></div>
+    </div>
+    <div class="panel">
       <h2>Service Fulfilment Transactions</h2>
       <div class="table-wrap"><table id="serviceTransactionTable"><thead><tr><th>Reference</th><th>Customer</th><th>Service</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody></tbody></table></div>
     </div>
@@ -885,6 +893,35 @@ async function verifyUncertainCheckout(paymentReference,button){
   }finally{
     button.disabled=false;
     button.textContent="Verify with Flutterwave";
+  }
+}
+
+async function runPaymentIntegrityCheck(){
+  const message=$("paymentIntegrityMessage");
+  message.textContent="Checking Flutterwave payment records...";
+  message.className="notice";
+  setRows("paymentIntegrityTable",'<tr><td colspan="3">Checking...</td></tr>');
+  $("paymentIntegrityTotals").textContent="";
+  try{
+    const d=await api("/api/admin/transactions/payment-integrity");
+    const duplicates=d.duplicateTransactionIds||[];
+    setRows("paymentIntegrityTable",duplicates.map(x=>`<tr><td>${esc(x.transaction_id)}</td><td>${esc(x.record_count)}</td><td>${esc(x.records)}</td></tr>`).join("")||'<tr><td colspan="3">No duplicate transaction IDs found.</td></tr>');
+    const wallet=d.walletFundingPayments||{};
+    const marketplace=d.marketplacePayments||{};
+    const missing=Number(wallet.successful_without_transaction_id||0)+Number(marketplace.successful_without_transaction_id||0);
+    message.textContent=duplicates.length===0&&missing===0
+      ?"No duplicate Flutterwave transaction IDs or successful records missing transaction IDs were found in this check."
+      :"Review required: the report found duplicate IDs or successful records missing transaction IDs. Do not enable unique indexes until these records are investigated.";
+    message.className=duplicates.length===0&&missing===0?"notice success":"notice";
+    $("paymentIntegrityTotals").textContent=
+      "Wallet funding: "+Number(wallet.total||0)+" records; "+Number(wallet.successful||0)+" successful; "+Number(wallet.successful_without_transaction_id||0)+" successful missing IDs. "+
+      "Marketplace payments: "+Number(marketplace.total||0)+" records; "+Number(marketplace.successful||0)+" successful; "+Number(marketplace.successful_without_transaction_id||0)+" successful missing IDs. "+
+      "Duplicate transaction ID groups: "+Number(d.duplicateCount||0)+". Database unique indexes have not been applied.";
+  }catch(e){
+    message.textContent=e.message||"Unable to run the integrity check.";
+    message.className="notice";
+    setRows("paymentIntegrityTable",'<tr><td colspan="3">Check failed. No records were changed.</td></tr>');
+    showMessage(message.textContent,"error");
   }
 }
 
