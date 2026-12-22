@@ -6876,6 +6876,77 @@ export default {
     }
 
     // ADMIN VIEW OF DIRECT AIRTIME/DATA ORDERS
+    // READ-ONLY AIRTIME AND DATA SUPPLIER DELIVERY RECONCILIATION
+    if (path === "/api/admin/direct-vtu/integrity" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_direct_vtu_orders (
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL,
+            service_type TEXT NOT NULL CHECK(service_type IN ('airtime','data')),
+            network TEXT NOT NULL, plan_id TEXT, plan_name TEXT,
+            recipient_phone TEXT NOT NULL, face_value_kobo INTEGER,
+            amount_kobo INTEGER NOT NULL, supplier_cost_kobo INTEGER NOT NULL,
+            payment_reference TEXT UNIQUE, supplier_request_ref TEXT NOT NULL UNIQUE,
+            supplier_transaction_id TEXT, status TEXT NOT NULL DEFAULT 'pending_payment',
+            failure_reason TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, paid_at TEXT, fulfilled_at TEXT
+          )
+        `).run();
+        const result = await env.DB.prepare(`
+          SELECT id, service_type, network, status, amount_kobo, supplier_cost_kobo,
+                 payment_reference, supplier_request_ref, supplier_transaction_id,
+                 failure_reason, paid_at, fulfilled_at, created_at, updated_at,
+                 CASE WHEN CAST(amount_kobo AS INTEGER) <= 0
+                        OR CAST(amount_kobo AS INTEGER) <> amount_kobo
+                        OR CAST(supplier_cost_kobo AS INTEGER) <= 0
+                        OR CAST(supplier_cost_kobo AS INTEGER) <> supplier_cost_kobo
+                        OR amount_kobo < supplier_cost_kobo
+                      THEN 1 ELSE 0 END AS invalid_amounts,
+                 CASE WHEN status = 'paid' THEN 1 ELSE 0 END AS awaiting_supplier,
+                 CASE WHEN status = 'processing'
+                        AND datetime(updated_at) < datetime('now','-15 minutes')
+                      THEN 1 ELSE 0 END AS processing_overdue,
+                 CASE WHEN status = 'successful' AND fulfilled_at IS NULL
+                      THEN 1 ELSE 0 END AS missing_fulfilled_at,
+                 CASE WHEN status = 'refund_required'
+                        AND (payment_reference IS NULL OR paid_at IS NULL)
+                      THEN 1 ELSE 0 END AS refund_without_payment
+          FROM fame_direct_vtu_orders
+          WHERE status = 'paid'
+             OR (status = 'processing' AND datetime(updated_at) < datetime('now','-15 minutes'))
+             OR (status = 'successful' AND fulfilled_at IS NULL)
+             OR (status = 'refund_required' AND (payment_reference IS NULL OR paid_at IS NULL))
+             OR CAST(amount_kobo AS INTEGER) <= 0
+             OR CAST(supplier_cost_kobo AS INTEGER) <= 0
+             OR amount_kobo < supplier_cost_kobo
+          ORDER BY updated_at ASC LIMIT 300
+        `).all();
+        const issues = result.results.map(row => ({
+          id: row.id, serviceType: row.service_type, network: row.network,
+          status: row.status, amountKobo: row.amount_kobo,
+          supplierRequestRef: row.supplier_request_ref,
+          supplierTransactionId: row.supplier_transaction_id,
+          updatedAt: row.updated_at,
+          issues: [
+            Number(row.invalid_amounts) ? "Order or supplier amount is invalid" : null,
+            Number(row.awaiting_supplier) ? "Payment is confirmed but supplier fulfilment has not started" : null,
+            Number(row.processing_overdue) ? "Supplier processing has exceeded 15 minutes; check status without resubmitting" : null,
+            Number(row.missing_fulfilled_at) ? "Successful delivery is missing its fulfilment timestamp" : null,
+            Number(row.refund_without_payment) ? "Refund review has no complete confirmed-payment record" : null
+          ].filter(Boolean)
+        }));
+        return Response.json({
+          success: true, checked: result.results.length,
+          issueCount: issues.length, issues,
+          message: "Read-only Airtime and Data supplier reconciliation. No orders, payments or supplier requests were changed."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME direct VTU integrity report error:", error);
+        return jsonError("Unable to run the Airtime and Data supplier reconciliation.", 500);
+      }
+    }
+
     if (path === "/api/admin/direct-vtu/orders" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
