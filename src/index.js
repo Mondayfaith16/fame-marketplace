@@ -6627,7 +6627,7 @@ export default {
         const ciphertext = combined.slice(12);
         const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
         const accountNumber = new TextDecoder().decode(plaintext);
-        if (!/^\\d{10}$/.test(accountNumber)) throw new Error("Decrypted bank account number is invalid");
+        if (!/^\d{10}$/.test(accountNumber)) throw new Error("Decrypted bank account number is invalid");
         await auditInsert(env, admin.id, "withdrawal_bank_details_viewed", "withdrawal", id, {
           accountType: row.account_type,
           bankName: row.bank_name,
