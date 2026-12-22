@@ -7579,6 +7579,11 @@ export default {
                  CASE WHEN CAST(w.amount_kobo AS INTEGER) <= 0
                    OR CAST(w.amount_kobo AS INTEGER) <> w.amount_kobo
                    THEN 1 ELSE 0 END AS invalid_withdrawal_amount,
+                 (SELECT COUNT(*) FROM wallet_transactions wt
+                  WHERE wt.wallet_id = w.wallet_id AND wt.user_id = w.user_id
+                    AND wt.transaction_type = 'withdrawal'
+                    AND wt.reference = 'FAME-' || UPPER(u.account_type) || '-WITHDRAWAL-' || w.id
+                    AND wt.status = 'successful') AS paid_ledger_entry_count,
                  CASE WHEN w.status = 'paid' AND NOT EXISTS (
                    SELECT 1 FROM wallet_transactions wt
                    WHERE wt.wallet_id = w.wallet_id AND wt.user_id = w.user_id
@@ -7586,6 +7591,13 @@ export default {
                      AND wt.amount_kobo = w.amount_kobo AND wt.status = 'successful'
                      AND wt.reference = 'FAME-' || UPPER(u.account_type) || '-WITHDRAWAL-' || w.id
                  ) THEN 1 ELSE 0 END AS missing_paid_ledger,
+                 CASE WHEN w.status = 'paid' AND (
+                   SELECT COUNT(*) FROM wallet_transactions wt
+                   WHERE wt.wallet_id = w.wallet_id AND wt.user_id = w.user_id
+                     AND wt.transaction_type = 'withdrawal'
+                     AND wt.reference = 'FAME-' || UPPER(u.account_type) || '-WITHDRAWAL-' || w.id
+                     AND wt.status = 'successful'
+                 ) > 1 THEN 1 ELSE 0 END AS duplicate_paid_ledger,
                  CASE WHEN w.status = 'paid'
                    AND COALESCE(TRIM(w.payout_reference),'') = ''
                    THEN 1 ELSE 0 END AS missing_paid_payout_reference,
@@ -7614,7 +7626,7 @@ export default {
         `).all();
         const issues = result.results.filter(x =>
           Number(x.missing_user_record) || Number(x.invalid_status) ||
-          Number(x.missing_paid_ledger) || Number(x.missing_paid_payout_reference) ||
+          Number(x.missing_paid_ledger) || Number(x.duplicate_paid_ledger) || Number(x.missing_paid_payout_reference) ||
           Number(x.duplicate_payout_reference) || Number(x.rejected_withdrawal_debit) ||
           Number(x.ledger_before_paid) || Number(x.wallet_record_mismatch) ||
           Number(x.missing_payout_bank_details) || Number(x.invalid_withdrawal_amount) ||
@@ -7629,7 +7641,8 @@ export default {
             Number(x.wallet_record_mismatch) ? "Withdrawal wallet does not belong to this user or is missing" : null,
             Number(x.missing_payout_bank_details) ? "Saved payout bank details are incomplete" : null,
             Number(x.invalid_withdrawal_amount) ? "Withdrawal amount is invalid" : null,
-            Number(x.missing_paid_ledger) ? "Paid withdrawal has no matching successful wallet ledger entry" : null,
+            Number(x.missing_paid_ledger) ? "Paid withdrawal has no matching successful wallet ledger entry for the exact amount" : null,
+            Number(x.duplicate_paid_ledger) ? "Paid withdrawal has multiple successful wallet debit entries; check for a duplicate debit" : null,
             Number(x.missing_paid_payout_reference) ? "Paid withdrawal has no bank transfer reference" : null,
             Number(x.duplicate_payout_reference) ? "Payout reference is used by multiple withdrawals" : null,
             Number(x.rejected_withdrawal_debit) ? "Rejected withdrawal has a successful wallet debit" : null,
