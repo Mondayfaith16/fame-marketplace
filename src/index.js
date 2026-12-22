@@ -3296,22 +3296,58 @@ export default {
         const finalState = await env.DB.prepare(`
           SELECT o.status AS order_status,
                  cp.status AS payment_status,
-                 mst.status AS transaction_status
+                 mst.status AS transaction_status,
+                 mvc.sale_amount_kobo AS commission_sale_amount_kobo,
+                 mvc.commission_amount_kobo,
+                 mvc.commission_rate,
+                 (
+                   SELECT wt.amount_kobo
+                   FROM wallet_transactions wt
+                   WHERE wt.reference = ?
+                     AND wt.user_id = ?
+                     AND wt.transaction_type = 'vendor_earning'
+                   LIMIT 1
+                 ) AS recorded_vendor_earning_kobo
           FROM customer_orders o
           LEFT JOIN customer_order_payments cp
             ON cp.customer_order_id = o.id
            AND cp.payment_reference = ?
           LEFT JOIN marketplace_service_transactions mst
             ON mst.customer_order_id = o.id
+           AND mst.payment_reference = ?
+          LEFT JOIN marketplace_vendor_commissions mvc
+            ON mvc.customer_order_id = o.id
+           AND mvc.vendor_id = o.vendor_id
           WHERE o.id = ? AND o.customer_user_id = ?
           LIMIT 1
-        `).bind(walletPaymentReference, orderId, user.id).first();
+        `).bind(
+          `FAME-EARNING-${orderId}`,
+          order.vendor_user_id,
+          walletPaymentReference,
+          walletPaymentReference,
+          orderId,
+          user.id
+        ).first();
+
+        const commissionLedgerMatches =
+          Number(finalState?.commission_sale_amount_kobo) === amountKobo &&
+          Number(finalState?.commission_amount_kobo) === commissionAmount &&
+          Number(finalState?.commission_rate) === commissionRate;
+        const vendorEarningLedgerMatches = vendorEarning === 0
+          ? finalState?.recorded_vendor_earning_kobo == null
+          : Number(finalState?.recorded_vendor_earning_kobo) === vendorEarning;
 
         if (finalState?.payment_status !== "successful" ||
             !["paid", "processing", "completed"].includes(finalState?.order_status) ||
-            !["processing", "successful"].includes(finalState?.transaction_status)) {
+            !["processing", "successful"].includes(finalState?.transaction_status) ||
+            !commissionLedgerMatches || !vendorEarningLedgerMatches) {
+          console.error("FAME wallet marketplace payment ledger reconciliation mismatch:", {
+            orderId,
+            commissionLedgerMatches,
+            vendorEarningLedgerMatches
+          });
           return jsonError(
-            "Wallet payment was not completed. Refresh My Orders and check your wallet before trying again.",
+            "Wallet payment records need reconciliation. Check My Orders and your wallet before trying again, or contact FAME support.",
             409
           );
         }
