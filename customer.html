@@ -155,6 +155,7 @@ main>section{margin-bottom:28px}
 <nav class="dashboard-nav" id="customerNav" aria-label="Customer dashboard navigation">
   <a href="?page=overview" onclick="closeCustomerMenu()">Overview</a>
   <a href="?page=wallet" onclick="closeCustomerMenu()">My Wallet</a>
+  <a href="?page=financial-hub" onclick="closeCustomerMenu()">FAME Financial Hub</a>
   <a href="?page=cashback" onclick="closeCustomerMenu()">My Cashback</a>
   <a href="?page=referrals" onclick="closeCustomerMenu()">Refer & Earn</a>
   <a href="?page=services" onclick="closeCustomerMenu()">Explore Services</a>
@@ -174,6 +175,33 @@ main>section{margin-bottom:28px}
 </nav>
 
 <main>
+  <section class="panel" id="financialHubSection">
+    <h1>FAME Financial Hub</h1>
+    <p>We're preparing FAME's next stage: everyday financial services supported by an approved licensed partner.</p>
+    <div class="cashback-summary">
+      <div class="cashback-stat">
+        <div class="balance-label">ACCOUNT SERVICES</div>
+        <h2>Coming soon</h2>
+        <p>FAME-branded account access and virtual account details will only be activated after our banking partner approves the service.</p>
+      </div>
+      <div class="cashback-stat">
+        <div class="balance-label">BANK TRANSFERS</div>
+        <h2>Not yet active</h2>
+        <p>Send and receive bank transfers only after the regulated partner connection has been approved and tested.</p>
+      </div>
+      <div class="cashback-stat">
+        <div class="balance-label">FAME POS</div>
+        <h2>Partner onboarding</h2>
+        <p>Agent registration, approved terminals, cash services and settlements require an authorised principal and agent approval.</p>
+      </div>
+    </div>
+    <div class="order-status-summary">
+      <div class="order-status-label">CURRENT SERVICE STATUS</div>
+      <p>FAME is preparing the technology and partner integration. No FAME bank account, deposit-taking or bank-transfer service is being offered from this page yet.</p>
+    </div>
+    <p class="notice">Your existing FAME marketplace wallet is separate from a bank account. Its current balance and features have not changed.</p>
+  </section>
+
   <section id="overviewSection">
     <h1>Customer Dashboard</h1>
     <p>Welcome to FAME. Discover digital services and manage your orders in one place.</p>
@@ -2612,7 +2640,7 @@ document.getElementById("supportTicketForm").addEventListener("submit", async ev
 
 function showCustomerPage(page) {
   const pages = {
-    overview:"overviewSection", wallet:"walletSection", cashback:"cashbackSection", referrals:"referralsSection",
+    overview:"overviewSection", wallet:"walletSection", "financial-hub":"financialHubSection", cashback:"cashbackSection", referrals:"referralsSection",
     services:"servicesSection", marketplace:"marketplaceSection", electricity:"electricitySection",
     "cable-tv":"cableTvSection", "exam-pins":"examPinsSection", "recharge-pins":"rechargePinsSection",
     "gift-cards":"giftCardsSection", "airtime-to-cash":"airtimeToCashSection", "pos-agents":"posAgentsSection", travel:"travelSection", "data-prices":"fameDataPricesSection",
