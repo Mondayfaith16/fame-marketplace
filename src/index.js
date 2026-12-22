@@ -1952,9 +1952,6 @@ export default {
           return jsonError("Flutterwave did not return a valid transaction identifier. No FAME credit or order settlement was applied.", 502);
         }
         {
-          if (!/^\d{1,40}$/.test(transactionId)) {
-            return jsonError("Flutterwave returned an invalid transaction identifier. Wallet credit was not applied.", 502);
-          }
           const reusedTransaction = await env.DB.prepare(`
             SELECT id FROM wallet_funding_payments
             WHERE flutterwave_transaction_id = ? AND id <> ?
@@ -3266,9 +3263,6 @@ export default {
           return jsonError("Flutterwave did not return a valid transaction identifier. No FAME credit or order settlement was applied.", 502);
         }
         {
-          if (!/^\d{1,40}$/.test(transactionId)) {
-            return jsonError("Flutterwave returned an invalid transaction identifier. The order was not marked as paid.", 502);
-          }
           const reusedWalletTransaction = await env.DB.prepare(`
             SELECT id FROM wallet_funding_payments
             WHERE flutterwave_transaction_id = ?
