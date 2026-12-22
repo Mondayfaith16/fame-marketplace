@@ -7334,12 +7334,16 @@ export default {
         const result = await env.DB.prepare(`
           SELECT w.id, w.user_id, w.wallet_id, w.amount_kobo, w.status,
                  w.payout_reference, w.created_at, u.account_type,
+                 (julianday('now') - julianday(w.created_at)) * 24 AS age_hours,
+                 CASE WHEN u.id IS NULL THEN 1 ELSE 0 END AS missing_user_record,
                  CASE WHEN NOT EXISTS (
                    SELECT 1 FROM wallets wallet_check
                    WHERE wallet_check.id = w.wallet_id
                      AND wallet_check.user_id = w.user_id
                      AND wallet_check.currency = 'NGN'
                  ) THEN 1 ELSE 0 END AS wallet_record_mismatch,
+                 CASE WHEN w.status NOT IN ('pending','approved','processing','paid','rejected')
+                   THEN 1 ELSE 0 END AS invalid_status,
                  CASE WHEN COALESCE(TRIM(w.bank_name),'') = ''
                    OR COALESCE(TRIM(w.account_name),'') = ''
                    OR COALESCE(TRIM(w.account_number_encrypted),'') = ''
@@ -7354,6 +7358,9 @@ export default {
                      AND wt.amount_kobo = w.amount_kobo AND wt.status = 'successful'
                      AND wt.reference = 'FAME-' || UPPER(u.account_type) || '-WITHDRAWAL-' || w.id
                  ) THEN 1 ELSE 0 END AS missing_paid_ledger,
+                 CASE WHEN w.status = 'paid'
+                   AND COALESCE(TRIM(w.payout_reference),'') = ''
+                   THEN 1 ELSE 0 END AS missing_paid_payout_reference,
                  CASE WHEN w.payout_reference IS NOT NULL AND TRIM(w.payout_reference) <> ''
                    AND (SELECT COUNT(*) FROM withdrawal_requests other
                         WHERE other.payout_reference = w.payout_reference) > 1
@@ -7373,31 +7380,40 @@ export default {
                      AND wt.reference = 'FAME-' || UPPER(u.account_type) || '-WITHDRAWAL-' || w.id
                  ) THEN 1 ELSE 0 END AS ledger_before_paid
           FROM withdrawal_requests w
-          INNER JOIN users u ON u.id = w.user_id
-          WHERE u.account_type IN ('customer','vendor')
+          LEFT JOIN users u ON u.id = w.user_id
+          WHERE u.account_type IN ('customer','vendor') OR u.id IS NULL
           ORDER BY w.created_at DESC LIMIT 500
         `).all();
         const issues = result.results.filter(x =>
-          Number(x.missing_paid_ledger) || Number(x.duplicate_payout_reference) ||
-          Number(x.rejected_withdrawal_debit) || Number(x.ledger_before_paid) ||
-          Number(x.wallet_record_mismatch) || Number(x.missing_payout_bank_details) ||
-          Number(x.invalid_withdrawal_amount)
+          Number(x.missing_user_record) || Number(x.invalid_status) ||
+          Number(x.missing_paid_ledger) || Number(x.missing_paid_payout_reference) ||
+          Number(x.duplicate_payout_reference) || Number(x.rejected_withdrawal_debit) ||
+          Number(x.ledger_before_paid) || Number(x.wallet_record_mismatch) ||
+          Number(x.missing_payout_bank_details) || Number(x.invalid_withdrawal_amount) ||
+          (Number(x.age_hours) > 24 && x.status === 'pending') ||
+          (Number(x.age_hours) > 48 && ['approved','processing'].includes(x.status))
         ).map(x => ({
           id: x.id, status: x.status, amountKobo: x.amount_kobo,
-          payoutReference: x.payout_reference, accountType: x.account_type,
+          payoutReference: x.payout_reference, accountType: x.account_type || 'unknown',
           issues: [
+            Number(x.missing_user_record) ? "Withdrawal has no matching user account" : null,
+            Number(x.invalid_status) ? "Unrecognised withdrawal status" : null,
             Number(x.wallet_record_mismatch) ? "Withdrawal wallet does not belong to this user or is missing" : null,
             Number(x.missing_payout_bank_details) ? "Saved payout bank details are incomplete" : null,
             Number(x.invalid_withdrawal_amount) ? "Withdrawal amount is invalid" : null,
             Number(x.missing_paid_ledger) ? "Paid withdrawal has no matching successful wallet ledger entry" : null,
+            Number(x.missing_paid_payout_reference) ? "Paid withdrawal has no bank transfer reference" : null,
             Number(x.duplicate_payout_reference) ? "Payout reference is used by multiple withdrawals" : null,
             Number(x.rejected_withdrawal_debit) ? "Rejected withdrawal has a successful wallet debit" : null,
-            Number(x.ledger_before_paid) ? "Successful withdrawal ledger entry exists before paid status" : null
+            Number(x.ledger_before_paid) ? "Successful withdrawal ledger entry exists before paid status" : null,
+            Number(x.age_hours) > 24 && x.status === 'pending' ? "Pending withdrawal has waited over 24 hours" : null,
+            Number(x.age_hours) > 48 && ['approved','processing'].includes(x.status) ? "Approved/processing withdrawal has waited over 48 hours" : null
           ].filter(Boolean)
         }));
         return Response.json({
           success: true, checked: result.results.length,
-          issueCount: issues.length, issues
+          issueCount: issues.length, issues,
+          note: "Read-only reconciliation. It does not approve, reject, transfer funds, debit wallets or mark requests paid."
         }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME withdrawal integrity report error:", error);
@@ -7527,7 +7543,7 @@ export default {
               combined.slice(12)
             );
             const accountNumber = new TextDecoder().decode(plaintext);
-            if (!/^\\d{10}$/.test(accountNumber)) throw new Error("Account number is invalid");
+            if (!/^\d{10}$/.test(accountNumber)) throw new Error("Account number is invalid");
           } catch (error) {
             return jsonError("Saved payout bank details could not be securely verified. Do not approve this request.", 409);
           }
