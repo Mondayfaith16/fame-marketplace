@@ -5628,7 +5628,7 @@ export default {
         return Response.json({
           success: true,
           rates: result.results,
-          defaultRate: Number(result.results.find(r => r.scope === "default" && r.scope_key === "all" && r.status === "active")?.rate_percent ?? 2)
+          defaultRate: Number(result.results.find(r => r.scope === "default" && r.scope_key === "all" && r.status === "active")?.rate_percent ?? 0)
         }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME commission rate retrieval error:", error);
