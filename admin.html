@@ -1596,7 +1596,7 @@ async function viewWithdrawalBankDetails(id){
   try{
     const d=await api("/api/admin/withdrawals/bank-details",{method:"POST",body:JSON.stringify({withdrawalId:id})});
     const b=d.bankDetails||{};
-    alert("Bank: "+(b.bankName||"—")+"\\nAccount name: "+(b.accountName||"—")+"\\nAccount number: "+(b.accountNumber||"Unavailable"));
+    alert("Bank: "+(b.bankName||"—")+"\nAccount name: "+(b.accountName||"—")+"\nAccount number: "+(b.accountNumber||"Unavailable"));
     await loadAuditLogs();
   }catch(e){showMessage(e.message,"error")}
 }
