@@ -6624,10 +6624,16 @@ export default {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
         await ensureEducationOrdersTable(env);
         await ensureRechargePinOrdersTable(env);
+        for (const table of ["fame_education_orders", "fame_recharge_pin_orders"]) {
+          const columns = await env.DB.prepare("PRAGMA table_info(" + table + ")").all();
+          if (!(columns.results || []).some(column => column.name === "refund_reference")) {
+            await env.DB.prepare("ALTER TABLE " + table + " ADD COLUMN refund_reference TEXT").run();
+          }
+        }
         const education = await env.DB.prepare(`
           SELECT id, 'Exam PIN' AS service_type, exam_type AS product,
                  amount_kobo, supplier_cost_kobo, status, payment_reference,
-                 supplier_request_ref, supplier_transaction_id, failure_reason,
+                 supplier_request_ref, supplier_transaction_id, failure_reason, refund_reference,
                  pin_payload_encrypted, created_at, updated_at, paid_at,
                  fulfilled_at, pin_delivered_at,
                  CASE WHEN status='processing' AND julianday(updated_at) < julianday('now','-15 minutes') THEN 1 ELSE 0 END AS processing_too_long
