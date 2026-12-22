@@ -8231,13 +8231,17 @@ export default {
         if (Number(results[0]?.meta?.changes || 0) !== 1 || Number(results[1]?.meta?.changes || 0) !== 1) {
           return jsonError("This support ticket was updated elsewhere. Refresh it before making another change.", 409);
         }
-        const ticketOwner = await env.DB.prepare("SELECT user_id, subject FROM support_tickets WHERE id = ? LIMIT 1").bind(id).first();
-        if (ticketOwner?.user_id) {
-          await createFameNotification(env, ticketOwner.user_id,
-            adminReply !== null ? "support_reply" : "support_status",
-            adminReply !== null ? "FAME Support replied" : "Support ticket updated",
-            adminReply !== null ? "FAME Support has replied to: " + ticketOwner.subject : "Your support ticket status is now " + (status || ticket.status) + ".",
-            id);
+        try {
+          const ticketOwner = await env.DB.prepare("SELECT user_id, subject FROM support_tickets WHERE id = ? LIMIT 1").bind(id).first();
+          if (ticketOwner?.user_id) {
+            await createFameNotification(env, ticketOwner.user_id,
+              adminReply !== null ? "support_reply" : "support_status",
+              adminReply !== null ? "FAME Support replied" : "Support ticket updated",
+              adminReply !== null ? "FAME Support has replied to: " + ticketOwner.subject : "Your support ticket status is now " + (status || ticket.status) + ".",
+              id);
+          }
+        } catch (notificationError) {
+          console.error("FAME support notification error; ticket update remains saved:", notificationError);
         }
         return Response.json({ success: true, message: adminReply !== null ? "Reply saved and visible to the account holder." : "Support ticket status updated.", status: status || ticket.status }, { headers: privateHeaders() });
       } catch (error) {
