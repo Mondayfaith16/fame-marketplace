@@ -589,11 +589,12 @@ main>section{margin-bottom:28px}
   </section>
   <section class="panel" id="referralsSection">
     <h2>Refer & Earn</h2>
-    <p>Invite friends to join FAME using your personal referral link. Referral tracking is active; reward amounts and qualifying transactions are still being configured.</p>
+    <p>Invite friends to join FAME using your personal referral link. Earn ₦500 when an invited customer completes a qualifying order, or ₦1,000 when an invited vendor completes a qualifying transaction. Eligible new members also receive a welcome reward.</p>
     <div class="cashback-summary">
       <div class="cashback-stat"><div class="balance-label">TOTAL SIGN-UPS</div><div class="balance" id="referralTotal">—</div></div>
       <div class="cashback-stat"><div class="balance-label">PENDING</div><div class="balance" id="referralPending">—</div></div>
       <div class="cashback-stat"><div class="balance-label">QUALIFIED</div><div class="balance" id="referralQualified">—</div></div>
+      <div class="cashback-stat"><div class="balance-label">REFERRAL REWARDS EARNED</div><div class="balance" id="referralRewardsEarned">₦0.00</div></div>
     </div>
     <div class="field"><label for="myReferralCode">Your referral code</label><input id="myReferralCode" type="text" readonly></div>
     <div class="field"><label for="myReferralLink">Your referral link</label><input id="myReferralLink" type="url" readonly></div>
@@ -2182,6 +2183,7 @@ async function loadReferrals(){
     document.getElementById("referralTotal").textContent=String(data.totalReferrals||0);
     document.getElementById("referralPending").textContent=String(data.pendingReferrals||0);
     document.getElementById("referralQualified").textContent=String(data.qualifiedReferrals||0);
+    document.getElementById("referralRewardsEarned").textContent=formatNaira(Math.round(Number(data.referralRewardsEarnedNaira||0)*100));
     document.getElementById("myReferralCode").value=data.referralCode||"";
     document.getElementById("myReferralLink").value=data.referralLink||"";
     message.textContent=data.rewardStatus||"Referral details loaded.";
