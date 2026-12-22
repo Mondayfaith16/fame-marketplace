@@ -2374,6 +2374,18 @@ async function loadCustomerBanks() {
   }
 }
 
+function withdrawalStatusLabel(status) {
+  const labels = {
+    pending: "Received — awaiting FAME review",
+    approved: "Approved — awaiting payout",
+    processing: "Payout being processed",
+    paid: "Paid — transfer recorded",
+    rejected: "Declined — reserved funds released",
+    failed: "Payout failed — contact FAME Support"
+  };
+  return labels[String(status || "").toLowerCase()] || "Status needs review";
+}
+
 async function loadCustomerWithdrawals() {
   const accountsBox = document.getElementById("customerPayoutAccounts");
   const accountSelect = document.getElementById("customerWithdrawalAccount");
@@ -2395,7 +2407,7 @@ async function loadCustomerWithdrawals() {
     history.innerHTML = withdrawals.length ? withdrawals.map(item =>
       '<div class="cashback-row"><div><strong>' + formatNaira(item.amount_kobo) + '</strong><div class="cashback-meta">' +
       escapeHTML(item.bank_name) + ' · ' + escapeHTML(item.account_name) + '</div><div class="cashback-meta">' +
-      escapeHTML(formatStatus(item.status)) + ' · ' + escapeHTML(item.created_at || '') +
+      escapeHTML(withdrawalStatusLabel(item.status)) + ' · ' + escapeHTML(item.created_at || '') +
       (item.payout_reference ? ' · Ref: ' + escapeHTML(item.payout_reference) : '') +
       '</div></div></div>'
     ).join("") : "No withdrawal requests yet.";
