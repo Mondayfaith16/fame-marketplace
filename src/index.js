@@ -1497,6 +1497,7 @@ export default {
     // ONE-TIME PLATFORM OWNER SETUP
     if (path === "/api/admin/setup" && method === "POST") {
       try {
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         if (!env.FAME_ADMIN_SETUP_SECRET) return jsonError("Administrator setup is not configured.", 503);
 
         const data = await request.json();
@@ -6754,6 +6755,7 @@ export default {
     // SECURE LOGOUT
     if (path === "/api/logout" && method === "POST") {
       try {
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         const token = getSessionToken(request);
         if (token) {
           const tokenHash = await hashToken(token);
