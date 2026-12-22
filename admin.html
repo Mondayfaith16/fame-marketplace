@@ -567,6 +567,16 @@ th,td{padding:14px 12px;line-height:1.5}
     </div>
   </section>
 
+  <section id="withdrawalIntegrity" class="section">
+    <div class="panel">
+      <h2>Withdrawal and Payout Integrity</h2>
+      <div class="notice">Read-only check. This report flags mismatches between withdrawal status, payout references and wallet ledger entries. It does not change balances or transfer money.</div>
+      <button onclick="loadWithdrawalIntegrity()">Run withdrawal integrity check</button>
+      <p id="withdrawalIntegritySummary" class="muted">Run the check to review up to 500 recent customer and vendor withdrawals.</p>
+      <div class="table-wrap"><table id="withdrawalIntegrityTable"><thead><tr><th>Withdrawal ID</th><th>Account</th><th>Status</th><th>Amount</th><th>Transfer Reference</th><th>Issues</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
   <section id="platformWallet" class="section">
     <div class="panel">
       <h2>FAME Platform Revenue Wallet</h2>
@@ -1651,6 +1661,20 @@ async function loadWithdrawals(){
       <td>${x.status==="pending"?`<div class="actions"><button class="success" onclick="reviewWithdrawal('${esc(x.id)}','approve')">Approve</button><button class="danger" onclick="reviewWithdrawal('${esc(x.id)}','reject')">Reject</button></div>`:["approved","processing"].includes(x.status)?`<button class="success" onclick="markVendorWithdrawalPaid('${esc(x.id)}')">Record Verified Transfer</button>`:"—"}</td>
     </tr>`).join(""));
   }catch(e){showMessage(e.message,"error")}
+}
+
+async function loadWithdrawalIntegrity(){
+  const summary=$("withdrawalIntegritySummary");
+  if(summary)summary.textContent="Checking recent withdrawals…";
+  try{
+    const d=await api("/api/admin/withdrawals/integrity");
+    const issues=d.issues||[];
+    if(summary)summary.textContent="Checked "+Number(d.checked||0)+" withdrawals. "+Number(d.issueCount||0)+" require review. This check did not change any records.";
+    setRows("withdrawalIntegrityTable",issues.map(x=>"<tr><td><small>"+esc(x.id)+"</small></td><td>"+esc(x.accountType)+"</td><td>"+statusBadge(x.status)+"</td><td>"+money(x.amountKobo)+"</td><td>"+esc(x.payoutReference||"—")+"</td><td>"+x.issues.map(esc).join("<br>")+"</td></tr>").join(""));
+  }catch(e){
+    if(summary)summary.textContent="Unable to complete the integrity check.";
+    showMessage(e.message,"error");
+  }
 }
 
 async function viewWithdrawalBankDetails(id){
