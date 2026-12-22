@@ -66,6 +66,25 @@ jobs:
           console.log('Total inline JavaScript blocks checked: ' + checked);
           if (failed) process.exit(1);
           NODE
+      - name: Check for duplicated function declarations
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const files = ['src/index.js', 'index.html', 'login.html', 'register.html', 'customer.html', 'vendor.html', 'admin.html'];
+          let failed = false;
+          const duplicate = /((?:async\\s+)?function\\s+([A-Za-z_$][\\w$]*)\\s*\\([^)]*\\)\\s*\\{)\\s*\\1/g;
+          for (const file of files) {
+            const source = fs.readFileSync(file, 'utf8');
+            const matches = [...source.matchAll(duplicate)];
+            if (matches.length) {
+              failed = true;
+              console.error(file + ': duplicated function declaration(s): ' + matches.map(match => match[2]).join(', '));
+            } else {
+              console.log(file + ': no adjacent duplicate function declarations');
+            }
+          }
+          if (failed) process.exit(1);
+          NODE
       - name: Check dashboard HTML for duplicate IDs
         run: |
           node --input-type=module <<'NODE'
