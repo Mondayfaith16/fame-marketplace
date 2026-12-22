@@ -7662,7 +7662,72 @@ export default {
       }
     }
 
-        // ADMIN WITHDRAWAL REQUESTS
+        // READ-ONLY RECONCILIATION FOR FAME'S SEPARATE PLATFORM REVENUE WITHDRAWALS
+    if (path === "/api/admin/platform-withdrawals/integrity" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        const result = await env.DB.prepare(`
+          SELECT p.id, p.amount_kobo, p.status, p.payout_reference, p.created_at,
+            CASE WHEN CAST(p.amount_kobo AS INTEGER) <= 0 OR CAST(p.amount_kobo AS INTEGER) <> p.amount_kobo THEN 1 ELSE 0 END AS invalid_amount,
+            CASE WHEN p.status NOT IN ('requested','approved','processing','paid','rejected') THEN 1 ELSE 0 END AS invalid_status,
+            CASE WHEN p.status = 'paid' AND COALESCE(TRIM(p.payout_reference),'') = '' THEN 1 ELSE 0 END AS missing_reference,
+            CASE WHEN p.payout_reference IS NOT NULL AND TRIM(p.payout_reference) <> ''
+              AND (SELECT COUNT(*) FROM platform_withdrawals other WHERE other.payout_reference = p.payout_reference) > 1 THEN 1 ELSE 0 END AS duplicate_reference,
+            (SELECT COUNT(*) FROM platform_wallet_transactions wt
+             WHERE wt.transaction_type='debit' AND wt.status='successful'
+               AND wt.reference='FAME-PLATFORM-WITHDRAWAL-' || p.id) AS debit_count,
+            CASE WHEN p.status='paid' AND NOT EXISTS (
+              SELECT 1 FROM platform_wallet_transactions wt
+              WHERE wt.transaction_type='debit' AND wt.status='successful'
+                AND wt.amount_kobo=p.amount_kobo AND wt.reference='FAME-PLATFORM-WITHDRAWAL-' || p.id
+            ) THEN 1 ELSE 0 END AS missing_debit,
+            CASE WHEN p.status='paid' AND (SELECT COUNT(*) FROM platform_wallet_transactions wt
+              WHERE wt.transaction_type='debit' AND wt.status='successful'
+                AND wt.reference='FAME-PLATFORM-WITHDRAWAL-' || p.id) > 1 THEN 1 ELSE 0 END AS duplicate_debit,
+            CASE WHEN p.status='rejected' AND EXISTS (
+              SELECT 1 FROM platform_wallet_transactions wt
+              WHERE wt.transaction_type='debit' AND wt.status='successful'
+                AND wt.reference='FAME-PLATFORM-WITHDRAWAL-' || p.id
+            ) THEN 1 ELSE 0 END AS rejected_debit,
+            CASE WHEN p.status NOT IN ('paid','rejected') AND EXISTS (
+              SELECT 1 FROM platform_wallet_transactions wt
+              WHERE wt.transaction_type='debit' AND wt.status='successful'
+                AND wt.reference='FAME-PLATFORM-WITHDRAWAL-' || p.id
+            ) THEN 1 ELSE 0 END AS debit_before_paid,
+            (julianday('now') - julianday(p.created_at)) * 24 AS age_hours
+          FROM platform_withdrawals p
+          ORDER BY p.created_at DESC LIMIT 500
+        `).all();
+        const issues = result.results.filter(x =>
+          Number(x.invalid_amount) || Number(x.invalid_status) || Number(x.missing_reference) ||
+          Number(x.duplicate_reference) || Number(x.missing_debit) || Number(x.duplicate_debit) ||
+          Number(x.rejected_debit) || Number(x.debit_before_paid) ||
+          (Number(x.age_hours) > 24 && x.status === 'requested') ||
+          (Number(x.age_hours) > 48 && ['approved','processing'].includes(x.status))
+        ).map(x => ({
+          id: x.id, status: x.status, amountKobo: x.amount_kobo, payoutReference: x.payout_reference,
+          issues: [
+            Number(x.invalid_amount) ? "Invalid platform withdrawal amount" : null,
+            Number(x.invalid_status) ? "Unrecognised platform withdrawal status" : null,
+            Number(x.missing_reference) ? "Paid platform withdrawal has no bank transfer reference" : null,
+            Number(x.duplicate_reference) ? "Payout reference is reused by multiple platform withdrawals" : null,
+            Number(x.missing_debit) ? "Paid platform withdrawal has no matching successful platform ledger debit for the exact amount" : null,
+            Number(x.duplicate_debit) ? "Multiple successful platform ledger debits exist for this withdrawal" : null,
+            Number(x.rejected_debit) ? "Rejected platform withdrawal has a successful ledger debit" : null,
+            Number(x.debit_before_paid) ? "Platform ledger debit exists before paid status" : null,
+            Number(x.age_hours) > 24 && x.status === 'requested' ? "Platform withdrawal has awaited review for over 24 hours" : null,
+            Number(x.age_hours) > 48 && ['approved','processing'].includes(x.status) ? "Platform withdrawal has awaited payout for over 48 hours" : null
+          ].filter(Boolean)
+        }));
+        return Response.json({ success:true, checked:result.results.length, issueCount:issues.length, issues,
+          note:"Read-only platform payout reconciliation. No ledger, withdrawal or bank records are changed." }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME platform withdrawal integrity report error:", error);
+        return jsonError("Unable to run the FAME platform withdrawal integrity check.", 500);
+      }
+    }
+
+    // ADMIN WITHDRAWAL REQUESTS
     if (path === "/api/admin/withdrawals" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
