@@ -6260,7 +6260,9 @@ export default {
           ) s ON s.customer_order_id = o.id AND s.vendor_id = o.vendor_id
           LEFT JOIN (
             SELECT customer_order_id, vendor_id, COUNT(*) AS commission_count,
-                   MAX(status) AS commission_status
+                   MAX(status) AS commission_status,
+                   MAX(sale_amount_kobo) AS commission_sale_amount_kobo,
+                   MAX(commission_amount_kobo) AS commission_amount_kobo
             FROM marketplace_vendor_commissions
             GROUP BY customer_order_id, vendor_id
           ) c ON c.customer_order_id = o.id AND c.vendor_id = o.vendor_id
