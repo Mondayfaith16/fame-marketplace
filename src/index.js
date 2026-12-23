@@ -6203,7 +6203,12 @@ export default {
                  s.service_status,
                  COALESCE(c.commission_count, 0) AS commission_count,
                  c.commission_status,
+                 c.commission_sale_amount_kobo,
+                 c.commission_amount_kobo,
                  COALESCE(w.earning_count, 0) AS successful_vendor_earning_count,
+                 w.earning_amount_kobo AS successful_vendor_earning_amount_kobo,
+                 COALESCE(pc.platform_commission_count, 0) AS platform_commission_count,
+                 pc.platform_commission_amount_kobo,
                  COALESCE(cb.cashback_count, 0) AS successful_cashback_count,
                  CASE
                    WHEN o.status = 'completed' AND COALESCE(p.payment_count, 0) <> 1
@@ -6214,6 +6219,24 @@ export default {
                      THEN 'Completed order service transaction is not successful'
                    WHEN s.service_status = 'successful' AND o.status <> 'completed'
                      THEN 'Service transaction is successful but order is not completed'
+                   WHEN o.status = 'completed' AND COALESCE(c.commission_count, 0) <> 1
+                     THEN 'Completed order does not have exactly one commission record'
+                   WHEN o.status = 'completed' AND c.commission_sale_amount_kobo <> o.total_amount_kobo
+                     THEN 'Commission sale amount differs from order total'
+                   WHEN o.status = 'completed' AND (c.commission_amount_kobo IS NULL OR c.commission_amount_kobo < 0 OR c.commission_amount_kobo > o.total_amount_kobo)
+                     THEN 'Commission amount is missing or outside the sale amount'
+                   WHEN o.status = 'completed' AND c.commission_status NOT IN ('earned','paid')
+                     THEN 'Completed order commission has not been earned'
+                   WHEN o.status = 'completed' AND o.total_amount_kobo - c.commission_amount_kobo = 0 AND COALESCE(w.earning_count, 0) <> 0
+                     THEN 'Zero vendor earning has an unexpected ledger credit'
+                   WHEN o.status = 'completed' AND o.total_amount_kobo - c.commission_amount_kobo > 0
+                     AND (COALESCE(w.earning_count, 0) <> 1 OR w.earning_amount_kobo <> o.total_amount_kobo - c.commission_amount_kobo)
+                     THEN 'Vendor earning ledger does not match the sale less commission'
+                   WHEN o.status = 'completed' AND c.commission_amount_kobo = 0 AND COALESCE(pc.platform_commission_count, 0) <> 0
+                     THEN 'Zero commission has an unexpected FAME revenue credit'
+                   WHEN o.status = 'completed' AND c.commission_amount_kobo > 0
+                     AND (COALESCE(pc.platform_commission_count, 0) <> 1 OR pc.platform_commission_amount_kobo <> c.commission_amount_kobo)
+                     THEN 'FAME revenue ledger does not match the commission'
                    WHEN c.commission_status IN ('earned','paid') AND s.service_status <> 'successful'
                      THEN 'Vendor commission was released before successful service fulfilment'
                    WHEN COALESCE(cb.cashback_count, 0) > 0
@@ -6242,11 +6265,19 @@ export default {
             GROUP BY customer_order_id, vendor_id
           ) c ON c.customer_order_id = o.id AND c.vendor_id = o.vendor_id
           LEFT JOIN (
-            SELECT reference, COUNT(*) AS earning_count
+            SELECT reference, COUNT(*) AS earning_count,
+                   MAX(amount_kobo) AS earning_amount_kobo
             FROM wallet_transactions
             WHERE transaction_type = 'vendor_earning' AND status = 'successful'
             GROUP BY reference
           ) w ON w.reference = 'FAME-EARNING-' || o.id
+          LEFT JOIN (
+            SELECT reference, COUNT(*) AS platform_commission_count,
+                   MAX(amount_kobo) AS platform_commission_amount_kobo
+            FROM platform_wallet_transactions
+            WHERE transaction_type = 'credit' AND status = 'successful'
+            GROUP BY reference
+          ) pc ON pc.reference = 'FAME-COMMISSION-' || o.id
           LEFT JOIN (
             SELECT customer_order_id, COUNT(*) AS cashback_count
             FROM customer_cashback_transactions
@@ -6260,6 +6291,14 @@ export default {
                 ))
              OR (s.service_status = 'successful' AND o.status <> 'completed')
              OR (c.commission_status IN ('earned','paid') AND s.service_status <> 'successful')
+             OR (o.status = 'completed' AND COALESCE(c.commission_count, 0) <> 1)
+             OR (o.status = 'completed' AND c.commission_sale_amount_kobo <> o.total_amount_kobo)
+             OR (o.status = 'completed' AND (c.commission_amount_kobo IS NULL OR c.commission_amount_kobo < 0 OR c.commission_amount_kobo > o.total_amount_kobo))
+             OR (o.status = 'completed' AND c.commission_status NOT IN ('earned','paid'))
+             OR (o.status = 'completed' AND o.total_amount_kobo - c.commission_amount_kobo = 0 AND COALESCE(w.earning_count, 0) <> 0)
+             OR (o.status = 'completed' AND o.total_amount_kobo - c.commission_amount_kobo > 0 AND (COALESCE(w.earning_count, 0) <> 1 OR w.earning_amount_kobo <> o.total_amount_kobo - c.commission_amount_kobo))
+             OR (o.status = 'completed' AND c.commission_amount_kobo = 0 AND COALESCE(pc.platform_commission_count, 0) <> 0)
+             OR (o.status = 'completed' AND c.commission_amount_kobo > 0 AND (COALESCE(pc.platform_commission_count, 0) <> 1 OR pc.platform_commission_amount_kobo <> c.commission_amount_kobo))
              OR (COALESCE(cb.cashback_count, 0) > 0
                  AND (o.status <> 'completed' OR s.service_status <> 'successful'))
           ORDER BY o.updated_at DESC
