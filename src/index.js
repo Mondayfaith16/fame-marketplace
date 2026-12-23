@@ -4777,10 +4777,10 @@ export default {
             UPDATE customer_orders
             SET status = 'completed', updated_at = CURRENT_TIMESTAMP
             WHERE id = ? AND vendor_id = ? AND status = 'paid'
-              AND EXISTS (
-                SELECT 1 FROM customer_order_payments
+              AND (
+                SELECT COUNT(*) FROM customer_order_payments
                 WHERE customer_order_id = ? AND user_id = ? AND status = 'successful'
-              )
+              ) = 1
               AND EXISTS (
                 SELECT 1 FROM marketplace_service_transactions
                 WHERE customer_order_id = ? AND vendor_id = ? AND status = 'processing'
@@ -4932,6 +4932,12 @@ export default {
           SELECT o.status AS order_status,
                  o.total_amount_kobo,
                  COALESCE((
+                   SELECT COUNT(*) FROM customer_order_payments cop
+                   WHERE cop.customer_order_id = o.id
+                     AND cop.user_id = o.customer_user_id
+                     AND cop.status = 'successful'
+                 ), 0) AS successful_payment_count,
+                 COALESCE((
                    SELECT COUNT(*) FROM marketplace_service_transactions mst
                    WHERE mst.customer_order_id = o.id AND mst.vendor_id = o.vendor_id
                  ), 0) AS transaction_count,
@@ -5012,6 +5018,7 @@ export default {
             Number(finalState?.platform_commission_amount_kobo) === commissionAmount;
 
         if (finalState?.order_status !== "completed" ||
+            Number(finalState?.successful_payment_count) !== 1 ||
             Number(finalState?.transaction_count) !== 1 ||
             finalState?.transaction_status !== "successful" ||
             !commissionLedgerValid ||
