@@ -1255,6 +1255,7 @@ const pages = {
 };
 const target = pages[page] || pages.overview;
 if(page==="notifications")loadVendorNotifications();
+if(page==="support")loadVendorSupportTickets();
 document.querySelectorAll("main > section").forEach(section => {
  const isOverviewPart = page === "overview" &&
    (section.id === "overviewSection" || section.id === "overviewStatsSection" || section.id === "overviewManagementSection");
