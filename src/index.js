@@ -4785,6 +4785,14 @@ export default {
                 SELECT 1 FROM marketplace_service_transactions
                 WHERE customer_order_id = ? AND vendor_id = ? AND status = 'processing'
               )
+              AND (
+                SELECT COUNT(*) FROM marketplace_vendor_commissions
+                WHERE customer_order_id = ? AND vendor_id = ?
+                  AND status = 'pending'
+                  AND sale_amount_kobo = (SELECT total_amount_kobo FROM customer_orders WHERE id = ?)
+                  AND commission_amount_kobo >= 0
+                  AND commission_amount_kobo <= sale_amount_kobo
+              ) = 1
               AND EXISTS (
                 SELECT 1 FROM vendors v
                 INNER JOIN users u ON u.id = v.user_id
@@ -4793,7 +4801,8 @@ export default {
               )
           `).bind(
             orderId, vendor.id, orderId, order.customer_user_id,
-            orderId, vendor.id, vendor.id, user.id
+            orderId, vendor.id, orderId, vendor.id, orderId,
+            vendor.id, user.id
           ),
 
           env.DB.prepare(`
@@ -4812,11 +4821,18 @@ export default {
             SET status = 'earned'
             WHERE customer_order_id = ? AND vendor_id = ?
               AND status = 'pending'
+              AND sale_amount_kobo = (SELECT total_amount_kobo FROM customer_orders WHERE id = ?)
+              AND commission_amount_kobo >= 0
+              AND commission_amount_kobo <= sale_amount_kobo
+              AND (
+                SELECT COUNT(*) FROM marketplace_vendor_commissions
+                WHERE customer_order_id = ? AND vendor_id = ?
+              ) = 1
               AND EXISTS (
                 SELECT 1 FROM marketplace_service_transactions
-                WHERE customer_order_id = ? AND status = 'successful'
+                WHERE customer_order_id = ? AND vendor_id = ? AND status = 'successful'
               )
-          `).bind(orderId, vendor.id, orderId),
+          `).bind(orderId, vendor.id, orderId, orderId, vendor.id, orderId, vendor.id),
 
           // Credit FAME's separate revenue ledger once the vendor fulfils the order.
           env.DB.prepare(`
@@ -4830,6 +4846,11 @@ export default {
             INNER JOIN users u ON u.account_type = 'admin' AND u.status = 'active'
             WHERE c.customer_order_id = ? AND c.vendor_id = ?
               AND c.status = 'earned' AND c.commission_amount_kobo > 0
+              AND c.sale_amount_kobo = (SELECT total_amount_kobo FROM customer_orders WHERE id = ?)
+              AND (
+                SELECT COUNT(*) FROM marketplace_vendor_commissions
+                WHERE customer_order_id = ? AND vendor_id = ?
+              ) = 1
               AND EXISTS (
                 SELECT 1 FROM marketplace_service_transactions
                 WHERE customer_order_id = ? AND vendor_id = ? AND status = 'successful'
@@ -4838,7 +4859,7 @@ export default {
             LIMIT 1
           `).bind(
             crypto.randomUUID(), `FAME-COMMISSION-${orderId}`,
-            orderId, vendor.id, orderId, vendor.id
+            orderId, vendor.id, orderId, orderId, vendor.id, orderId, vendor.id
           ),
 
           env.DB.prepare(`
@@ -4848,11 +4869,23 @@ export default {
               AND user_id = ?
               AND transaction_type = 'vendor_earning'
               AND status = 'pending'
+              AND amount_kobo = (
+                SELECT o.total_amount_kobo - mc.commission_amount_kobo
+                FROM customer_orders o
+                INNER JOIN marketplace_vendor_commissions mc
+                  ON mc.customer_order_id = o.id AND mc.vendor_id = o.vendor_id
+                WHERE o.id = ? AND mc.status = 'earned'
+                  AND mc.sale_amount_kobo = o.total_amount_kobo
+                  AND mc.commission_amount_kobo >= 0
+                  AND mc.commission_amount_kobo <= mc.sale_amount_kobo
+                  AND (SELECT COUNT(*) FROM marketplace_vendor_commissions
+                       WHERE customer_order_id = o.id AND vendor_id = o.vendor_id) = 1
+              )
               AND EXISTS (
                 SELECT 1 FROM marketplace_service_transactions
                 WHERE customer_order_id = ? AND status = 'successful'
               )
-          `).bind(`FAME-EARNING-${orderId}`, user.id, orderId),
+          `).bind(`FAME-EARNING-${orderId}`, user.id, orderId, orderId),
 
           env.DB.prepare(`
             INSERT OR IGNORE INTO customer_cashback_transactions (
