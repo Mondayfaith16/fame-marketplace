@@ -5687,26 +5687,39 @@ export default {
           return jsonError("Flutterwave transaction ID is already assigned to another FAME payment. No records were changed.", 409);
         }
 
-        const update = await env.DB.prepare(`
-          UPDATE customer_order_payments
-          SET status = 'failed', flutterwave_transaction_id = ?, updated_at = CURRENT_TIMESTAMP
-          WHERE id = ? AND payment_reference = ? AND provider = 'flutterwave'
-            AND status = 'pending' AND (checkout_url IS NULL OR checkout_url = '')
-            AND EXISTS (
-              SELECT 1 FROM customer_orders o
-              WHERE o.id = customer_order_payments.customer_order_id AND o.status = 'pending_payment'
-            )
-        `).bind(transactionId, payment.id, paymentReference).run();
-
-        if (Number(update.meta?.changes || 0) !== 1) {
-          return jsonError("The payment changed while recovery was running. Refresh the recovery list; no retry is authorised yet.", 409);
-        }
-
-        await auditInsert(env, admin.id, "marketplace_checkout_recovery_failed_confirmed", "customer_order_payment", payment.id, {
+        const recoveryAuditDetails = {
           paymentReference, orderId: payment.customer_order_id,
           providerTransactionId: transactionId, amountKobo,
           providerPaymentStatus: "failed", recordsChanged: true
-        }).run();
+        };
+        const recoveryResults = await env.DB.batch([
+          env.DB.prepare(`
+            UPDATE customer_order_payments
+            SET status = 'failed', flutterwave_transaction_id = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND payment_reference = ? AND provider = 'flutterwave'
+              AND status = 'pending' AND (checkout_url IS NULL OR checkout_url = '')
+              AND EXISTS (
+                SELECT 1 FROM customer_orders o
+                WHERE o.id = customer_order_payments.customer_order_id AND o.status = 'pending_payment'
+              )
+          `).bind(transactionId, payment.id, paymentReference),
+          env.DB.prepare(`
+            INSERT INTO admin_audit_logs (id, admin_user_id, action, target_type, target_id, details)
+            SELECT ?, ?, ?, ?, ?, ?
+            WHERE EXISTS (
+              SELECT 1 FROM customer_order_payments
+              WHERE id = ? AND status = 'failed' AND flutterwave_transaction_id = ?
+            )
+          `).bind(
+            crypto.randomUUID(), admin.id, "marketplace_checkout_recovery_failed_confirmed",
+            "customer_order_payment", payment.id, JSON.stringify(recoveryAuditDetails),
+            payment.id, transactionId
+          )
+        ]);
+
+        if (Number(recoveryResults[0]?.meta?.changes || 0) !== 1) {
+          return jsonError("The payment changed while recovery was running. Refresh the recovery list; no retry is authorised yet.", 409);
+        }
 
         return Response.json({
           success: true, resolved: true, paymentReference, orderId: payment.customer_order_id,
