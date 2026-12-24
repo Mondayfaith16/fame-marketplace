@@ -481,16 +481,14 @@ form.addEventListener("submit", async function(event) {
     }
 
     showMessage(
-      "Your account has been created successfully. Redirecting...",
+      "Your account has been created successfully. Please sign in to continue.",
       "success"
     );
 
-    const destination = result.redirectTo ||
-      (selectedAccountType === "vendor" ? "/vendor.html" : "/customer.html");
-
+    submitButton.textContent = "ACCOUNT CREATED";
     window.setTimeout(function() {
-      window.location.replace(destination);
-    }, 1000);
+      window.location.replace("/login.html");
+    }, 1200);
 
   } catch (error) {
     showMessage(
