@@ -1397,6 +1397,7 @@ export default {
         const payload = await upstream.json().catch(() => ({}));
         if (!upstream.ok || payload?.status !== "success" || !Array.isArray(payload?.data)) return jsonError("VTUAgent could not return the live data catalogue. Please try again.", 502);
         const plans = payload.data.filter(p => p && p.is_active === true && typeof p.plan_id === "string" && p.plan_id).map(p => ({ planId:p.plan_id, network:String(p.network||"").trim(), name:String(p.name||"").trim(), planName:String(p.plan_name||"").trim(), supplierPriceKobo:Math.round(Number(p.price)*100), validity:String(p.validity||"").trim() })).filter(p => p.network && p.planName && Number.isSafeInteger(p.supplierPriceKobo) && p.supplierPriceKobo > 0);
+        if (!plans.length) return jsonError("VTUAgent returned no usable active data plans. The existing catalogue has been preserved.", 502);
         await env.DB.prepare("UPDATE fame_data_plan_prices SET is_active = 0").run();
         if (plans.length) await env.DB.batch(plans.map(p => env.DB.prepare(`INSERT INTO fame_data_plan_prices (plan_id,network,plan_name,supplier_price_kobo,is_active) VALUES (?,?,?,?,1) ON CONFLICT(plan_id) DO UPDATE SET network=excluded.network,plan_name=excluded.plan_name,supplier_price_kobo=excluded.supplier_price_kobo,is_active=1,updated_at=CURRENT_TIMESTAMP`).bind(p.planId,p.network,p.planName,p.supplierPriceKobo)));
         const saved = await env.DB.prepare("SELECT plan_id,network,plan_name,supplier_price_kobo,vendor_price_kobo,customer_price_kobo,is_active,updated_at FROM fame_data_plan_prices WHERE is_active=1 ORDER BY network, supplier_price_kobo").all();
@@ -1450,8 +1451,8 @@ export default {
             body: JSON.stringify({ product_type: provider })
           });
           const payload = await upstream.json().catch(() => ({}));
-          if (!upstream.ok || payload.status !== "successful" || !Array.isArray(payload.data && payload.data.packages)) {
-            return { provider, error: true, status: upstream.status };
+          if (!upstream.ok || payload.status !== "successful" || !Array.isArray(payload.data && payload.data.packages) || payload.data.packages.length === 0) {
+            return { provider, error: true, status: upstream.status, reason: "No usable package catalogue returned" };
           }
           return { provider, packages: payload.data.packages };
         }));
