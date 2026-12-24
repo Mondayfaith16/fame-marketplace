@@ -5829,8 +5829,22 @@ export default {
                     WHERE cp2.customer_order_id = cp.customer_order_id
                       AND cp2.status = 'successful') > 1
               )
-            ORDER BY cp.created_at DESC
-            LIMIT 100
+            UNION ALL
+            SELECT NULL AS payment_id, NULL AS payment_reference, o.id AS order_id,
+                   NULL AS payment_amount_kobo, NULL AS payment_status,
+                   o.total_amount_kobo AS order_amount_kobo, o.status AS order_status,
+                   CASE
+                     WHEN COUNT(cp.id) = 0 THEN 'Paid order has no successful payment record'
+                     ELSE 'Paid order does not have exactly one successful payment record'
+                   END AS mismatch_reason
+            FROM customer_orders o
+            LEFT JOIN customer_order_payments cp
+              ON cp.customer_order_id = o.id AND cp.status = 'successful'
+            WHERE o.status IN ('paid','processing','completed')
+            GROUP BY o.id, o.total_amount_kobo, o.status
+            HAVING COUNT(cp.id) <> 1
+            ORDER BY order_id DESC
+            LIMIT 200
           `).all()
         ]);
 
