@@ -5858,6 +5858,8 @@ export default {
                    o.total_amount_kobo AS order_amount_kobo, o.status AS order_status,
                    CASE
                      WHEN o.id IS NULL THEN 'Successful payment has no matching order'
+                     WHEN cp.user_id <> o.customer_user_id THEN 'Payment belongs to a different customer than the order'
+                     WHEN cp.currency <> 'NGN' THEN 'Marketplace payment currency is not NGN'
                      WHEN cp.amount_kobo <> o.total_amount_kobo THEN 'Payment amount does not match order total'
                      WHEN o.status NOT IN ('paid', 'processing', 'completed') THEN 'Order status does not reflect successful payment'
                      WHEN (SELECT COUNT(*) FROM customer_order_payments cp2
@@ -5870,6 +5872,8 @@ export default {
             WHERE cp.status = 'successful'
               AND (
                 o.id IS NULL
+                OR cp.user_id <> o.customer_user_id
+                OR cp.currency <> 'NGN'
                 OR cp.amount_kobo <> o.total_amount_kobo
                 OR o.status NOT IN ('paid', 'processing', 'completed')
                 OR (SELECT COUNT(*) FROM customer_order_payments cp2
