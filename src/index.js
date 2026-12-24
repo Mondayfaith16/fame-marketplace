@@ -5898,6 +5898,50 @@ export default {
           ORDER BY p.created_at DESC
           LIMIT 300
         `).all();
+        const walletOrderPaymentMismatches = await env.DB.prepare(`
+          SELECT cp.id AS payment_id, cp.customer_order_id AS order_id,
+                 cp.user_id, cp.payment_reference, cp.amount_kobo AS payment_amount_kobo,
+                 cp.status AS payment_status, o.status AS order_status,
+                 COALESCE(wt.ledger_count, 0) AS ledger_count,
+                 wt.ledger_amount_kobo, wt.ledger_wallet_id,
+                 CASE
+                   WHEN o.id IS NULL THEN 'Wallet order payment has no matching order'
+                   WHEN cp.currency <> 'NGN' THEN 'Wallet order payment currency is not NGN'
+                   WHEN cp.amount_kobo IS NULL OR cp.amount_kobo <= 0 THEN 'Wallet order payment amount is invalid'
+                   WHEN cp.status = 'successful' AND COALESCE(wt.ledger_count, 0) = 0 THEN 'Successful wallet order payment has no wallet debit'
+                   WHEN cp.status = 'successful' AND COALESCE(wt.ledger_count, 0) > 1 THEN 'Successful wallet order payment has multiple wallet debits'
+                   WHEN cp.status = 'successful' AND (wt.ledger_amount_kobo <> cp.amount_kobo OR wt.ledger_wallet_id IS NULL) THEN 'Wallet debit amount or wallet is inconsistent'
+                   WHEN cp.status <> 'successful' AND COALESCE(wt.ledger_count, 0) > 0 THEN 'Wallet was debited although order payment is not successful'
+                   WHEN cp.status NOT IN ('pending','successful','failed','cancelled','reversed') THEN 'Wallet order payment has an unrecognised status'
+                   ELSE 'Review required'
+                 END AS mismatch_reason
+          FROM customer_order_payments cp
+          LEFT JOIN customer_orders o ON o.id = cp.customer_order_id
+          LEFT JOIN (
+            SELECT user_id, reference, COUNT(*) AS ledger_count,
+                   MAX(amount_kobo) AS ledger_amount_kobo,
+                   MAX(wallet_id) AS ledger_wallet_id
+            FROM wallet_transactions
+            WHERE transaction_type = 'payment'
+              AND reference LIKE 'FAME-WALLET-ORDER-%'
+            GROUP BY user_id, reference
+          ) wt ON wt.user_id = cp.user_id
+             AND wt.reference = cp.payment_reference
+          WHERE cp.provider = 'wallet'
+            AND (
+              o.id IS NULL OR cp.currency <> 'NGN'
+              OR cp.amount_kobo IS NULL OR cp.amount_kobo <= 0
+              OR (cp.status = 'successful' AND (
+                COALESCE(wt.ledger_count, 0) <> 1
+                OR wt.ledger_amount_kobo <> cp.amount_kobo
+                OR wt.ledger_wallet_id IS NULL
+              ))
+              OR (cp.status <> 'successful' AND COALESCE(wt.ledger_count, 0) > 0)
+              OR cp.status NOT IN ('pending','successful','failed','cancelled','reversed')
+            )
+          ORDER BY cp.created_at DESC
+          LIMIT 300
+        `).all();
         const indexRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_wallet_funding_flutterwave_id_unique', 'idx_customer_order_flutterwave_id_unique')").all();
         const appliedIndexNames = new Set((indexRows.results || []).map(row => row.name));
         const requiredUniqueIndexes = ['idx_wallet_funding_flutterwave_id_unique', 'idx_customer_order_flutterwave_id_unique'];
@@ -5919,6 +5963,8 @@ export default {
           orderPaymentMismatchCount: (orderPaymentMismatches.results || []).length,
           walletDepositMismatches: walletDepositMismatches.results || [],
           walletDepositMismatchCount: (walletDepositMismatches.results || []).length,
+          walletOrderPaymentMismatches: walletOrderPaymentMismatches.results || [],
+          walletOrderPaymentMismatchCount: (walletOrderPaymentMismatches.results || []).length,
           message: "Read-only integrity report. No payment, wallet, order or database records were changed."
         }, { headers: privateHeaders() });
       } catch (error) {
