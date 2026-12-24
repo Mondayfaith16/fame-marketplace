@@ -2588,6 +2588,18 @@ export default {
           SELECT status FROM fame_direct_vtu_orders
           WHERE id = ? AND user_id = ? LIMIT 1
         `).bind(order.id, user.id).first();
+        if (finalOrder?.status === "successful" || finalOrder?.status === "refund_required") {
+          try {
+            const notificationType = finalOrder.status === "successful" ? "direct_vtu_delivered" : "direct_vtu_refund_required";
+            const notificationTitle = finalOrder.status === "successful" ? "Airtime/Data delivered" : "Airtime/Data purchase needs refund review";
+            const notificationMessage = finalOrder.status === "successful"
+              ? "Your FAME Airtime/Data purchase has been delivered successfully."
+              : "Your payment was confirmed, but the supplier could not complete your Airtime/Data purchase. FAME support must review your refund.";
+            await createFameNotification(env, user.id, notificationType, notificationTitle, notificationMessage, order.id);
+          } catch (notificationError) {
+            console.error("FAME direct VTU notification error:", notificationError);
+          }
+        }
         return Response.json({
           success:true,
           paymentStatus:"successful",
@@ -2659,6 +2671,21 @@ export default {
             WHERE supplier_request_ref=? AND status='processing'
               AND UPPER(service_type)=?
           `).bind(String(event.details||"Supplier purchase failed. Customer refund review is required.").slice(0,500),reference,productType).run();
+        }
+        const updatedOrder = await env.DB.prepare(
+          "SELECT id, user_id, status FROM fame_direct_vtu_orders WHERE supplier_request_ref = ? AND UPPER(service_type) = ? LIMIT 1"
+        ).bind(reference, productType).first();
+        if (updatedOrder?.status === "successful" || updatedOrder?.status === "refund_required") {
+          try {
+            const notificationType = updatedOrder.status === "successful" ? "direct_vtu_delivered" : "direct_vtu_refund_required";
+            const notificationTitle = updatedOrder.status === "successful" ? "Airtime/Data delivered" : "Airtime/Data purchase needs refund review";
+            const notificationMessage = updatedOrder.status === "successful"
+              ? "Your FAME Airtime/Data purchase has been delivered successfully."
+              : "The supplier could not complete your Airtime/Data purchase. FAME support must review your refund.";
+            await createFameNotification(env, updatedOrder.user_id, notificationType, notificationTitle, notificationMessage, updatedOrder.id);
+          } catch (notificationError) {
+            console.error("FAME VTUAgent webhook notification error:", notificationError);
+          }
         }
         return new Response("OK",{status:200});
       } catch(error) {
@@ -2737,6 +2764,18 @@ export default {
           `).bind(String(supplierResult.message || "Supplier purchase failed. Customer refund review is required.").slice(0,500),order.id,user.id).run();
         }
         const latest=await env.DB.prepare("SELECT status,failure_reason FROM fame_direct_vtu_orders WHERE id=? AND user_id=?").bind(order.id,user.id).first();
+        if (latest?.status === "successful" || latest?.status === "refund_required") {
+          try {
+            const notificationType = latest.status === "successful" ? "direct_vtu_delivered" : "direct_vtu_refund_required";
+            const notificationTitle = latest.status === "successful" ? "Airtime/Data delivered" : "Airtime/Data purchase needs refund review";
+            const notificationMessage = latest.status === "successful"
+              ? "Your FAME Airtime/Data purchase has been delivered successfully."
+              : "The supplier could not complete your Airtime/Data purchase. FAME support must review your refund.";
+            await createFameNotification(env, user.id, notificationType, notificationTitle, notificationMessage, order.id);
+          } catch (notificationError) {
+            console.error("FAME direct VTU status notification error:", notificationError);
+          }
+        }
         return Response.json({success:true,orderStatus:latest?.status || "processing",message:latest?.status==="successful"?"Your purchase was delivered.":latest?.status==="refund_required"?"The supplier could not complete this purchase. FAME support must review your refund.":"Your purchase is still processing. Check again shortly."},{headers:privateHeaders()});
       } catch(error) {
         console.error("FAME VTUAgent status reconciliation error:",error);
