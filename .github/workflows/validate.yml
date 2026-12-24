@@ -32,7 +32,7 @@ jobs:
           import os from 'node:os';
           import path from 'node:path';
           import { spawnSync } from 'node:child_process';
-          const files = ['index.html', 'login.html', 'register.html', 'customer.html', 'vendor.html', 'admin.html'];
+          const files = ['index.html', 'login.html', 'register.html', 'admin-setup.html', 'customer.html', 'vendor.html', 'admin.html'];
           const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fame-inline-js-'));
           let failed = false;
           let checked = 0;
@@ -70,7 +70,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
-          const files = ['src/index.js', 'index.html', 'login.html', 'register.html', 'customer.html', 'vendor.html', 'admin.html'];
+          const files = ['src/index.js', 'index.html', 'login.html', 'register.html', 'admin-setup.html', 'customer.html', 'vendor.html', 'admin.html'];
           let failed = false;
           const duplicate = /((?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{)\s*\1/g;
           for (const file of files) {
@@ -89,7 +89,7 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
-          const files = ['index.html', 'login.html', 'register.html', 'customer.html', 'vendor.html', 'admin.html'];
+          const files = ['index.html', 'login.html', 'register.html', 'admin-setup.html', 'customer.html', 'vendor.html', 'admin.html'];
           let failed = false;
           for (const file of files) {
             const html = fs.readFileSync(file, 'utf8');
