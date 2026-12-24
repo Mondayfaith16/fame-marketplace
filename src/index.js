@@ -5796,7 +5796,7 @@ export default {
                  l.ledger_amount_kobo, l.ledger_wallet_id,
                  l.ledger_status,
                  CASE
-                   WHEN u.id IS NULL THEN 'Wallet deposit references a missing customer'
+                   WHEN u.id IS NULL THEN 'Wallet deposit references a missing account owner'
                    WHEN w.id IS NULL THEN 'Wallet deposit references a missing wallet'
                    WHEN p.currency <> 'NGN' THEN 'Wallet deposit currency is not NGN'
                    WHEN p.amount_kobo IS NULL OR p.amount_kobo <= 0 THEN 'Wallet deposit amount is invalid'
@@ -5821,7 +5821,7 @@ export default {
             WHERE transaction_type = 'deposit' AND status = 'successful'
             GROUP BY user_id, reference
           ) l ON l.user_id = p.user_id
-             AND l.reference = 'FAME-WALLET-DEPOSIT-' || p.payment_reference
+             AND l.reference = CASE WHEN u.account_type = 'vendor' THEN 'FAME-VENDOR-WALLET-DEPOSIT-' ELSE 'FAME-WALLET-DEPOSIT-' END || p.payment_reference
           WHERE u.id IS NULL OR w.id IS NULL
              OR p.currency <> 'NGN' OR p.amount_kobo IS NULL OR p.amount_kobo <= 0
              OR (p.status = 'successful' AND (
@@ -5884,6 +5884,7 @@ export default {
                        ELSE 0 END
                      ELSE 0 END),0) AS ledger_net_kobo,
                    COALESCE(SUM(CASE WHEN wt.status = 'pending' AND wt.transaction_type = 'vendor_earning' THEN wt.amount_kobo ELSE 0 END),0) AS pending_vendor_earnings_kobo,
+                   COALESCE(SUM(CASE WHEN u.account_type = 'vendor' AND wt.status = 'successful' AND wt.transaction_type = 'deposit' THEN wt.amount_kobo ELSE 0 END),0) AS funded_balance_kobo,
                    COALESCE(r.reserved_kobo,0) AS reserved_withdrawals_kobo
             FROM wallets w
             LEFT JOIN users u ON u.id = w.user_id
@@ -5910,7 +5911,8 @@ export default {
                      WHEN wt.status NOT IN ('pending','successful','failed','reversed') THEN 'Ledger entry has an unrecognised status'
                      WHEN wt.transaction_type NOT IN ('deposit','payment','withdrawal','refund','referral_reward','vendor_earning') THEN 'Ledger entry has an unrecognised transaction type'
                      WHEN wt.transaction_type = 'vendor_earning' AND u.account_type <> 'vendor' THEN 'Vendor earning is assigned to a non-vendor account'
-                     WHEN wt.transaction_type IN ('deposit','payment','refund') AND u.account_type <> 'customer' THEN 'Customer wallet movement is assigned to a non-customer account'
+                     WHEN wt.transaction_type IN ('payment','refund') AND u.account_type <> 'customer' THEN 'Customer wallet movement is assigned to a non-customer account'
+                     WHEN wt.transaction_type = 'deposit' AND u.account_type NOT IN ('customer','vendor') THEN 'Wallet deposit is assigned to an unsupported account type'
                      ELSE 'Review required'
                    END AS review_reason
             FROM wallet_transactions wt
@@ -5921,7 +5923,8 @@ export default {
                OR wt.status NOT IN ('pending','successful','failed','reversed')
                OR wt.transaction_type NOT IN ('deposit','payment','withdrawal','refund','referral_reward','vendor_earning')
                OR (wt.transaction_type = 'vendor_earning' AND u.account_type <> 'vendor')
-               OR (wt.transaction_type IN ('deposit','payment','refund') AND u.account_type <> 'customer')
+               OR (wt.transaction_type IN ('payment','refund') AND u.account_type <> 'customer')
+               OR (wt.transaction_type = 'deposit' AND u.account_type NOT IN ('customer','vendor'))
             ORDER BY wt.created_at DESC LIMIT 300
           `).all(),
           env.DB.prepare(`
@@ -5950,6 +5953,7 @@ export default {
           success: true, readOnly: true,
           walletCount: summary.length, flaggedWalletCount: flaggedWallets.length,
           wallets: summary, flaggedWallets, ledgerIssues: ledgerIssues.results || [],
+          vendorFundedBalanceTotalKobo: summary.reduce((total, wallet) => total + Number(wallet.funded_balance_kobo || 0), 0),
           ledgerIssueCount: (ledgerIssues.results || []).length,
           platform: { credits_kobo: platformCredits, debits_kobo: platformDebits,
             reserved_kobo: platformReserved, available_kobo: platformCredits - platformDebits - platformReserved },
