@@ -18,15 +18,15 @@ jobs:
           node-version: 22
       - name: Confirm Cloudflare credentials are available
         env:
-          FAME_CF_TOKEN: ${{ secrets.FAME_CF_TOKEN }}
-          FAME_CF_ACCOUNT: ${{ secrets.FAME_CF_ACCOUNT }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.FAME_CF_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.FAME_CF_ACCOUNT }}
         run: |
-          if [ -z "$FAME_CF_TOKEN" ] || [ -z "$FAME_CF_ACCOUNT" ]; then
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "Add FAME_CF_TOKEN and FAME_CF_ACCOUNT in GitHub repository Actions secrets before deploying."
             exit 1
           fi
       - name: Deploy Worker and static assets
         env:
-          FAME_CF_TOKEN: ${{ secrets.FAME_CF_TOKEN }}
-          FAME_CF_ACCOUNT: ${{ secrets.FAME_CF_ACCOUNT }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.FAME_CF_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.FAME_CF_ACCOUNT }}
         run: npx --yes wrangler@4 deploy
