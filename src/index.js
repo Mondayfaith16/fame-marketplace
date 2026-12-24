@@ -7017,6 +7017,11 @@ export default {
           console.error("FAME education status reference mismatch:", order.id);
           return jsonError("The supplier returned a mismatched transaction reference. The order remains processing.", 502);
         }
+        if ((response.ok || response.status === 202) && result.status === "successful" &&
+            result.reference && result.reference !== order.supplier_request_ref) {
+          console.error("FAME education status supplier reference mismatch:", order.id);
+          return jsonError("The supplier returned a different order reference. Your order remains processing for review.", 502);
+        }
         if ((response.ok || response.status === 202) && result.status === "successful") {
           const supplierAmountKobo = Math.round(Number(result.data?.amount) * 100);
           const pins = Array.isArray(result.data?.pins) ? result.data.pins : [];
