@@ -523,12 +523,6 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="toolbar"><button type="button" onclick="runGiftCardIntegrityCheck()">Run Gift Card Integrity Check</button></div>
       <p id="giftCardIntegrityMessage" class="notice" role="status">Run the check to review gift card request exceptions.</p>
       <div class="table-wrap"><table id="giftCardIntegrityTable"><thead><tr><th>Request</th><th>Action</th><th>Card</th><th>Region</th><th>Value</th><th>Quantity</th><th>Status</th><th>Issues</th></tr></thead><tbody><tr><td colspan="8">Not checked yet.</td></tr></tbody></table></div>
-      <h3>IA-Café Budget Data Supplier Catalogue</h3>
-      <p class="muted">Read-only live wholesale catalogue for MTN, Glo, 9mobile and Airtel. Supplier costs are visible to Admin only. This check does not purchase data, debit the supplier wallet or change FAME selling prices.</p>
-      <div class="toolbar"><button type="button" onclick="checkIACafeConnection()">Check IA-Café API Key</button><button type="button" onclick="loadIACafeBudgetData()">Refresh IA-Café Budget Data Plans</button></div>
-      <p id="iaCafeConnectionMessage" class="notice" role="status">Run the read-only API key check before refreshing the catalogue. This does not debit your IA-Café wallet.</p>
-      <p id="iaCafeBudgetMessage" class="notice" role="status">Configure IACAFE_API_KEY in Cloudflare Worker secrets, then refresh the catalogue.</p>
-      <div class="table-wrap"><table id="iaCafeBudgetTable"><thead><tr><th>Network</th><th>Plan</th><th>Validity</th><th>Supplier Cost (Admin Only)</th><th>Supplier Plan ID</th></tr></thead><tbody><tr><td colspan="5">Not loaded yet.</td></tr></tbody></table></div>
       <h3>Live VTUAgent Education PIN Catalogue</h3>
       <p class="muted">Read-only supplier catalogue. This shows wholesale costs for Admin only and does not change FAME selling prices or enable purchases.</p>
       <div class="toolbar"><button type="button" onclick="loadEducationPackages()">Refresh Supplier Catalogue</button></div>
@@ -1143,49 +1137,6 @@ async function recordDirectBillRefund(orderId){
     showMessage(d.message);
     await Promise.all([loadDirectBillOrders(),loadAuditLogs()]);
   }catch(e){showMessage(e.message,"error")}
-}
-
-async function checkIACafeConnection(){
-  const message=$("iaCafeConnectionMessage");
-  message.textContent="Checking IA-Café API key using the read-only whoami endpoint...";
-  message.className="notice";
-  try{
-    const d=await api("/api/admin/iacafe/connection-check");
-    if(d.authenticated){
-      message.textContent=d.message+(d.username?" Account: "+d.username+".":"");
-      message.className="notice success";
-    }else{
-      message.textContent=d.message+" (HTTP "+d.httpStatus+"). No purchase or wallet debit occurred.";
-      message.className="notice error";
-    }
-  }catch(e){
-    message.textContent=e.message||"Unable to check the IA-Café API key.";
-    message.className="notice error";
-  }
-}
-
-async function loadIACafeBudgetData(){
-  const message=$("iaCafeBudgetMessage");
-  message.textContent="Loading IA-Café Budget Data prices for all supported networks...";
-  message.className="notice";
-  try{
-    const d=await api("/api/admin/iacafe/budget-data-plans");
-    const rows=[];
-    (d.networks||[]).forEach(network=>{
-      if(network.available && network.plans.length){
-        network.plans.forEach(plan=>rows.push(
-          "<tr><td>"+esc(network.network)+"</td><td>"+esc(plan.name)+"</td><td>"+esc(plan.validity||"—")+"</td><td>"+money(Math.round(plan.priceNaira*100))+"</td><td>"+esc(plan.planId)+"</td></tr>"
-        ));
-      }else{
-        rows.push("<tr><td>"+esc(network.network)+"</td><td colspan='4'>"+esc(network.error||"Catalogue unavailable for this network.")+"</td></tr>");
-      }
-    });
-    setRows("iaCafeBudgetTable",rows.join(""));
-    message.textContent=(d.totalPlans||0)+" live IA-Café Budget Data plans loaded. Read-only check; no purchases or FAME price changes.";
-  }catch(e){
-    message.textContent=e.message||"Unable to load IA-Café Budget Data.";
-    message.className="notice error";
-  }
 }
 
 async function loadEducationPackages(){
