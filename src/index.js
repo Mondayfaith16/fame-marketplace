@@ -4047,7 +4047,7 @@ export default {
 
         if (payment.status === "successful") {
           const existingCredit = await env.DB.prepare(`
-            SELECT id FROM wallet_transactions
+            SELECT id, wallet_id, amount_kobo FROM wallet_transactions
             WHERE reference = ? AND user_id = ?
               AND transaction_type = 'deposit'
               AND status = 'successful'
@@ -4055,6 +4055,13 @@ export default {
           `).bind(walletTransactionReference, user.id).first();
 
           if (existingCredit) {
+            if (
+              existingCredit.wallet_id !== payment.wallet_id ||
+              Number(existingCredit.amount_kobo) !== Number(payment.amount_kobo)
+            ) {
+              console.error("FAME vendor wallet duplicate ledger mismatch:", payment.id);
+              return jsonError("Wallet deposit ledger mismatch detected. Contact FAME support before retrying.", 409);
+            }
             return Response.json({
               success: true,
               paymentStatus: "successful",
