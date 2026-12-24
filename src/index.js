@@ -6122,7 +6122,8 @@ export default {
         const result = await env.DB.prepare(`
           SELECT o.id AS order_id, o.total_amount_kobo, o.status AS order_status,
                  cp.payment_reference, cp.status AS payment_status,
-                 mst.status AS service_status,
+                 mst.service_status,
+                 COALESCE(mst.transaction_count, 0) AS service_transaction_count,
                  COALESCE(mc.commission_count, 0) AS commission_count,
                  mc.commission_amount_kobo,
                  mc.commission_status,
@@ -6133,13 +6134,15 @@ export default {
                      THEN 'Multiple commission records exist for this order'
                    WHEN mc.sale_amount_kobo <> o.total_amount_kobo
                      THEN 'Commission sale amount differs from order total'
-                   WHEN mst.status = 'successful'
+                   WHEN COALESCE(mst.transaction_count, 0) = 1
+                     AND mst.service_status = 'successful'
                      AND mc.commission_status NOT IN ('earned','paid')
                      THEN 'Fulfilled service commission is not marked earned or paid'
-                   WHEN mst.status <> 'successful'
-                     AND mc.commission_status IN ('earned','paid')
-                     THEN 'Commission is earned or paid before service completion'
-                   WHEN mst.status = 'successful'
+                   WHEN mc.commission_status IN ('earned','paid')
+                     AND (COALESCE(mst.transaction_count, 0) <> 1 OR mst.service_status <> 'successful')
+                     THEN 'Commission is earned or paid without exactly one successful service transaction'
+                   WHEN COALESCE(mst.transaction_count, 0) = 1
+                     AND mst.service_status = 'successful'
                      AND mc.commission_amount_kobo > 0
                      AND NOT EXISTS (
                        SELECT 1 FROM platform_wallet_transactions pwt
@@ -6153,8 +6156,12 @@ export default {
           FROM customer_orders o
           INNER JOIN customer_order_payments cp
             ON cp.customer_order_id = o.id AND cp.status = 'successful'
-          LEFT JOIN marketplace_service_transactions mst
-            ON mst.customer_order_id = o.id AND mst.vendor_id = o.vendor_id
+          LEFT JOIN (
+            SELECT customer_order_id, vendor_id, COUNT(*) AS transaction_count,
+                   MAX(status) AS service_status
+            FROM marketplace_service_transactions
+            GROUP BY customer_order_id, vendor_id
+          ) mst ON mst.customer_order_id = o.id AND mst.vendor_id = o.vendor_id
           LEFT JOIN (
             SELECT customer_order_id, vendor_id, COUNT(*) AS commission_count,
                    MAX(sale_amount_kobo) AS sale_amount_kobo,
@@ -6165,9 +6172,9 @@ export default {
           ) mc ON mc.customer_order_id = o.id AND mc.vendor_id = o.vendor_id
           WHERE COALESCE(mc.commission_count, 0) <> 1
              OR mc.sale_amount_kobo <> o.total_amount_kobo
-             OR (mst.status = 'successful' AND mc.commission_status NOT IN ('earned','paid'))
-             OR (mst.status <> 'successful' AND mc.commission_status IN ('earned','paid'))
-             OR (mst.status = 'successful' AND mc.commission_amount_kobo > 0
+             OR (COALESCE(mst.transaction_count, 0) = 1 AND mst.service_status = 'successful' AND mc.commission_status NOT IN ('earned','paid'))
+             OR (mc.commission_status IN ('earned','paid') AND (COALESCE(mst.transaction_count, 0) <> 1 OR mst.service_status <> 'successful'))
+             OR (COALESCE(mst.transaction_count, 0) = 1 AND mst.service_status = 'successful' AND mc.commission_amount_kobo > 0
                  AND NOT EXISTS (
                    SELECT 1 FROM platform_wallet_transactions pwt
                    WHERE pwt.reference = 'FAME-COMMISSION-' || o.id
