@@ -5859,7 +5859,7 @@ export default {
                    CASE
                      WHEN o.id IS NULL THEN 'Successful payment has no matching order'
                      WHEN cp.amount_kobo <> o.total_amount_kobo THEN 'Payment amount does not match order total'
-                     WHEN o.status NOT IN ('paid', 'completed') THEN 'Order status does not reflect successful payment'
+                     WHEN o.status NOT IN ('paid', 'processing', 'completed') THEN 'Order status does not reflect successful payment'
                      WHEN (SELECT COUNT(*) FROM customer_order_payments cp2
                            WHERE cp2.customer_order_id = cp.customer_order_id
                              AND cp2.status = 'successful') > 1 THEN 'More than one successful payment is linked to this order'
@@ -5871,7 +5871,7 @@ export default {
               AND (
                 o.id IS NULL
                 OR cp.amount_kobo <> o.total_amount_kobo
-                OR o.status NOT IN ('paid', 'completed')
+                OR o.status NOT IN ('paid', 'processing', 'completed')
                 OR (SELECT COUNT(*) FROM customer_order_payments cp2
                     WHERE cp2.customer_order_id = cp.customer_order_id
                       AND cp2.status = 'successful') > 1
