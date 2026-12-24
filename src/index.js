@@ -2839,9 +2839,15 @@ export default {
           )
         `).bind(orderId, user.id, product.vendor_id, product.id, quantity, unitPriceKobo, totalAmountKobo, product.id, unitPriceKobo, product.vendor_id).run();
         if (Number(inserted.meta?.changes || 0) !== 1) return jsonError("The service price or availability changed. Please refresh the marketplace and try again.", 409);
-        await createFameNotification(env, user.id, "order_created", "Order created", "Your order for " + product.name + " is awaiting payment.", orderId);
-        const vendorAccount = await env.DB.prepare("SELECT user_id FROM vendors WHERE id = ? LIMIT 1").bind(product.vendor_id).first();
-        if (vendorAccount?.user_id) await createFameNotification(env, vendorAccount.user_id, "new_order", "New customer order", "A customer placed an order for " + product.name + ". Payment is still required before fulfilment.", orderId);
+        try {
+          await createFameNotification(env, user.id, "order_created", "Order created", "Your order for " + product.name + " is awaiting payment.", orderId);
+          const vendorAccount = await env.DB.prepare("SELECT user_id FROM vendors WHERE id = ? LIMIT 1").bind(product.vendor_id).first();
+          if (vendorAccount?.user_id) {
+            await createFameNotification(env, vendorAccount.user_id, "new_order", "New customer order", "A customer placed an order for " + product.name + ". Payment is still required before fulfilment.", orderId);
+          }
+        } catch (notificationError) {
+          console.error("FAME order creation notification error; order remains saved:", notificationError);
+        }
         return Response.json({
           success: true,
           order: {
