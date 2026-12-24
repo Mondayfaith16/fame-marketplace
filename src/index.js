@@ -824,7 +824,7 @@ export default {
           WHERE id=? AND status IN ('submitted','reviewing','awaiting_customer','accepted')
         `).bind(status,note || null,requestId).run();
         if (Number(result?.meta?.changes || 0) !== 1) return jsonError("Request not found or no longer eligible for this update.",404);
-        await auditInsert(env,admin.id,"gift_card_request_status_updated","gift_card_request",requestId,{status,adminNote:note});
+        await auditInsert(env,admin.id,"gift_card_request_status_updated","gift_card_request",requestId,{status,adminNote:note});.run();
         return Response.json({success:true,message:"Gift card request review updated."},{headers:privateHeaders()});
       } catch (error) {
         console.error("FAME admin gift card request update error:",error);
