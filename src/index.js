@@ -4194,7 +4194,7 @@ export default {
         ]);
 
         const credited = await env.DB.prepare(`
-          SELECT id, amount_kobo
+          SELECT id, wallet_id, amount_kobo
           FROM wallet_transactions
           WHERE reference = ? AND user_id = ?
             AND transaction_type = 'deposit'
@@ -4202,8 +4202,23 @@ export default {
           LIMIT 1
         `).bind(walletTransactionReference, user.id).first();
 
-        if (!credited) {
-          return jsonError("Payment was verified but wallet credit needs attention. Contact FAME support.", 500);
+        if (
+          !credited ||
+          credited.wallet_id !== payment.wallet_id ||
+          Number(credited.amount_kobo) !== Number(payment.amount_kobo)
+        ) {
+          console.error("FAME vendor wallet credit reconciliation mismatch:", payment.id);
+          return jsonError("Payment was verified but the wallet ledger does not match the exact payment. Contact FAME support.", 500);
+        }
+
+        try {
+          await createFameNotification(
+            env, user.id, "wallet_funded", "Wallet funded successfully",
+            `Your FAME vendor wallet has been credited with ₦${(Number(credited.amount_kobo) / 100).toLocaleString("en-NG")}.`,
+            paymentReference
+          );
+        } catch (notificationError) {
+          console.error("FAME vendor wallet funding notification error:", notificationError);
         }
 
         return Response.json({
