@@ -5923,6 +5923,7 @@ export default {
                    MAX(wallet_id) AS ledger_wallet_id
             FROM wallet_transactions
             WHERE transaction_type = 'payment'
+              AND status = 'successful'
               AND reference LIKE 'FAME-WALLET-ORDER-%'
             GROUP BY user_id, reference
           ) wt ON wt.user_id = cp.user_id
