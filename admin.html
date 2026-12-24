@@ -2094,6 +2094,7 @@ async function signOut(){
 
 loadNigerianBanks();
 loadAdminStats().catch(e=>showMessage(e.message,"error"));
+loadTickets().catch(e=>showMessage(e.message,"error"));
 if(new URLSearchParams(location.search).get("page")==="settings"){databaseTest();loadPaymentConfig();}
 </script>
 
