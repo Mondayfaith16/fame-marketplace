@@ -3491,7 +3491,7 @@ export default {
         }
 
         const payment = await env.DB.prepare(`
-          SELECT cp.id, cp.customer_order_id, cp.user_id, cp.payment_reference,
+          SELECT cp.id, cp.customer_order_id, cp.user_id, cp.provider, cp.payment_reference,
                  cp.amount_kobo, cp.currency, cp.status,
                  o.status AS order_status
           FROM customer_order_payments cp
@@ -3501,6 +3501,9 @@ export default {
         `).bind(paymentReference, user.id).first();
 
         if (!payment) return jsonError("Payment record not found in your account.", 404);
+        if (payment.provider !== "flutterwave" || !["pending", "successful"].includes(payment.status)) {
+          return jsonError("This record is not an eligible Flutterwave marketplace payment. Please use the original payment method or contact FAME support.", 409);
+        }
 
         // Even previously confirmed payments continue through provider verification.
         // This allows safe, idempotent creation of missing marketplace ledger records
