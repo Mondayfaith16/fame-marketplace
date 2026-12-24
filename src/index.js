@@ -6227,8 +6227,8 @@ export default {
                  pc.platform_commission_amount_kobo,
                  COALESCE(cb.cashback_count, 0) AS successful_cashback_count,
                  CASE
-                   WHEN o.status = 'completed' AND COALESCE(p.payment_count, 0) <> 1
-                     THEN 'Completed order does not have exactly one successful payment'
+                   WHEN o.status IN ('paid','completed') AND COALESCE(p.payment_count, 0) <> 1
+                     THEN 'Paid or completed order does not have exactly one successful payment'
                    WHEN o.status = 'completed' AND COALESCE(s.transaction_count, 0) <> 1
                      THEN 'Completed order does not have exactly one service transaction'
                    WHEN o.status = 'completed' AND s.service_status <> 'successful'
@@ -6303,9 +6303,9 @@ export default {
             WHERE transaction_type = 'credit' AND status = 'successful'
             GROUP BY customer_order_id
           ) cb ON cb.customer_order_id = o.id
-          WHERE (o.status = 'completed' AND (
-                   COALESCE(p.payment_count, 0) <> 1
-                OR COALESCE(s.transaction_count, 0) <> 1
+          WHERE (o.status IN ('paid','completed') AND COALESCE(p.payment_count, 0) <> 1)
+             OR (o.status = 'completed' AND (
+                   COALESCE(s.transaction_count, 0) <> 1
                 OR s.service_status <> 'successful'
                 ))
              OR (s.service_status = 'successful' AND o.status <> 'completed')
