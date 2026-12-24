@@ -2718,6 +2718,10 @@ export default {
           body:JSON.stringify({request_ref:order.supplier_request_ref})
         });
         const supplierResult = await supplierResponse.json().catch(()=>({}));
+        if (supplierResult.reference && supplierResult.reference !== order.supplier_request_ref) {
+          console.error("FAME airtime/data status supplier reference mismatch:", order.id);
+          return jsonError("The supplier returned a different order reference. Your purchase remains processing for review.", 502);
+        }
         if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful") {
           await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
@@ -7498,6 +7502,10 @@ export default {
         if(order.status!=="processing") return Response.json({success:true,orderStatus:order.status},{headers:privateHeaders()});
         const response=await fetch("https://api.vtuagent.com/v1/transaction/status",{method:"POST",headers:{Authorization:"Bearer "+env.VTUAGENT_API_KEY,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({request_ref:order.supplier_request_ref})});
         const result=await response.json().catch(()=>({}));
+        if(result.reference && result.reference !== order.supplier_request_ref){
+          console.error("FAME bill status supplier reference mismatch:",order.id);
+          return jsonError("The supplier returned a different order reference. The bill order remains processing for review.",502);
+        }
         if((response.ok||response.status===202) && result.status==="successful"){
           await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='successful',supplier_transaction_id=?,supplier_result=?,fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP,failure_reason=NULL WHERE id=? AND status='processing'").bind(String(result.reference||order.supplier_request_ref),JSON.stringify(result.data||{}).slice(0,4000),order.id).run();
         }else if(response.status===424 || result.status==="failed"){
