@@ -6134,6 +6134,11 @@ export default {
                      THEN 'Multiple commission records exist for this order'
                    WHEN mc.sale_amount_kobo <> o.total_amount_kobo
                      THEN 'Commission sale amount differs from order total'
+                   WHEN mc.commission_amount_kobo IS NULL OR mc.commission_amount_kobo < 0
+                     OR mc.commission_amount_kobo > o.total_amount_kobo
+                     THEN 'Commission amount is missing or outside the sale amount'
+                   WHEN COALESCE(mst.transaction_count, 0) > 1
+                     THEN 'Multiple service transactions exist for this order'
                    WHEN COALESCE(mst.transaction_count, 0) = 1
                      AND mst.service_status = 'successful'
                      AND mc.commission_status NOT IN ('earned','paid')
@@ -6172,6 +6177,10 @@ export default {
           ) mc ON mc.customer_order_id = o.id AND mc.vendor_id = o.vendor_id
           WHERE COALESCE(mc.commission_count, 0) <> 1
              OR mc.sale_amount_kobo <> o.total_amount_kobo
+             OR mc.commission_amount_kobo IS NULL
+             OR mc.commission_amount_kobo < 0
+             OR mc.commission_amount_kobo > o.total_amount_kobo
+             OR COALESCE(mst.transaction_count, 0) > 1
              OR (COALESCE(mst.transaction_count, 0) = 1 AND mst.service_status = 'successful' AND mc.commission_status NOT IN ('earned','paid'))
              OR (mc.commission_status IN ('earned','paid') AND (COALESCE(mst.transaction_count, 0) <> 1 OR mst.service_status <> 'successful'))
              OR (COALESCE(mst.transaction_count, 0) = 1 AND mst.service_status = 'successful' AND mc.commission_amount_kobo > 0
