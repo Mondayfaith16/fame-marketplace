@@ -7836,11 +7836,26 @@ export default {
           LIMIT 500
         `).all();
         const orders = result.results || [];
-        const referenceCounts = new Map();
-        for (const order of orders) {
-          const reference = String(order.refund_reference || "").trim();
-          if (reference) referenceCounts.set(reference, (referenceCounts.get(reference) || 0) + 1);
-        }
+        const duplicateRefundReferences = await env.DB.prepare(`
+          SELECT refund_reference, COUNT(*) AS reference_count
+          FROM (
+            SELECT refund_reference FROM fame_recharge_pin_orders
+            UNION ALL
+            SELECT refund_reference FROM fame_education_orders
+            UNION ALL
+            SELECT refund_reference FROM fame_direct_bill_orders
+            UNION ALL
+            SELECT refund_reference FROM fame_direct_vtu_orders
+          )
+          WHERE refund_reference IS NOT NULL AND TRIM(refund_reference) <> ''
+          GROUP BY refund_reference
+          HAVING COUNT(*) > 1
+        `).all();
+        const duplicateReferenceCounts = new Map(
+          (duplicateRefundReferences.results || []).map(row => [
+            String(row.refund_reference).trim(), Number(row.reference_count || 0)
+          ])
+        );
         for (const order of orders) {
           const issues = [];
           if (order.status === "refunded" && !String(order.refund_reference || "").trim()) {
@@ -7853,8 +7868,8 @@ export default {
             issues.push("Original order amount is missing or invalid");
           }
           const reference = String(order.refund_reference || "").trim();
-          if (reference && referenceCounts.get(reference) > 1) {
-            issues.push("Refund reference is reused on multiple orders");
+          if (reference && duplicateReferenceCounts.has(reference)) {
+            issues.push("Refund reference is reused across multiple orders, including records outside the latest 500");
           }
           order.issues = issues;
         }
