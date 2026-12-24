@@ -6237,8 +6237,9 @@ export default {
                    WHEN o.status = 'completed' AND c.commission_amount_kobo > 0
                      AND (COALESCE(pc.platform_commission_count, 0) <> 1 OR pc.platform_commission_amount_kobo <> c.commission_amount_kobo)
                      THEN 'FAME revenue ledger does not match the commission'
-                   WHEN c.commission_status IN ('earned','paid') AND s.service_status <> 'successful'
-                     THEN 'Vendor commission was released before successful service fulfilment'
+                   WHEN c.commission_status IN ('earned','paid')
+                     AND (COALESCE(s.transaction_count, 0) <> 1 OR s.service_status <> 'successful')
+                     THEN 'Vendor commission was released without exactly one successful service transaction'
                    WHEN COALESCE(cb.cashback_count, 0) > 0
                      AND (o.status <> 'completed' OR s.service_status <> 'successful')
                      THEN 'Customer cashback exists before successful service fulfilment'
@@ -6292,7 +6293,7 @@ export default {
                 OR s.service_status <> 'successful'
                 ))
              OR (s.service_status = 'successful' AND o.status <> 'completed')
-             OR (c.commission_status IN ('earned','paid') AND s.service_status <> 'successful')
+             OR (c.commission_status IN ('earned','paid') AND (COALESCE(s.transaction_count, 0) <> 1 OR s.service_status <> 'successful'))
              OR (o.status = 'completed' AND COALESCE(c.commission_count, 0) <> 1)
              OR (o.status = 'completed' AND c.commission_sale_amount_kobo <> o.total_amount_kobo)
              OR (o.status = 'completed' AND (c.commission_amount_kobo IS NULL OR c.commission_amount_kobo < 0 OR c.commission_amount_kobo > o.total_amount_kobo))
