@@ -238,6 +238,36 @@ function privateHeaders() {
   };
 }
 
+async function ensureLoginAttemptTable(env) {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS fame_login_attempts (
+      id TEXT PRIMARY KEY,
+      bucket_type TEXT NOT NULL CHECK(bucket_type IN ('ip','email')),
+      bucket_hash TEXT NOT NULL,
+      attempted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_login_attempts_bucket_time ON fame_login_attempts(bucket_type, bucket_hash, attempted_at)").run();
+}
+
+async function loginRateLimit(env, ipHash, emailHash) {
+  const windowStart = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  const [ip, email] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) AS total FROM fame_login_attempts WHERE bucket_type = 'ip' AND bucket_hash = ? AND attempted_at > ?").bind(ipHash, windowStart).first(),
+    env.DB.prepare("SELECT COUNT(*) AS total FROM fame_login_attempts WHERE bucket_type = 'email' AND bucket_hash = ? AND attempted_at > ?").bind(emailHash, windowStart).first()
+  ]);
+  return { limited: Number(ip?.total || 0) >= 30 || Number(email?.total || 0) >= 10 };
+}
+
+async function recordLoginFailure(env, ipHash, emailHash) {
+  const now = new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO fame_login_attempts (id, bucket_type, bucket_hash, attempted_at) VALUES (?, 'ip', ?, ?)").bind(crypto.randomUUID(), ipHash, now),
+    env.DB.prepare("INSERT INTO fame_login_attempts (id, bucket_type, bucket_hash, attempted_at) VALUES (?, 'email', ?, ?)").bind(crypto.randomUUID(), emailHash, now),
+    env.DB.prepare("DELETE FROM fame_login_attempts WHERE attempted_at < ?").bind(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+  ]);
+}
+
 function jsonError(message, status = 400) {
   return Response.json({ success: false, message }, { status, headers: { "Cache-Control": "no-store" } });
 }
@@ -8852,15 +8882,26 @@ export default {
     // LOGIN
     if (path === "/api/login" && method === "POST") {
       try {
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         const data = await request.json();
         const email = String(data.email || "").trim().toLowerCase();
         const password = String(data.password || "");
         if (!email || !password) return jsonError("Enter your email and password.");
+        if (email.length > 254 || password.length > 1024) return jsonError("Invalid email or password.", 401);
+        await ensureLoginAttemptTable(env);
+        const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+        const ipHash = await hashToken("FAME-LOGIN-IP:" + ip);
+        const emailHash = await hashToken("FAME-LOGIN-EMAIL:" + email);
+        const rate = await loginRateLimit(env, ipHash, emailHash);
+        if (rate.limited) return jsonError("Too many sign-in attempts. Please wait 15 minutes before trying again.", 429);
         const user = await env.DB.prepare(`
           SELECT id, full_name, email, account_type, password_hash, status
           FROM users WHERE email = ?
         `).bind(email).first();
-        if (!user || !(await verifyPassword(password, user.password_hash))) return jsonError("Invalid email or password.", 401);
+        if (!user || !(await verifyPassword(password, user.password_hash))) {
+          await recordLoginFailure(env, ipHash, emailHash);
+          return jsonError("Invalid email or password.", 401);
+        }
         if (user.status !== "active") return jsonError("Your account is not active. Please contact support.", 403);
         const redirectTo = dashboards[user.account_type];
         if (!redirectTo) return jsonError("Invalid account type.", 403);
