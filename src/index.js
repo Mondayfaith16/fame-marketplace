@@ -1464,7 +1464,14 @@ export default {
             plans.push({ provider: result.provider, code: String(p.package_code), name: String(p.package_name), cost: Math.round(price * 100) });
           }
         }
-        await env.DB.prepare("UPDATE fame_cable_plan_prices SET is_active=0").run();
+        // Refresh only providers whose supplier catalogue was retrieved successfully.
+        // A temporary failure for one provider must not hide its last known packages.
+        const successfulProviders = responses.filter(result => !result.error).map(result => result.provider);
+        if (successfulProviders.length) {
+          await env.DB.batch(successfulProviders.map(provider =>
+            env.DB.prepare("UPDATE fame_cable_plan_prices SET is_active=0 WHERE provider=?").bind(provider)
+          ));
+        }
         if (plans.length) {
           await env.DB.batch(plans.map(p => env.DB.prepare("INSERT INTO fame_cable_plan_prices (provider,package_code,package_name,supplier_price_kobo,is_active) VALUES (?,?,?,?,1) ON CONFLICT(provider,package_code) DO UPDATE SET package_name=excluded.package_name,supplier_price_kobo=excluded.supplier_price_kobo,is_active=1,updated_at=CURRENT_TIMESTAMP").bind(p.provider,p.code,p.name,p.cost)));
         }
