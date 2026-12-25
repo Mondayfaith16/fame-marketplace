@@ -1428,8 +1428,13 @@ export default {
         if (!upstream.ok || payload?.status !== "success" || !Array.isArray(payload?.data)) return jsonError("VTUAgent could not return the live data catalogue. Please try again.", 502);
         const plans = payload.data.filter(p => p && p.is_active === true && typeof p.plan_id === "string" && p.plan_id).map(p => ({ planId:p.plan_id, network:String(p.network||"").trim(), name:String(p.name||"").trim(), planName:String(p.plan_name||"").trim(), supplierPriceKobo:Math.round(Number(p.price)*100), validity:String(p.validity||"").trim() })).filter(p => p.network && p.planName && Number.isSafeInteger(p.supplierPriceKobo) && p.supplierPriceKobo > 0);
         if (!plans.length) return jsonError("VTUAgent returned no usable active data plans. The existing catalogue has been preserved.", 502);
-        await env.DB.prepare("UPDATE fame_data_plan_prices SET is_active = 0").run();
-        if (plans.length) await env.DB.batch(plans.map(p => env.DB.prepare(`INSERT INTO fame_data_plan_prices (plan_id,network,plan_name,supplier_price_kobo,is_active) VALUES (?,?,?,?,1) ON CONFLICT(plan_id) DO UPDATE SET network=excluded.network,plan_name=excluded.plan_name,supplier_price_kobo=excluded.supplier_price_kobo,is_active=1,updated_at=CURRENT_TIMESTAMP`).bind(p.planId,p.network,p.planName,p.supplierPriceKobo)));
+        // Keep catalogue deactivation and replacement in one atomic D1 batch.
+        // If any insert fails, the previous active catalogue remains intact.
+        const syncStatements = [
+          env.DB.prepare("UPDATE fame_data_plan_prices SET is_active = 0"),
+          ...plans.map(p => env.DB.prepare(`INSERT INTO fame_data_plan_prices (plan_id,network,plan_name,supplier_price_kobo,is_active) VALUES (?,?,?,?,1) ON CONFLICT(plan_id) DO UPDATE SET network=excluded.network,plan_name=excluded.plan_name,supplier_price_kobo=excluded.supplier_price_kobo,is_active=1,updated_at=CURRENT_TIMESTAMP`).bind(p.planId,p.network,p.planName,p.supplierPriceKobo))
+        ];
+        await env.DB.batch(syncStatements);
         const saved = await env.DB.prepare("SELECT plan_id,network,plan_name,supplier_price_kobo,vendor_price_kobo,customer_price_kobo,is_active,updated_at FROM fame_data_plan_prices WHERE is_active=1 ORDER BY network, supplier_price_kobo").all();
         return Response.json({ success:true, supplier:"VTUAgent", total:saved.results.length, plans:saved.results }, { headers:privateHeaders() });
       } catch (error) { console.error("FAME admin data pricing error:", error); return jsonError("Unable to load the live data pricing catalogue.", 502); }
@@ -1497,15 +1502,18 @@ export default {
         }
         // Refresh only providers whose supplier catalogue was retrieved successfully.
         // A temporary failure for one provider must not hide its last known packages.
-        const successfulProviders = responses.filter(result => !result.error).map(result => result.provider);
-        if (successfulProviders.length) {
-          await env.DB.batch(successfulProviders.map(provider =>
-            env.DB.prepare("UPDATE fame_cable_plan_prices SET is_active=0 WHERE provider=?").bind(provider)
-          ));
-        }
-        if (plans.length) {
-          await env.DB.batch(plans.map(p => env.DB.prepare("INSERT INTO fame_cable_plan_prices (provider,package_code,package_name,supplier_price_kobo,is_active) VALUES (?,?,?,?,1) ON CONFLICT(provider,package_code) DO UPDATE SET package_name=excluded.package_name,supplier_price_kobo=excluded.supplier_price_kobo,is_active=1,updated_at=CURRENT_TIMESTAMP").bind(p.provider,p.code,p.name,p.cost)));
-        }
+        // A provider is refreshed only when at least one usable package was parsed.
+        // Deactivation and replacement are committed atomically per complete sync batch.
+        const successfulProviders = responses
+          .filter(result => !result.error && plans.some(plan => plan.provider === result.provider))
+          .map(result => result.provider);
+        const cableSyncStatements = successfulProviders.map(provider =>
+          env.DB.prepare("UPDATE fame_cable_plan_prices SET is_active=0 WHERE provider=?").bind(provider)
+        );
+        cableSyncStatements.push(...plans.map(p =>
+          env.DB.prepare("INSERT INTO fame_cable_plan_prices (provider,package_code,package_name,supplier_price_kobo,is_active) VALUES (?,?,?,?,1) ON CONFLICT(provider,package_code) DO UPDATE SET package_name=excluded.package_name,supplier_price_kobo=excluded.supplier_price_kobo,is_active=1,updated_at=CURRENT_TIMESTAMP").bind(p.provider,p.code,p.name,p.cost)
+        ));
+        if (cableSyncStatements.length) await env.DB.batch(cableSyncStatements);
         const saved = await env.DB.prepare("SELECT provider,package_code,package_name,supplier_price_kobo,vendor_price_kobo,customer_price_kobo FROM fame_cable_plan_prices WHERE is_active=1 ORDER BY provider,supplier_price_kobo").all();
         return Response.json({ success:true, supplier:"VTUAgent", total:saved.results.length, failedProviders:responses.filter(x=>x.error).map(x=>x.provider), plans:saved.results }, { headers:privateHeaders() });
       } catch (error) {
