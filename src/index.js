@@ -750,7 +750,7 @@ export default {
         if (!(rechargeColumns.results || []).some(column => column.name === "refund_reference")) {
           await env.DB.prepare("ALTER TABLE fame_recharge_pin_orders ADD COLUMN refund_reference TEXT").run();
         }
-        const order = await env.DB.prepare("SELECT id, status, amount_kobo, payment_reference, paid_at FROM fame_recharge_pin_orders WHERE id = ? LIMIT 1").bind(orderId).first();
+        const order = await env.DB.prepare("SELECT id, user_id, status, amount_kobo, payment_reference, paid_at FROM fame_recharge_pin_orders WHERE id = ? LIMIT 1").bind(orderId).first();
         if (!order) return jsonError("Recharge PIN order not found.", 404);
         if (order.status !== "refund_required") return jsonError("Only Recharge PIN orders marked for refund review can be completed.", 409);
         if (!order.payment_reference || !order.paid_at || !Number.isSafeInteger(Number(order.amount_kobo)) || Number(order.amount_kobo) <= 0) return jsonError("This order has no confirmed payment record or valid paid amount. Review it before recording a refund.", 409);
@@ -760,6 +760,11 @@ export default {
           auditInsert(env, admin.id, "recharge_pin_refund_completed", "recharge_pin_order", orderId, details)
         ]);
         if (Number(results?.[0]?.meta?.changes || 0) !== 1) return jsonError("This refund was already updated. Refresh the order list.", 409);
+        try {
+          await createFameNotification(env, order.user_id, "recharge_pin_refunded", "Recharge PIN refund recorded", "FAME has recorded your completed Recharge PIN refund. Reference: " + refundReference, orderId);
+        } catch (notificationError) {
+          console.error("FAME Recharge PIN refund notification error; refund record remains saved:", notificationError);
+        }
         return Response.json({ success: true, message: "Customer refund completion recorded. FAME did not transfer money." }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME Recharge PIN refund record error:", error);
@@ -7558,7 +7563,7 @@ export default {
         if (!(educationColumns.results || []).some(column => column.name === "refund_reference")) {
           await env.DB.prepare("ALTER TABLE fame_education_orders ADD COLUMN refund_reference TEXT").run();
         }
-        const order = await env.DB.prepare("SELECT id, status, amount_kobo, payment_reference, paid_at FROM fame_education_orders WHERE id = ? LIMIT 1").bind(orderId).first();
+        const order = await env.DB.prepare("SELECT id, user_id, status, amount_kobo, payment_reference, paid_at FROM fame_education_orders WHERE id = ? LIMIT 1").bind(orderId).first();
         if (!order) return jsonError("Exam PIN order not found.", 404);
         if (order.status !== "refund_required") return jsonError("Only Exam PIN orders marked for refund review can be completed.", 409);
         if (!order.payment_reference || !order.paid_at || !Number.isSafeInteger(Number(order.amount_kobo)) || Number(order.amount_kobo) <= 0) return jsonError("This order has no confirmed payment record or valid paid amount. Review it before recording a refund.", 409);
@@ -7568,6 +7573,11 @@ export default {
           auditInsert(env, admin.id, "education_pin_refund_completed", "education_order", orderId, details)
         ]);
         if (Number(results?.[0]?.meta?.changes || 0) !== 1) return jsonError("This refund was already updated. Refresh the order list.", 409);
+        try {
+          await createFameNotification(env, order.user_id, "education_pin_refunded", "Exam PIN refund recorded", "FAME has recorded your completed Exam PIN refund. Reference: " + refundReference, orderId);
+        } catch (notificationError) {
+          console.error("FAME Exam PIN refund notification error; refund record remains saved:", notificationError);
+        }
         return Response.json({ success: true, message: "Customer refund completion recorded. FAME did not transfer money." }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME Exam PIN refund record error:", error);
