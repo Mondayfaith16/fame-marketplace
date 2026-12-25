@@ -2681,6 +2681,9 @@ export default {
           if (!verified) {
             return Response.json({success:false,paymentStatus:"pending",message:"Flutterwave has not confirmed the exact payment for this order yet. Please check again shortly."},{status:202,headers:privateHeaders()});
           }
+          if (String(env.FLW_SECRET_KEY).startsWith("FLWSECK_TEST-")) {
+            return Response.json({success:false,paymentStatus:"test_only",testPayment:true,message:"Test payment verified. No supplier order was submitted."},{headers:privateHeaders()});
+          }
           const updated = await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
             SET status = 'paid', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
@@ -7268,6 +7271,9 @@ export default {
             !Number.isFinite(Number(paid.amount)) || Math.round(Number(paid.amount) * 100) !== expectedAmountKobo) {
           return Response.json({ success: false, paymentStatus: "pending", message: "Flutterwave has not confirmed the exact Exam PIN payment yet." }, { status: 202, headers: privateHeaders() });
         }
+        if (String(env.FLW_SECRET_KEY).startsWith("FLWSECK_TEST-")) {
+          return Response.json({ success: false, paymentStatus: "test_only", testPayment: true, message: "Test payment verified. No Exam PIN order was submitted." }, { headers: privateHeaders() });
+        }
         const claimed = await env.DB.prepare(`
           UPDATE fame_education_orders SET status = 'processing', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
           WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'
@@ -7841,6 +7847,7 @@ export default {
           const paid=verification?.data;
           if(!vr.ok || verification.status!=="success" || !paid) return jsonError("Payment verification is not available yet. Please try again.",502);
           if(paid.status!=="successful" || paid.tx_ref!==ref || String(paid.currency||"").toUpperCase()!=="NGN" || Math.round(Number(paid.amount)*100)!==Number(order.amount_kobo)) return Response.json({success:false,paymentStatus:"pending",message:"The exact payment has not yet been confirmed."},{status:202,headers:privateHeaders()});
+          if(String(env.FLW_SECRET_KEY).startsWith("FLWSECK_TEST-")) return Response.json({success:false,paymentStatus:"test_only",testPayment:true,message:"Test payment verified. No electricity or cable supplier order was submitted."},{headers:privateHeaders()});
           if(env.FAME_BILL_PURCHASES_ENABLED!=="true" || !env.VTUAGENT_API_KEY){
             await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='paid',paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND payment_reference=? AND status='pending_payment'").bind(order.id,user.id,ref).run();
             return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment is confirmed. Your bill order is safely recorded and awaiting supplier fulfilment."},{headers:privateHeaders()});
