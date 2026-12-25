@@ -1984,6 +1984,33 @@ export default {
 
         if (!wallet) return jsonError("Your wallet is unavailable.", 404);
 
+        // Reuse an existing pending checkout instead of creating another charge.
+        // A pending attempt without a saved checkout URL has an uncertain provider
+        // outcome and must be reconciled before another attempt is allowed.
+        const existingPending = await env.DB.prepare(`
+          SELECT payment_reference, checkout_url, amount_kobo
+          FROM wallet_funding_payments
+          WHERE user_id = ? AND wallet_id = ? AND status = 'pending'
+          ORDER BY created_at DESC
+          LIMIT 1
+        `).bind(user.id, wallet.id).first();
+
+        if (existingPending) {
+          if (existingPending.checkout_url && existingPending.checkout_url.startsWith("https://")) {
+            return Response.json({
+              success: true,
+              checkoutUrl: existingPending.checkout_url,
+              paymentReference: existingPending.payment_reference,
+              reusedPendingCheckout: true,
+              message: "You already have a pending wallet checkout. Continue that checkout instead of starting another payment."
+            }, { headers: privateHeaders() });
+          }
+          return jsonError(
+            "A previous wallet funding attempt is still awaiting confirmation. Please contact FAME support to reconcile it before starting another payment.",
+            409
+          );
+        }
+
         const paymentId = crypto.randomUUID();
         const paymentReference = `FAME-WALLET-${crypto.randomUUID()}`;
 
