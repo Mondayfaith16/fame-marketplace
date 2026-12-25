@@ -1467,6 +1467,11 @@ async function loadDirectBillOrders(){
         card.appendChild(retry);
         const note=document.createElement("p");note.className="notice";note.textContent="No payment has been confirmed for this order. You can safely retry checkout.";card.appendChild(note);
       }
+      if(order.status==="paid" && order.payment_reference){
+        const resume=document.createElement("button");resume.className="gold-button";resume.textContent="Check Fulfilment";
+        resume.addEventListener("click",async()=>{resume.disabled=true;resume.textContent="Checking...";try{const result=await apiRequest("/api/customer/direct-bills/verify",{method:"POST",body:JSON.stringify({tx_ref:order.payment_reference})});const msg=document.getElementById("electricityVerifyMessage");if(msg)msg.textContent=result.message||"Your bill order status has been refreshed.";await loadDirectBillOrders()}catch(e){resume.disabled=false;resume.textContent="Check Fulfilment";const msg=document.getElementById("electricityVerifyMessage");if(msg)msg.textContent=e.message||"Unable to check fulfilment."}});
+        card.appendChild(resume);
+      }
       if(order.status==="processing"){
         const refresh=document.createElement("button");refresh.className="gold-button";refresh.textContent="Refresh Status";
         refresh.addEventListener("click",async()=>{refresh.disabled=true;try{await apiRequest("/api/customer/direct-bills/status",{method:"POST",body:JSON.stringify({orderId:order.id})});await loadDirectBillOrders()}catch(e){refresh.disabled=false;const msg=document.getElementById("electricityVerifyMessage");if(msg)msg.textContent=e.message||"Unable to refresh status."}});
