@@ -766,7 +766,7 @@ if(canFulfil){
         body:JSON.stringify({orderId:order.id})
       });
       fulfilmentMessage.textContent=result.message||"Order fulfilment confirmed.";
-      await Promise.all([loadOrders(),loadSummary(),loadVendorWallet()]);
+      await Promise.all([loadOrders(),loadSummary(),loadVendorWallet(),loadVendorTransactions(),loadVendorCommissions()]);
     }catch(error){
       fulfilmentMessage.textContent=error.message||"Unable to confirm fulfilment.";
       fulfilButton.disabled=false;
@@ -1259,6 +1259,8 @@ const target = pages[page] || pages.overview;
 if(page==="notifications")loadVendorNotifications();
 if(page==="support")loadVendorSupportTickets();
 if(page==="referrals")loadVendorReferrals();
+if(page==="transactions")loadVendorTransactions();
+if(page==="commissions")loadVendorCommissions();
 document.querySelectorAll("main > section").forEach(section => {
  const isOverviewPart = page === "overview" &&
    (section.id === "overviewSection" || section.id === "overviewStatsSection" || section.id === "overviewManagementSection");
