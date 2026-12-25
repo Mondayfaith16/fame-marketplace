@@ -1110,10 +1110,12 @@ businessAddress:$("businessAddress").value.trim()
 };
 
 try{
-await apiRequest("/api/vendor/profile",{method:"PUT",body:JSON.stringify(payload)});
-showMessage("profileMessage","Business profile saved successfully.");
+ const result=await apiRequest("/api/vendor/profile",{method:"PUT",body:JSON.stringify(payload)});
+ await loadProfile();
+ await loadVendorApiKeys();
+ showMessage("profileMessage",result.message||"Business profile updated. Your account is awaiting verification.");
 }catch(error){
-showMessage("profileMessage",error.message,true);
+ showMessage("profileMessage",error.message,true);
 }finally{
 button.disabled=false;
 }
