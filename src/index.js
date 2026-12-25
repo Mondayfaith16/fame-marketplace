@@ -2336,7 +2336,7 @@ export default {
         `).run();
         const rows = await env.DB.prepare(`
           SELECT id, service_type, network, plan_name, recipient_phone,
-                 face_value_kobo, amount_kobo, status, created_at,
+                 face_value_kobo, amount_kobo, status, created_at, payment_reference,
                  supplier_transaction_id, failure_reason
           FROM fame_direct_vtu_orders
           WHERE user_id = ?
