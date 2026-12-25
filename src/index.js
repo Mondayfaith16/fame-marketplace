@@ -4570,7 +4570,7 @@ export default {
               MAX(0,
                 COALESCE((
                   SELECT SUM(amount_kobo) FROM wallet_transactions
-                  WHERE user_id = ? AND transaction_type = 'vendor_earning'
+                  WHERE user_id = ? AND transaction_type IN ('vendor_earning','referral_reward')
                     AND status = 'successful'
                 ), 0)
                 - COALESCE((
