@@ -8678,7 +8678,8 @@ export default {
         if (!name || !phone || !address) return jsonError("Please complete all business profile fields.");
         if (name.length > 150 || phone.length > 30 || address.length > 300) return jsonError("One or more business details are too long.");
         const result = await env.DB.prepare(`
-          UPDATE vendors SET business_name = ?, business_phone = ?, business_address = ?
+          UPDATE vendors SET business_name = ?, business_phone = ?, business_address = ?,
+            verification_status = 'pending'
           WHERE user_id = ? AND EXISTS (
             SELECT 1 FROM users WHERE users.id = vendors.user_id
             AND users.account_type = 'vendor' AND users.status = 'active'
@@ -8689,7 +8690,7 @@ export default {
           SELECT business_name, business_phone, business_address, verification_status
           FROM vendors WHERE user_id = ? LIMIT 1
         `).bind(user.id).first();
-        return Response.json({ success: true, message: "Your business profile has been updated successfully.", profile }, { headers: privateHeaders() });
+        return Response.json({ success: true, message: "Your business profile has been updated and your account has been returned to pending verification. Your services will be unavailable until admin review is complete.", profile }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME vendor profile update error:", error);
         return jsonError("Unable to update your business profile. Please try again.", 500);
