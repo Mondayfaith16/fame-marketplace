@@ -8976,7 +8976,12 @@ export default {
         const referralCode = String(data.referralCode || "").trim().toUpperCase();
         if (!fullName || !email || !phone || !country || !accountType || !password) return jsonError("Please complete all required personal information.");
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonError("Please enter a valid email address.");
+        if (!["Nigeria", "Other"].includes(country)) return jsonError("Please select a valid country.");
+        const phoneDigits = phone.replace(/\D/g, "");
+        if (phone.length > 30 || phoneDigits.length < 7 || phoneDigits.length > 15) return jsonError("Please enter a valid personal phone number.");
         if (!["customer", "vendor"].includes(accountType)) return jsonError("Invalid account type.");
+        const businessPhoneDigits = businessPhone.replace(/\D/g, "");
+        if (accountType === "vendor" && (businessPhoneDigits.length < 7 || businessPhoneDigits.length > 15)) return jsonError("Please enter a valid business phone number.");
         if (password.length < 10) return jsonError("Password must contain at least 10 characters.");
         if (accountType === "vendor" && (!businessName || !businessPhone || !businessAddress)) {
           return jsonError("Vendors must provide their business name, business phone and business address.");
