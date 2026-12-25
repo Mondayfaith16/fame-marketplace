@@ -1728,6 +1728,14 @@ async function loadDirectVtuOrders(){
       if(order.status==="paid"){
         const pending=document.createElement("p");pending.className="notice";pending.textContent="Payment confirmed. Your order is safely recorded and awaiting supplier fulfilment. Please do not pay again.";card.appendChild(pending);
       }
+      if(order.status==="paid"){
+        const pending=document.createElement("p");pending.className="notice";pending.textContent="Payment confirmed. Your order is safely recorded and awaiting supplier fulfilment. Please do not pay again.";card.appendChild(pending);
+        if(order.payment_reference){
+          const resume=document.createElement("button");resume.className="gold-button order-button";resume.textContent="Check Fulfilment";
+          resume.addEventListener("click",async()=>{resume.disabled=true;resume.textContent="Checking...";try{const result=await apiRequest("/api/customer/direct-vtu/verify",{method:"POST",body:JSON.stringify({tx_ref:order.payment_reference})});message.textContent=result.message||"Your order status has been refreshed.";await loadDirectVtuOrders()}catch(error){resume.disabled=false;resume.textContent="Check Fulfilment";message.textContent=error.message||"Unable to check fulfilment.";message.className="notice error"}});
+          card.appendChild(resume);
+        }
+      }
       if(order.status==="processing"){
         const refresh=document.createElement("button");refresh.className="gold-button order-button";refresh.textContent="Refresh Delivery Status";
         refresh.addEventListener("click",async()=>{refresh.disabled=true;refresh.textContent="Checking...";try{await apiRequest("/api/customer/direct-vtu/status",{method:"POST",body:JSON.stringify({orderId:order.id})});await loadDirectVtuOrders()}catch(error){refresh.disabled=false;refresh.textContent="Refresh Delivery Status";message.textContent=error.message||"Unable to refresh delivery status.";message.className="notice error"}});
