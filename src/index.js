@@ -2020,16 +2020,32 @@ export default {
         const paymentId = crypto.randomUUID();
         const paymentReference = `FAME-WALLET-${crypto.randomUUID()}`;
 
-        await env.DB.prepare(`
+        const pendingGuard = await env.DB.prepare(`
           INSERT INTO wallet_funding_payments (
             id, user_id, wallet_id, provider,
             payment_reference, amount_kobo, currency, status
           )
-          VALUES (?, ?, ?, 'flutterwave', ?, ?, 'NGN', 'pending')
+          SELECT ?, ?, ?, 'flutterwave', ?, ?, 'NGN', 'pending'
+          WHERE EXISTS (
+            SELECT 1 FROM wallets
+            WHERE id = ? AND user_id = ? AND currency = 'NGN' AND status = 'active'
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM wallet_funding_payments
+            WHERE user_id = ? AND wallet_id = ? AND status = 'pending'
+          )
         `).bind(
           paymentId, user.id, wallet.id,
-          paymentReference, amountKobo
+          paymentReference, amountKobo,
+          wallet.id, user.id, user.id, wallet.id
         ).run();
+
+        if (Number(pendingGuard?.meta?.changes || 0) !== 1) {
+          return jsonError(
+            "Another wallet funding attempt has just been started. Refresh your wallet and continue or reconcile that payment before trying again.",
+            409
+          );
+        }
 
         let providerResponse;
 
