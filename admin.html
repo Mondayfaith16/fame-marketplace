@@ -166,6 +166,7 @@ th,td{padding:14px 12px;line-height:1.5}
     <button data-section="cablePricing">Cable TV Prices</button>
     <button data-section="withdrawals">Withdrawals</button>
     <button data-section="withdrawalIntegrity">Withdrawal Integrity</button>
+    <button data-section="marketplaceIntegrity">Marketplace Integrity</button>
     <button data-section="banking">Banking Readiness</button>
     <button data-section="platformWallet">FAME Revenue Wallet</button>
     <button data-section="tickets">Support Tickets</button>
@@ -639,6 +640,16 @@ th,td{padding:14px 12px;line-height:1.5}
     </div>
   </section>
 
+  <section id="marketplaceIntegrity" class="section">
+    <div class="panel">
+      <h2>Marketplace Payment and Fulfilment Integrity</h2>
+      <div class="notice">Read-only reconciliation of paid orders, successful service delivery, vendor commissions, vendor earnings, FAME revenue and customer cashback. This report does not modify orders, payments or balances.</div>
+      <button type="button" onclick="loadMarketplaceIntegrity()">Run marketplace integrity check</button>
+      <p id="marketplaceIntegritySummary" class="muted">Run the check to review recent marketplace orders.</p>
+      <div class="table-wrap"><table id="marketplaceIntegrityTable"><thead><tr><th>Order</th><th>Order Status</th><th>Payment Ref</th><th>Service</th><th>Commission</th><th>Vendor Earning</th><th>FAME Revenue</th><th>Cashback</th><th>Issue</th></tr></thead><tbody><tr><td colspan="9">Not checked yet.</td></tr></tbody></table></div>
+    </div>
+  </section>
+
   <section id="platformWallet" class="section">
     <div class="panel">
       <h2>FAME Platform Revenue Wallet</h2>
@@ -874,6 +885,7 @@ function nav(section, updateUrl=true){
     cablePricing:loadCablePricing,
     withdrawals:loadWithdrawals,
     withdrawalIntegrity:loadWithdrawalIntegrity,
+    marketplaceIntegrity:loadMarketplaceIntegrity,
     banking:loadBankingReadiness,
     platformWallet:loadPlatformWallet,
     tickets:loadTickets,
@@ -1962,6 +1974,31 @@ async function loadWithdrawalIntegrity(){
     setRows("withdrawalIntegrityTable",issues.map(x=>"<tr><td><small>"+esc(x.id)+"</small></td><td>"+esc(x.accountType)+"</td><td>"+statusBadge(x.status)+"</td><td>"+money(x.amountKobo)+"</td><td>"+esc(x.payoutReference||"—")+"</td><td>"+x.issues.map(esc).join("<br>")+"</td></tr>").join(""));
   }catch(e){
     if(summary)summary.textContent="Unable to complete the integrity check.";
+    showMessage(e.message,"error");
+  }
+}
+
+async function loadMarketplaceIntegrity(){
+  const summary=$("marketplaceIntegritySummary");
+  if(summary)summary.textContent="Checking marketplace orders and financial records…";
+  setRows("marketplaceIntegrityTable",'<tr><td colspan="9">Checking…</td></tr>');
+  try{
+    const d=await api("/api/admin/marketplace/fulfilment-integrity");
+    const issues=d.issues||[];
+    setRows("marketplaceIntegrityTable",issues.map(x=>`<tr>
+      <td><small>${esc(x.order_id)}</small></td>
+      <td>${statusBadge(x.order_status)}</td>
+      <td><small>${esc(x.payment_reference||"—")}</small><small>${Number(x.successful_payment_count||0)} successful</small></td>
+      <td>${esc(x.service_status||"—")}<small>${Number(x.service_transaction_count||0)} transaction(s)</small></td>
+      <td>${money(x.commission_amount_kobo||0)}<small>${Number(x.commission_count||0)} record(s)</small></td>
+      <td>${money(x.successful_vendor_earning_amount_kobo||0)}<small>${Number(x.successful_vendor_earning_count||0)} ledger credit(s)</small></td>
+      <td>${money(x.platform_commission_amount_kobo||0)}<small>${Number(x.platform_commission_count||0)} ledger credit(s)</small></td>
+      <td>${money(x.successful_cashback_amount_kobo||0)}<small>Expected: ${money(x.expected_cashback_amount_kobo||0)}</small></td>
+      <td>${esc(x.review_reason)}</td></tr>`).join("")||'<tr><td colspan="9">No marketplace integrity issues found in the returned records.</td></tr>');
+    if(summary)summary.textContent="Checked "+Number(d.checked||0)+" flagged order(s). "+Number(d.issueCount||issues.length)+" require review. "+(d.message||"Read-only check; no records changed.");
+  }catch(e){
+    if(summary)summary.textContent="Unable to complete the marketplace integrity check.";
+    setRows("marketplaceIntegrityTable",'<tr><td colspan="9">Check failed. Retry after reviewing the admin session.</td></tr>');
     showMessage(e.message,"error");
   }
 }
