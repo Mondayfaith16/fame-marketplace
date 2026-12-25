@@ -538,9 +538,10 @@ async function ensureFameNotificationTables(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_notifications_user_unread ON fame_notifications(user_id, read_at, created_at DESC)")
   ]);
   const indexes = await env.DB.prepare("PRAGMA index_list(fame_notifications)").all();
-  if (!(indexes.results || []).some(index => index.name === "idx_fame_notifications_dedupe")) {
-    await env.DB.prepare("DELETE FROM fame_notifications WHERE rowid NOT IN (SELECT MIN(rowid) FROM fame_notifications GROUP BY user_id, notification_type, COALESCE(reference_id, ''))").run();
-    await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_notifications_dedupe ON fame_notifications(user_id, notification_type, COALESCE(reference_id, ''))").run();
+  if (!(indexes.results || []).some(index => index.name === "idx_fame_notifications_event_dedupe")) {
+    await env.DB.prepare("DROP INDEX IF EXISTS idx_fame_notifications_dedupe").run();
+    await env.DB.prepare("DELETE FROM fame_notifications WHERE rowid NOT IN (SELECT MIN(rowid) FROM fame_notifications GROUP BY user_id, notification_type, COALESCE(reference_id, ''), title, message)").run();
+    await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_notifications_event_dedupe ON fame_notifications(user_id, notification_type, COALESCE(reference_id, ''), title, message)").run();
   }
 }
 async function createFameNotification(env, userId, type, title, message, referenceId) {
