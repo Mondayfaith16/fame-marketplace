@@ -865,6 +865,8 @@ export default {
           )
         `).bind(status,note || null,requestId,status,status,status).run();
         if (Number(result?.meta?.changes || 0) !== 1) return jsonError("Request not found or no longer eligible for this update.",404);
+        const requestOwner = await env.DB.prepare("SELECT user_id FROM fame_gift_card_requests WHERE id=? LIMIT 1").bind(requestId).first();
+        await createFameNotification(env,requestOwner?.user_id,"gift_card_request_update","Gift card request updated",`Your gift card request is now marked: ${status}.${note ? " Admin note: " + note : ""}`,requestId);
         await auditInsert(env,admin.id,"gift_card_request_status_updated","gift_card_request",requestId,{status,adminNote:note}).run();
         return Response.json({success:true,message:"Gift card request review updated."},{headers:privateHeaders()});
       } catch (error) {
@@ -1128,6 +1130,8 @@ export default {
           )
         `).bind(status,note || null,requestId,status,status,status).run();
         if (Number(result?.meta?.changes || 0) !== 1) return jsonError("Request not found or no longer eligible for this update.",404);
+        const requestOwner = await env.DB.prepare("SELECT user_id FROM fame_airtime_cash_requests WHERE id=? LIMIT 1").bind(requestId).first();
+        await createFameNotification(env,requestOwner?.user_id,"airtime_cash_request_update","Airtime-to-cash request updated",`Your airtime-to-cash request is now marked: ${status}.${note ? " Admin note: " + note : ""} No transfer or wallet credit has been made.`,requestId);
         await auditInsert(env,admin.id,"airtime_cash_request_status_updated","airtime_cash_request",requestId,{status,adminNote:note}).run();
         return Response.json({success:true,message:"Airtime-to-cash enquiry review updated. No transfer or wallet credit was made."},{headers:privateHeaders()});
       } catch (error) {
