@@ -142,7 +142,7 @@ th,td{padding:14px 12px;line-height:1.5}
     <div class="stat"><span>Unpaid Orders</span><strong id="statUnpaid">—</strong></div>
   </div>
 
-  <button class="menu-toggle" id="menuToggle" onclick="toggleMenu()">Open Admin Menu</button>
+  <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="navigation" onclick="toggleMenu()">Open Admin Menu</button>
 
   <nav class="nav" id="navigation">
     <button class="active" data-section="overview">Overview</button>
@@ -781,8 +781,10 @@ function filterTable(tableId,query){
 
 function toggleMenu(){
   const nav=$("navigation");
-  nav.classList.toggle("open");
-  $("menuToggle").textContent=nav.classList.contains("open")?"Close Admin Menu":"Open Admin Menu";
+  const button=$("menuToggle");
+  const isOpen=nav.classList.toggle("open");
+  button.setAttribute("aria-expanded",String(isOpen));
+  button.textContent=isOpen?"Close Admin Menu":"Open Admin Menu";
 }
 
 async function updateTravelRequest(requestId){
@@ -839,6 +841,7 @@ function nav(section, updateUrl=true){
 
   if(window.innerWidth<=700){
     $("navigation").classList.remove("open");
+    $("menuToggle").setAttribute("aria-expanded","false");
     $("menuToggle").textContent="Open Admin Menu";
   }
 
