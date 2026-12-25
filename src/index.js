@@ -1996,6 +1996,12 @@ export default {
         `).bind(user.id, wallet.id).first();
 
         if (existingPending) {
+          if (Number(existingPending.amount_kobo) !== amountKobo) {
+            return jsonError(
+              `A wallet funding checkout for ₦${(Number(existingPending.amount_kobo) / 100).toLocaleString("en-NG")} is already pending. Complete or reconcile that payment before requesting a different amount.`,
+              409
+            );
+          }
           if (existingPending.checkout_url && existingPending.checkout_url.startsWith("https://")) {
             return Response.json({
               success: true,
