@@ -1309,8 +1309,12 @@ export default {
         `).run();
         const result=await env.DB.prepare(`
           UPDATE fame_travel_requests SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP
-          WHERE id=? AND status IN ('received','reviewing','awaiting_customer')
-        `).bind(status,note||null,requestId).run();
+          WHERE id=? AND (
+            (status='received' AND ? IN ('reviewing','awaiting_customer','declined')) OR
+            (status='reviewing' AND ? IN ('awaiting_customer','declined','closed')) OR
+            (status='awaiting_customer' AND ? IN ('reviewing','declined','closed'))
+          )
+        `).bind(status,note||null,requestId,status,status,status).run();
         if(Number(result?.meta?.changes||0)!==1)return jsonError("Travel enquiry not found or no longer eligible for review.",404);
         await auditInsert(env,adminUser.id,"travel_enquiry_status_updated","travel_request",requestId,{status,adminNote:note}).run();
         return Response.json({success:true,message:"Travel enquiry review updated. No reservation, ticket or payment was created."},{headers:privateHeaders()});
