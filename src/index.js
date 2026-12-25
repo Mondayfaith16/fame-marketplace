@@ -7353,6 +7353,10 @@ export default {
         `).bind(order.id, user.id, paymentReference).run();
         if (Number(claimed.meta?.changes || 0) !== 1) {
           const latest = await env.DB.prepare("SELECT status FROM fame_education_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
+          if (latest?.status === "successful") {
+            try { await createFameNotification(env, user.id, "education_pin_delivered", "Exam PIN ready", "Your Exam PIN is ready in your FAME order history.", order.id); }
+            catch (notificationError) { console.error("FAME Exam PIN status notification error:", notificationError); }
+          }
           return Response.json({ success: true, paymentStatus: "successful", orderStatus: latest?.status || "processing", message: "Payment is confirmed; your Exam PIN order is being processed." }, { headers: privateHeaders() });
         }
         const phone = String(order.phone || "");
@@ -7424,6 +7428,10 @@ export default {
           // Do not resubmit after an uncertain network result; reconcile the original unique reference.
         }
         const finalOrder = await env.DB.prepare("SELECT status FROM fame_education_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
+        if (finalOrder?.status === "successful" || finalOrder?.status === "refund_required") {
+          try { await createFameNotification(env, user.id, finalOrder.status === "successful" ? "education_pin_delivered" : "education_pin_refund_required", finalOrder.status === "successful" ? "Exam PIN ready" : "Exam PIN purchase needs refund review", finalOrder.status === "successful" ? "Your Exam PIN is ready in your FAME order history." : "Your payment was confirmed, but the supplier could not complete the Exam PIN purchase. FAME support must review your refund.", order.id); }
+          catch (notificationError) { console.error("FAME Exam PIN result notification error:", notificationError); }
+        }
         return Response.json({
           success: true, paymentStatus: "successful", orderStatus: finalOrder?.status || "processing",
           message: finalOrder?.status === "successful" ? "Payment confirmed and your Exam PIN is ready in order history." :
@@ -7512,6 +7520,8 @@ export default {
             SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP
             WHERE id = ? AND user_id = ? AND status = 'processing'
           `).bind(String(result.message || "VTUAgent reports the Exam PIN purchase failed. Customer refund review is required.").slice(0, 500), order.id, user.id).run();
+          try { await createFameNotification(env, user.id, "education_pin_refund_required", "Exam PIN purchase needs refund review", "The supplier could not complete your Exam PIN purchase. FAME support must review your refund.", order.id); }
+          catch (notificationError) { console.error("FAME Exam PIN failure notification error:", notificationError); }
           return Response.json({ success: true, orderStatus: "refund_required", message: "The supplier reports a failed purchase. FAME support must review your refund." }, { headers: privateHeaders() });
         }
         if (result.status === "pending" || response.status === 202) {
@@ -7967,6 +7977,10 @@ export default {
           }
         }catch(supplierError){console.error("FAME electricity/cable supplier request error:",supplierError)}
         const final=await env.DB.prepare("SELECT status,supplier_result,failure_reason FROM fame_direct_bill_orders WHERE id=?").bind(order.id).first();
+        if (final?.status === "successful" || final?.status === "refund_required") {
+          try { await createFameNotification(env, user.id, final.status === "successful" ? "direct_bill_delivered" : "direct_bill_refund_required", final.status === "successful" ? "Electricity/Cable purchase completed" : "Electricity/Cable purchase needs refund review", final.status === "successful" ? "Your FAME bill purchase has been completed successfully." : "Your payment was confirmed, but the supplier could not complete your bill purchase. FAME support must review your refund.", order.id); }
+          catch (notificationError) { console.error("FAME direct bill result notification error:", notificationError); }
+        }
         return Response.json({success:true,paymentStatus:"successful",orderStatus:final?.status||"processing",supplierResult:final?.status==="successful" && final.supplier_result?JSON.parse(final.supplier_result):null,message:final?.status==="successful"?"Payment confirmed and bill purchase completed.":final?.status==="refund_required"?"Supplier rejected the purchase. FAME support must review your refund.":"Payment confirmed. Your bill purchase is still processing."},{headers:privateHeaders()});
       }catch(error){
         console.error("FAME direct bill verification/fulfilment error:",error);
@@ -8000,6 +8014,10 @@ export default {
           await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(String(result.message||"Supplier bill purchase failed; refund review required.").slice(0,500),order.id).run();
         }
         const latest=await env.DB.prepare("SELECT status,supplier_result,failure_reason FROM fame_direct_bill_orders WHERE id=?").bind(order.id).first();
+        if (latest?.status === "successful" || latest?.status === "refund_required") {
+          try { await createFameNotification(env, user.id, latest.status === "successful" ? "direct_bill_delivered" : "direct_bill_refund_required", latest.status === "successful" ? "Electricity/Cable purchase completed" : "Electricity/Cable purchase needs refund review", latest.status === "successful" ? "Your FAME bill purchase has been completed successfully." : "The supplier could not complete your bill purchase. FAME support must review your refund.", order.id); }
+          catch (notificationError) { console.error("FAME direct bill status notification error:", notificationError); }
+        }
         return Response.json({success:true,orderStatus:latest?.status||"processing",supplierResult:latest?.status==="successful"&&latest.supplier_result?JSON.parse(latest.supplier_result):null,message:latest?.status==="successful"?"Bill payment completed.":latest?.status==="refund_required"?"Supplier failed the bill purchase. Refund review is required.":"Bill purchase is still processing."},{headers:privateHeaders()});
       }catch(error){
         console.error("FAME bill status reconciliation error:",error);
