@@ -2721,13 +2721,16 @@ export default {
                 body:JSON.stringify(supplierPayload)
               });
               const supplierResult = await supplierResponse.json().catch(()=>({}));
-              if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful") {
+              if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful" && supplierResult.reference === order.supplier_request_ref) {
                 await env.DB.prepare(`
                   UPDATE fame_direct_vtu_orders
                   SET status = 'successful', supplier_transaction_id = ?, fulfilled_at = CURRENT_TIMESTAMP,
                       updated_at = CURRENT_TIMESTAMP, failure_reason = NULL
                   WHERE id = ? AND status = 'processing'
-                `).bind(supplierResult.platform_reference || null,order.id).run();
+                `).bind(supplierResult.platform_reference || supplierResult.reference,order.id).run();
+              } else if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful") {
+                console.error("FAME airtime/data supplier reference missing or mismatched:",order.id);
+                // Keep processing until the original request reference can be reconciled.
               } else if (supplierResponse.status === 202 || supplierResult.status === "pending") {
                 // Leave processing; the status endpoint below safely reconciles this reference.
               } else if (supplierResponse.status === 424 || supplierResult.status === "failed" || supplierResponse.status === 400 || supplierResponse.status === 401) {
@@ -2907,13 +2910,16 @@ export default {
           console.error("FAME airtime/data status supplier reference mismatch:", order.id);
           return jsonError("The supplier returned a different order reference. Your purchase remains processing for review.", 502);
         }
-        if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful") {
+        if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful" && supplierResult.reference === order.supplier_request_ref) {
           await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
             SET status='successful',supplier_transaction_id=?,fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),
                 updated_at=CURRENT_TIMESTAMP,failure_reason=NULL
             WHERE id=? AND user_id=? AND status='processing'
-          `).bind(supplierResult.platform_reference || null,order.id,user.id).run();
+          `).bind(supplierResult.platform_reference || supplierResult.reference,order.id,user.id).run();
+        } else if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful") {
+          console.error("FAME airtime/data status supplier reference missing or mismatched:",order.id);
+          return jsonError("The supplier's success response could not be matched to this Airtime/Data order. It remains processing for review.",502);
         } else if (supplierResponse.status === 424 || supplierResult.status === "failed") {
           await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
