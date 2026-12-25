@@ -560,6 +560,11 @@ async function ensureSupportTicketReplyColumns(env) {
   if (!names.has("admin_reply")) await env.DB.prepare("ALTER TABLE support_tickets ADD COLUMN admin_reply TEXT").run();
   if (!names.has("replied_at")) await env.DB.prepare("ALTER TABLE support_tickets ADD COLUMN replied_at TEXT").run();
   if (!names.has("replied_by")) await env.DB.prepare("ALTER TABLE support_tickets ADD COLUMN replied_by TEXT").run();
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS support_ticket_messages (id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL, sender_type TEXT NOT NULL CHECK(sender_type IN ('customer','vendor','admin')), sender_id TEXT, message TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_support_ticket_messages_ticket ON support_ticket_messages(ticket_id, created_at, id)"),
+    env.DB.prepare("INSERT INTO support_ticket_messages (id, ticket_id, sender_type, sender_id, message, created_at) SELECT 'legacy-' || id, id, 'admin', replied_by, admin_reply, COALESCE(replied_at, updated_at, created_at) FROM support_tickets WHERE admin_reply IS NOT NULL AND TRIM(admin_reply) <> '' AND NOT EXISTS (SELECT 1 FROM support_ticket_messages m WHERE m.id = 'legacy-' || support_tickets.id)")
+  ]);
 }
 
 async function ensurePayoutBankTables(env) {
@@ -8865,6 +8870,10 @@ export default {
           FROM support_tickets WHERE user_id = ?
           ORDER BY created_at DESC LIMIT 50
         `).bind(user.id).all();
+        for (const ticket of result.results || []) {
+          const messages = await env.DB.prepare("SELECT id, sender_type, message, created_at FROM support_ticket_messages WHERE ticket_id = ? ORDER BY created_at ASC, id ASC").bind(ticket.id).all();
+          ticket.messages = messages.results || [];
+        }
         return Response.json({ success: true, tickets: result.results }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME customer support ticket list error:", error);
@@ -8924,6 +8933,10 @@ export default {
             WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
             t.created_at DESC LIMIT 200
         `).all();
+        for (const ticket of result.results || []) {
+          const messages = await env.DB.prepare("SELECT id, sender_type, message, created_at FROM support_ticket_messages WHERE ticket_id = ? ORDER BY created_at ASC, id ASC").bind(ticket.id).all();
+          ticket.messages = messages.results || [];
+        }
         return Response.json({ success: true, total: result.results.length, tickets: result.results }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME support tickets error:", error);
@@ -8959,6 +8972,7 @@ export default {
         const details = { subject: ticket.subject, previousStatus: ticket.status, newStatus: status || ticket.status, replySent: adminReply !== null };
         const results = await env.DB.batch([
           env.DB.prepare("UPDATE support_tickets SET status = COALESCE(?, status), admin_reply = COALESCE(?, admin_reply), replied_at = CASE WHEN ? IS NOT NULL THEN CURRENT_TIMESTAMP ELSE replied_at END, replied_by = CASE WHEN ? IS NOT NULL THEN ? ELSE replied_by END, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = ? AND updated_at = ?").bind(status, adminReply, adminReply, adminReply, user.id, id, ticket.status, ticket.updated_at),
+          env.DB.prepare("INSERT INTO support_ticket_messages (id, ticket_id, sender_type, sender_id, message) SELECT ?, ?, 'admin', ?, ? WHERE changes() = 1 AND ? IS NOT NULL").bind(crypto.randomUUID(), id, user.id, adminReply || "", adminReply),
           env.DB.prepare(`
             INSERT INTO admin_audit_logs (id, admin_user_id, action, target_type, target_id, details)
             SELECT ?, ?, ?, 'support_ticket', ?, ?
