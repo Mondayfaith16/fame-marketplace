@@ -2613,6 +2613,10 @@ async function verifyReturnedPayment() {
       if (isEducationPin) await loadExamPinOrders();
       if (isDirectVtu) await loadDirectVtuOrders();
       if (isDirectBill) await loadDirectBillOrders();
+      if (!isEducationPin && !isDirectVtu && !isDirectBill) {
+        await loadOrders();
+        await loadTransactions();
+      }
     } else {
       showPaymentNotice(
         result.message || "Payment has not yet been confirmed. Please refresh your order history and check again. Do not pay again until you check the order status.",
