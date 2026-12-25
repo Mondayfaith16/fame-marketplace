@@ -8525,6 +8525,20 @@ export default {
           INSERT INTO support_tickets (id, user_id, subject, message, status, priority)
           VALUES (?, ?, ?, ?, 'open', 'normal')
         `).bind(id, user.id, subject, message).run();
+        try {
+          const admins = await env.DB.prepare(
+            "SELECT id FROM users WHERE account_type = 'admin' AND status = 'active'"
+          ).all();
+          for (const admin of (admins.results || [])) {
+            await createFameNotification(env, admin.id,
+              "support_ticket_new",
+              "New FAME support request",
+              (user.account_type === "vendor" ? "A vendor" : "A customer") + " submitted: " + subject,
+              id);
+          }
+        } catch (notificationError) {
+          console.error("FAME new support ticket admin notification error; ticket remains saved:", notificationError);
+        }
         return Response.json({ success: true, message: "Your support request has been submitted.", ticketId: id }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME customer support ticket create error:", error);
