@@ -7736,11 +7736,22 @@ export default {
         const ref="FAME-BILL-PAY-"+crypto.randomUUID();
         const reserve=await env.DB.prepare("UPDATE fame_direct_bill_orders SET payment_reference=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND status='pending_payment' AND payment_reference IS NULL").bind(ref,order.id,user.id).run();
         if(Number(reserve.meta?.changes||0)!==1) return jsonError("A payment attempt already exists.",409);
-        const response=await fetch("https://api.flutterwave.com/v3/payments",{method:"POST",headers:{Authorization:"Bearer "+env.FLW_SECRET_KEY,"Content-Type":"application/json"},body:JSON.stringify({tx_ref:ref,amount:Number(order.amount_kobo)/100,currency:"NGN",redirect_url:url.origin+"/customer.html?payment=return",customer:{email:customer.email,name:customer.full_name,phonenumber:customer.phone||undefined},customizations:{title:"FAME",description:"FAME electricity or cable TV payment"}})});
+        let response;
+        try {
+          response=await fetch("https://api.flutterwave.com/v3/payments",{method:"POST",headers:{Authorization:"Bearer "+env.FLW_SECRET_KEY,"Content-Type":"application/json"},body:JSON.stringify({tx_ref:ref,amount:Number(order.amount_kobo)/100,currency:"NGN",redirect_url:url.origin+"/customer.html?payment=return",customer:{email:customer.email,name:customer.full_name,phonenumber:customer.phone||undefined},customizations:{title:"FAME",description:"FAME electricity or cable TV payment"}})});
+        } catch(providerError) {
+          console.error("FAME bill checkout connection error; provider outcome is uncertain:",providerError);
+          return jsonError("We could not confirm whether Flutterwave created checkout. This bill payment remains locked to prevent a duplicate charge. Please contact FAME support for reconciliation.",502);
+        }
         const payload=await response.json().catch(()=>({}));
         if(!response.ok || payload.status!=="success" || typeof payload.data?.link!=="string" || !payload.data.link.startsWith("https://")){
-          await env.DB.prepare("UPDATE fame_direct_bill_orders SET payment_reference=NULL WHERE id=? AND payment_reference=? AND status='pending_payment'").bind(order.id,ref).run();
-          return jsonError("Flutterwave could not create checkout. Please try again.",502);
+          console.error("FAME bill checkout response was not usable:",{status:response.status,providerMessage:payload?.message});
+          const definitiveRejection=response.status>=400 && response.status<500 && payload.status!=="success";
+          if(definitiveRejection) {
+            await env.DB.prepare("UPDATE fame_direct_bill_orders SET payment_reference=NULL WHERE id=? AND payment_reference=? AND status='pending_payment'").bind(order.id,ref).run();
+            return jsonError("Flutterwave rejected the bill payment request. Please review the details and try again.",502);
+          }
+          return jsonError("Flutterwave's response did not confirm whether checkout was created. This bill payment remains locked to prevent a duplicate charge. Please contact FAME support for reconciliation.",502);
         }
         return Response.json({success:true,checkoutUrl:payload.data.link,paymentReference:ref},{headers:privateHeaders()});
       }catch(error){
