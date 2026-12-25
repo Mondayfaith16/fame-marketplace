@@ -7844,8 +7844,11 @@ export default {
         try{
           const sr=await fetch(supplierUrl,{method:"POST",headers:{Authorization:"Bearer "+env.VTUAGENT_API_KEY,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(supplierPayload)});
           const result=await sr.json().catch(()=>({}));
-          if((sr.ok||sr.status===202) && result.status==="successful"){
-            await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='successful',supplier_transaction_id=?,supplier_result=?,fulfilled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(String(result.reference||order.supplier_request_ref),JSON.stringify(result.data||{}).slice(0,4000),order.id).run();
+          if((sr.ok||sr.status===202) && result.status==="successful" && result.reference===order.supplier_request_ref){
+            await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='successful',supplier_transaction_id=?,supplier_result=?,fulfilled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(result.reference,JSON.stringify(result.data||{}).slice(0,4000),order.id).run();
+          }else if((sr.ok||sr.status===202) && result.status==="successful"){
+            console.error("FAME bill purchase supplier reference missing or mismatched:",order.id);
+            // Keep processing until the original request reference can be reconciled.
           }else if(sr.status===202 || result.status==="pending"){
             // Pending electricity/cable purchases are reconciled by the status route.
           }else if(sr.status===424 || result.status==="failed"){
@@ -7877,8 +7880,11 @@ export default {
           console.error("FAME bill status supplier reference mismatch:",order.id);
           return jsonError("The supplier returned a different order reference. The bill order remains processing for review.",502);
         }
-        if((response.ok||response.status===202) && result.status==="successful"){
-          await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='successful',supplier_transaction_id=?,supplier_result=?,fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP,failure_reason=NULL WHERE id=? AND status='processing'").bind(String(result.reference||order.supplier_request_ref),JSON.stringify(result.data||{}).slice(0,4000),order.id).run();
+        if((response.ok||response.status===202) && result.status==="successful" && result.reference===order.supplier_request_ref){
+          await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='successful',supplier_transaction_id=?,supplier_result=?,fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP,failure_reason=NULL WHERE id=? AND status='processing'").bind(result.reference,JSON.stringify(result.data||{}).slice(0,4000),order.id).run();
+        }else if((response.ok||response.status===202) && result.status==="successful"){
+          console.error("FAME bill status supplier reference missing or mismatched:",order.id);
+          return jsonError("The supplier's success response could not be matched to this bill order. It remains processing for review.",502);
         }else if(response.status===424 || result.status==="failed"){
           await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(String(result.message||"Supplier bill purchase failed; refund review required.").slice(0,500),order.id).run();
         }
