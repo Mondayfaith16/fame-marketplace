@@ -241,6 +241,13 @@ th,td{padding:14px 12px;line-height:1.5}
       <p id="referralAdminMessage" class="muted" role="status">Referral records have not been loaded.</p>
       <div class="table-wrap"><table id="referralTable"><thead><tr><th>Referrer</th><th>Referrer Type</th><th>Referral Code</th><th>Invited Account</th><th>Account Type</th><th>Account Status</th><th>Vendor Verification</th><th>Referral Status</th><th>Joined</th><th>Qualified</th></tr></thead><tbody><tr><td colspan="10">Load referral records.</td></tr></tbody></table></div>
     </div>
+    <div class="panel">
+      <h2>Referral Reward Integrity</h2>
+      <p class="muted">Read-only check for missing or incorrect rewards on qualified referrals, rewards attached to unqualified referrals, and mismatches with successful wallet ledger entries.</p>
+      <div class="toolbar"><button type="button" onclick="runReferralIntegrityCheck()">Run referral reward check</button></div>
+      <p id="referralIntegrityMessage" class="notice">Run the check to inspect referral reward records.</p>
+      <div class="table-wrap"><table id="referralIntegrityTable"><thead><tr><th>Referral</th><th>Status</th><th>Referred Type</th><th>Reward Records</th><th>Referrer Rewards</th><th>Welcome Rewards</th><th>Ledger Issues</th><th>Review Reason</th></tr></thead><tbody><tr><td colspan="8">Not checked yet.</td></tr></tbody></table></div>
+    </div>
   </section>
 
   <section id="products" class="section">
@@ -849,7 +856,7 @@ function nav(section, updateUrl=true){
   const loaders={
     customers:loadCustomers,
     vendors:loadVendors,
-    referrals:loadReferrals,
+    referrals:()=>{loadReferrals();runReferralIntegrityCheck();},
     products:loadProducts,
     transactions:loadTransactions,
     directVtu:loadDirectVtuOrders,
@@ -919,6 +926,31 @@ async function loadReferrals(){
   }catch(error){
     if(message)message.textContent=error.message||"Unable to load referral records.";
     setRows("referralTable","");
+  }
+}
+
+async function runReferralIntegrityCheck(){
+  const message=$("referralIntegrityMessage");
+  if(message)message.textContent="Checking referral rewards and wallet ledger records...";
+  if(message)message.className="notice";
+  setRows("referralIntegrityTable",'<tr><td colspan="8">Checking...</td></tr>');
+  try{
+    const d=await api("/api/admin/referrals/integrity");
+    const issues=d.issues||[];
+    setRows("referralIntegrityTable",issues.map(x=>`<tr>
+      <td>${esc(x.referral_id)}</td><td>${statusBadge(x.referral_status)}</td>
+      <td>${esc(x.referred_type)}</td><td>${esc(x.reward_count)}</td>
+      <td>${esc(x.referrer_count)} · ${money(x.referrer_amount||0)}</td>
+      <td>${esc(x.welcome_count)} · ${money(x.welcome_amount||0)}</td>
+      <td>${esc(x.ledger_issue_count)}</td><td>${esc(x.review_reason)}</td></tr>`).join("")||'<tr><td colspan="8">No referral reward mismatches found in the returned records.</td></tr>');
+    if(message)message.textContent=issues.length
+      ? "Review required: "+Number(d.issueCount||issues.length)+" referral reward issue(s) returned. No records were changed."
+      : "No referral reward mismatches found in the returned records. No records were changed.";
+    if(message)message.className=issues.length?"notice":"notice success";
+  }catch(error){
+    if(message)message.textContent=error.message||"Unable to run the referral reward reconciliation check.";
+    if(message)message.className="notice";
+    setRows("referralIntegrityTable",'<tr><td colspan="8">Unable to load the report.</td></tr>');
   }
 }
 
