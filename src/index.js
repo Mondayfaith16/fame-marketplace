@@ -993,8 +993,13 @@ export default {
         await ensurePosAgentApplicationsTable(env);
         const result=await env.DB.prepare(`
           UPDATE fame_pos_agent_applications SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP
-          WHERE id=? AND status IN ('submitted','reviewing','awaiting_customer','shortlisted')
-        `).bind(status,note||null,applicationId).run();
+          WHERE id=? AND (
+            (status='submitted' AND ? IN ('reviewing','awaiting_customer','shortlisted','declined')) OR
+            (status='reviewing' AND ? IN ('awaiting_customer','shortlisted','declined')) OR
+            (status='awaiting_customer' AND ? IN ('reviewing','shortlisted','declined')) OR
+            (status='shortlisted' AND ? IN ('declined','closed'))
+          )
+        `).bind(status,note||null,applicationId,status,status,status,status).run();
         if(Number(result?.meta?.changes||0)!==1)return jsonError("Application not found or no longer eligible for this update.",404);
         await auditInsert(env,adminUser.id,"pos_agent_application_status_updated","pos_agent_application",applicationId,{status,adminNote:note}).run();
         return Response.json({success:true,message:"Agent-service application review updated. No provider access or financial service was activated."},{headers:privateHeaders()});
@@ -1102,8 +1107,12 @@ export default {
         await ensureAirtimeCashRequestsTable(env);
         const result = await env.DB.prepare(`
           UPDATE fame_airtime_cash_requests SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP
-          WHERE id=? AND status IN ('submitted','reviewing','awaiting_customer')
-        `).bind(status,note || null,requestId).run();
+          WHERE id=? AND (
+            (status='submitted' AND ? IN ('reviewing','awaiting_customer','declined')) OR
+            (status='reviewing' AND ? IN ('awaiting_customer','declined','closed')) OR
+            (status='awaiting_customer' AND ? IN ('reviewing','declined','closed'))
+          )
+        `).bind(status,note || null,requestId,status,status,status).run();
         if (Number(result?.meta?.changes || 0) !== 1) return jsonError("Request not found or no longer eligible for this update.",404);
         await auditInsert(env,admin.id,"airtime_cash_request_status_updated","airtime_cash_request",requestId,{status,adminNote:note}).run();
         return Response.json({success:true,message:"Airtime-to-cash enquiry review updated. No transfer or wallet credit was made."},{headers:privateHeaders()});
