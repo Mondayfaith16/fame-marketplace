@@ -2584,25 +2584,30 @@ export default {
             })
           });
         } catch (providerError) {
-          console.error("FAME direct VTU Flutterwave connection error:", providerError);
-          await env.DB.prepare(`
-            UPDATE fame_direct_vtu_orders
-            SET payment_reference = NULL, updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'
-          `).bind(order.id, user.id, paymentReference).run();
-          return jsonError("Unable to connect to the payment service. Please try again.", 502);
+          console.error("FAME direct VTU Flutterwave connection error; provider outcome is uncertain:", providerError);
+          return jsonError("We could not confirm whether Flutterwave created your checkout. This order remains locked to prevent a duplicate charge. Please contact FAME support for reconciliation.", 502);
         }
         const providerData = await providerResponse.json().catch(() => ({}));
         const checkoutUrl = providerData?.data?.link;
         if (!providerResponse.ok || providerData.status !== "success" ||
             typeof checkoutUrl !== "string" || !checkoutUrl.startsWith("https://")) {
-          console.error("FAME direct VTU checkout rejected:", providerData?.message || providerResponse.status);
-          await env.DB.prepare(`
-            UPDATE fame_direct_vtu_orders
-            SET payment_reference = NULL, updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'
-          `).bind(order.id, user.id, paymentReference).run();
-          return jsonError("The payment service could not create checkout. Please try again.", 502);
+          console.error("FAME direct VTU checkout response was not usable:", {
+            status: providerResponse.status,
+            providerMessage: providerData?.message
+          });
+          const definitiveRejection =
+            providerResponse.status >= 400 &&
+            providerResponse.status < 500 &&
+            providerData.status !== "success";
+          if (definitiveRejection) {
+            await env.DB.prepare(`
+              UPDATE fame_direct_vtu_orders
+              SET payment_reference = NULL, updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'
+            `).bind(order.id, user.id, paymentReference).run();
+            return jsonError("Flutterwave rejected the payment request. Please review the details and try again.", 502);
+          }
+          return jsonError("Flutterwave's response did not confirm whether checkout was created. This order remains locked to prevent a duplicate charge. Please contact FAME support for reconciliation.", 502);
         }
         return Response.json({
           success: true,
