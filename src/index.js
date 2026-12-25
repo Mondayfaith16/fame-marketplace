@@ -1405,7 +1405,7 @@ export default {
           .filter(plan => plan && plan.is_active === true && typeof plan.plan_id === "string" && plan.plan_id)
           .map(plan => ({
             planId: plan.plan_id,
-            network: String(plan.network || "").trim(),
+            network: String(plan.network || "").trim().toLowerCase().replace(/^9[\s-]*mobile$/, "etisalat"),
             name: String(plan.name || "").trim(),
             planName: String(plan.plan_name || "").trim(),
             priceNaira: Number(plan.price),
@@ -1474,7 +1474,7 @@ export default {
         const upstream = await fetch("https://api.vtuagent.com/v1/data/plans", { headers: { Authorization: `Bearer ${env.VTUAGENT_API_KEY}`, Accept: "application/json" } });
         const payload = await upstream.json().catch(() => ({}));
         if (!upstream.ok || payload?.status !== "success" || !Array.isArray(payload?.data)) return jsonError("VTUAgent could not return the live data catalogue. Please try again.", 502);
-        const plans = payload.data.filter(p => p && p.is_active === true && typeof p.plan_id === "string" && p.plan_id).map(p => ({ planId:p.plan_id, network:String(p.network||"").trim(), name:String(p.name||"").trim(), planName:String(p.plan_name||"").trim(), supplierPriceKobo:Math.round(Number(p.price)*100), validity:String(p.validity||"").trim() })).filter(p => p.network && p.planName && Number.isSafeInteger(p.supplierPriceKobo) && p.supplierPriceKobo > 0);
+        const plans = payload.data.filter(p => p && p.is_active === true && typeof p.plan_id === "string" && p.plan_id).map(p => ({ planId:p.plan_id, network:String(p.network||"").trim().toLowerCase().replace(/^9[\s-]*mobile$/,"etisalat"), name:String(p.name||"").trim(), planName:String(p.plan_name||"").trim(), supplierPriceKobo:Math.round(Number(p.price)*100), validity:String(p.validity||"").trim() })).filter(p => p.network && p.planName && Number.isSafeInteger(p.supplierPriceKobo) && p.supplierPriceKobo > 0);
         if (!plans.length) return jsonError("VTUAgent returned no usable active data plans. The existing catalogue has been preserved.", 502);
         // Keep catalogue deactivation and replacement in one atomic D1 batch.
         // If any insert fails, the previous active catalogue remains intact.
