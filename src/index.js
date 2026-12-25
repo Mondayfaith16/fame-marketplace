@@ -2095,15 +2095,33 @@ export default {
           typeof checkoutUrl !== "string" ||
           !checkoutUrl.startsWith("https://")
         ) {
-          console.error("FAME wallet checkout rejected:", providerData?.message);
+          console.error("FAME wallet checkout response was not usable:", {
+            status: providerResponse.status,
+            providerMessage: providerData?.message
+          });
 
-          await env.DB.prepare(`
-            UPDATE wallet_funding_payments
-            SET status = 'failed', updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND status = 'pending'
-          `).bind(paymentId).run();
+          // Only a clear client-side rejection is treated as a definite failure.
+          // Server errors or malformed success responses can hide a checkout that
+          // Flutterwave created, so keep those attempts pending for reconciliation.
+          const definitiveRejection =
+            providerResponse.status >= 400 &&
+            providerResponse.status < 500 &&
+            providerData.status !== "success";
 
-          return jsonError("Flutterwave could not create checkout.", 502);
+          if (definitiveRejection) {
+            await env.DB.prepare(`
+              UPDATE wallet_funding_payments
+              SET status = 'failed', updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND status = 'pending'
+            `).bind(paymentId).run();
+
+            return jsonError("Flutterwave rejected the wallet checkout request. You can correct the details and try again.", 502);
+          }
+
+          return jsonError(
+            "Flutterwave's response did not confirm whether checkout was created. This attempt remains locked to prevent a duplicate charge. Please contact FAME support for reconciliation.",
+            502
+          );
         }
 
         await env.DB.prepare(`
