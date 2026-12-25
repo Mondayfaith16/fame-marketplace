@@ -8774,10 +8774,12 @@ export default {
         if (price <= 0 || price > 100000000) return jsonError("Enter a valid service price greater than zero.");
         const priceKobo = Math.round(price * 100);
         if (!Number.isSafeInteger(priceKobo) || priceKobo <= 0) return jsonError("The service price is not valid.");
-        const vendor = await env.DB.prepare("SELECT id FROM vendors WHERE user_id = ? LIMIT 1").bind(user.id).first();
+        const vendor = await env.DB.prepare("SELECT id, verification_status FROM vendors WHERE user_id = ? LIMIT 1").bind(user.id).first();
         if (!vendor) return jsonError("Your vendor profile was not found.", 404);
+        if (vendor.verification_status !== "verified") return jsonError("Your vendor account must be verified before you can edit submitted services.", 403);
         const result = await env.DB.prepare(`
-          UPDATE vendor_products SET name = ?, category = ?, description = ?, price_kobo = ?
+          UPDATE vendor_products
+          SET name = ?, category = ?, description = ?, price_kobo = ?, status = 'pending'
           WHERE id = ? AND vendor_id = ?
         `).bind(name, category, description || null, priceKobo, id, vendor.id).run();
         if (Number(result.meta?.changes || 0) !== 1) return jsonError("Service not found in your vendor account.", 404);
