@@ -1441,6 +1441,9 @@ async function loadDirectBillOrders(){
       if(order.service_type==="cabletv"){const action=document.createElement("p");action.textContent="Subscription action: "+(order.subscription_type==="change"?"Change package":"Renew current package");card.appendChild(action)}
       const amount=document.createElement("p");amount.textContent="Amount: "+formatNaira(order.amount_kobo);card.appendChild(amount);
       const status=document.createElement("p");status.textContent="Status: "+formatStatus(order.status);card.appendChild(status);
+      if(order.status==="paid"){
+        const pending=document.createElement("p");pending.className="notice";pending.textContent="Payment confirmed. Your order is safely recorded and awaiting supplier fulfilment. Please do not pay again.";card.appendChild(pending);
+      }
       if(order.status==="successful" && order.supplier_result){
         try{const result=typeof order.supplier_result==="string"?JSON.parse(order.supplier_result):order.supplier_result;
           if(result.token){const token=document.createElement("p");token.textContent="Electricity token: "+result.token;card.appendChild(token)}
@@ -1717,6 +1720,9 @@ async function loadDirectVtuOrders(){
       const phone=document.createElement("p");phone.textContent="Recipient: "+order.recipient_phone;card.appendChild(phone);
       const amount=document.createElement("p");amount.textContent="Amount: "+formatNaira(order.amount_kobo);card.appendChild(amount);
       const status=document.createElement("p");status.className="status";status.textContent=formatStatus(order.status);card.appendChild(status);
+      if(order.status==="paid"){
+        const pending=document.createElement("p");pending.className="notice";pending.textContent="Payment confirmed. Your order is safely recorded and awaiting supplier fulfilment. Please do not pay again.";card.appendChild(pending);
+      }
       if(order.status==="processing"){
         const refresh=document.createElement("button");refresh.className="gold-button order-button";refresh.textContent="Refresh Delivery Status";
         refresh.addEventListener("click",async()=>{refresh.disabled=true;refresh.textContent="Checking...";try{await apiRequest("/api/customer/direct-vtu/status",{method:"POST",body:JSON.stringify({orderId:order.id})});await loadDirectVtuOrders()}catch(error){refresh.disabled=false;refresh.textContent="Refresh Delivery Status";message.textContent=error.message||"Unable to refresh delivery status.";message.className="notice error"}});
