@@ -3810,48 +3810,15 @@ export default {
         }
         const isTestPayment = String(env.FLW_SECRET_KEY).startsWith("FLWSECK_TEST-");
 
-        // TEST PAYMENTS: PAYMENT CONFIRMATION ONLY
+        // TEST PAYMENTS MUST NEVER MARK A MARKETPLACE ORDER AS PAID.
+        // Leaving both records untouched prevents vendor fulfilment from treating
+        // a test-mode confirmation as a real customer payment.
         if (isTestPayment) {
-          await env.DB.batch([
-            env.DB.prepare(`
-              UPDATE customer_order_payments
-              SET status = 'successful',
-                  flutterwave_transaction_id = COALESCE(?, flutterwave_transaction_id),
-                  verified_at = CURRENT_TIMESTAMP,
-                  updated_at = CURRENT_TIMESTAMP
-              WHERE id = ? AND user_id = ? AND status IN ('pending', 'successful')
-            `).bind(transactionId, payment.id, user.id),
-
-            env.DB.prepare(`
-              UPDATE customer_orders
-              SET status = 'paid', updated_at = CURRENT_TIMESTAMP
-              WHERE id = ? AND customer_user_id = ? AND status = 'pending_payment'
-                AND EXISTS (
-                  SELECT 1 FROM customer_order_payments
-                  WHERE id = ? AND status = 'successful'
-                )
-            `).bind(payment.customer_order_id, user.id, payment.id)
-          ]);
-
-          const testOrder = await env.DB.prepare(`
-            SELECT o.status, cp.status AS payment_status
-            FROM customer_orders o
-            INNER JOIN customer_order_payments cp ON cp.customer_order_id = o.id
-            WHERE o.id = ? AND cp.id = ?
-            LIMIT 1
-          `).bind(payment.customer_order_id, payment.id).first();
-
-          if (testOrder?.payment_status !== "successful" ||
-              !["paid", "processing", "completed"].includes(testOrder?.status)) {
-            return jsonError("The test payment was verified but the order update could not be confirmed.", 500);
-          }
-
           return Response.json({
-            success: true,
-            paymentStatus: "successful",
-            orderStatus: testOrder.status,
+            success: false,
+            paymentStatus: "test_only",
             testPayment: true,
-            message: "Test payment confirmed. No vendor earnings, FAME commission or customer cashback were created."
+            message: "Test payment verified. No marketplace order was paid and no vendor fulfilment, earnings, commission or cashback was triggered."
           }, { headers: privateHeaders() });
         }
 
