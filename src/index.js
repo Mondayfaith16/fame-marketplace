@@ -8628,6 +8628,15 @@ export default {
         await ensureSupportTicketReplyColumns(env);
         const ticket = await env.DB.prepare("SELECT id, status, subject, updated_at FROM support_tickets WHERE id = ? LIMIT 1").bind(id).first();
         if (!ticket) return jsonError("Support ticket not found.");
+        const ticketTransitions = {
+          open: ["in_progress","resolved","closed"],
+          in_progress: ["open","resolved","closed"],
+          resolved: ["in_progress","closed"],
+          closed: []
+        };
+        if (status !== null && status !== ticket.status && !(ticketTransitions[ticket.status] || []).includes(status)) {
+          return jsonError("This support ticket cannot move from its current status to the selected status.", 409);
+        }
         const details = { subject: ticket.subject, previousStatus: ticket.status, newStatus: status || ticket.status, replySent: adminReply !== null };
         const results = await env.DB.batch([
           env.DB.prepare("UPDATE support_tickets SET status = COALESCE(?, status), admin_reply = COALESCE(?, admin_reply), replied_at = CASE WHEN ? IS NOT NULL THEN CURRENT_TIMESTAMP ELSE replied_at END, replied_by = CASE WHEN ? IS NOT NULL THEN ? ELSE replied_by END, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = ? AND updated_at = ?").bind(status, adminReply, adminReply, adminReply, user.id, id, ticket.status, ticket.updated_at),
