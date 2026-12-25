@@ -8928,6 +8928,7 @@ export default {
     // PUBLIC CUSTOMER AND VENDOR REGISTRATION
     if (path === "/api/register" && method === "POST") {
       try {
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         const data = await request.json();
         const fullName = String(data.fullName || "").trim();
         const email = String(data.email || "").trim().toLowerCase();
