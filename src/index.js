@@ -7975,7 +7975,7 @@ export default {
         if(env.FAME_BILL_PURCHASES_ENABLED!=="true" || !env.VTUAGENT_API_KEY){
           return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment is confirmed. Your bill order is safely recorded and awaiting supplier fulfilment."},{headers:privateHeaders()});
         }
-        const claim=await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='processing',paid_at=COALESCE(paid_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND payment_reference=? AND status=?").bind(order.id,user.id,ref,order.status).run();
+        const claim=await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='processing',paid_at=COALESCE(paid_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND payment_reference=? AND status='paid'").bind(order.id,user.id,ref).run();
         if(Number(claim.meta?.changes||0)!==1){
           const latest=await env.DB.prepare("SELECT status FROM fame_direct_bill_orders WHERE id=?").bind(order.id).first();
           return Response.json({success:true,paymentStatus:"successful",orderStatus:latest?.status||"processing",message:"Payment is confirmed; your bill order is being processed."},{headers:privateHeaders()});
