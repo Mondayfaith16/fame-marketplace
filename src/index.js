@@ -1388,7 +1388,7 @@ export default {
         for (const network of networks) for (const amount of amounts) seed.push(env.DB.prepare("INSERT OR IGNORE INTO fame_airtime_prices (network,amount_naira,supplier_cost_kobo,is_active) VALUES (?,?,?,1)").bind(network,amount,amount*100));
         await env.DB.batch(seed);
         const rows=await env.DB.prepare("SELECT network,amount_naira,supplier_cost_kobo,vendor_price_kobo,customer_price_kobo,is_active,updated_at FROM fame_airtime_prices WHERE is_active=1 ORDER BY CASE network WHEN 'mtn' THEN 1 WHEN 'airtel' THEN 2 WHEN 'glo' THEN 3 ELSE 4 END,amount_naira").all();
-        return Response.json({success:true,prices:rows.results},{headers:privateHeaders()});
+        return Response.json({success:true,prices:user.account_type==="customer"?rows.results.map(({network,amount_naira,customer_price_kobo})=>({network,amount_naira,customer_price_kobo})):rows.results},{headers:privateHeaders()});
       } catch(error) { console.error("FAME airtime pricing load:",error); return jsonError("Unable to load airtime prices.",500); }
     }
     if (path === "/api/admin/vtuagent/airtime-pricing/save" && method === "POST") {
@@ -1461,7 +1461,7 @@ export default {
         if (!user || !["customer","vendor"].includes(user.account_type)) return jsonError("Please sign in to view FAME data prices.", 403);
         await env.DB.prepare(`CREATE TABLE IF NOT EXISTS fame_data_plan_prices (plan_id TEXT PRIMARY KEY, network TEXT NOT NULL, plan_name TEXT NOT NULL, supplier_price_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER, customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
         const result = await env.DB.prepare("SELECT plan_id,network,plan_name,vendor_price_kobo,customer_price_kobo FROM fame_data_plan_prices WHERE is_active=1 AND vendor_price_kobo IS NOT NULL AND customer_price_kobo IS NOT NULL ORDER BY network, plan_name").all();
-        return Response.json({ success:true, plans:result.results }, { headers:privateHeaders() });
+        return Response.json({ success:true, plans:user.account_type==="customer"?result.results.map(({plan_id,network,plan_name,customer_price_kobo})=>({plan_id,network,plan_name,customer_price_kobo})):result.results }, { headers:privateHeaders() });
       } catch (error) { console.error("FAME public data price list error:", error); return jsonError("Unable to load FAME data prices.", 500); }
     }
 
@@ -1541,7 +1541,7 @@ export default {
         if (!user || !["customer","vendor"].includes(user.account_type)) return jsonError("Please sign in to view FAME cable TV prices.", 403);
         await env.DB.prepare("CREATE TABLE IF NOT EXISTS fame_cable_plan_prices (provider TEXT NOT NULL, package_code TEXT NOT NULL, package_name TEXT NOT NULL, supplier_price_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER, customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(provider, package_code))").run();
         const result = await env.DB.prepare("SELECT provider,package_code,package_name,vendor_price_kobo,customer_price_kobo FROM fame_cable_plan_prices WHERE is_active=1 AND vendor_price_kobo IS NOT NULL AND customer_price_kobo IS NOT NULL ORDER BY provider,package_name").all();
-        return Response.json({ success:true, packages:result.results }, { headers:privateHeaders() });
+        return Response.json({ success:true, packages:user.account_type==="customer"?result.results.map(({provider,package_code,package_name,customer_price_kobo})=>({provider,package_code,package_name,customer_price_kobo})):result.results }, { headers:privateHeaders() });
       } catch (error) {
         console.error("FAME cable public price list error:", error);
         return jsonError("Unable to load FAME cable TV prices.", 500);
