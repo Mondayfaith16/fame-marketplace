@@ -4135,16 +4135,32 @@ export default {
         const paymentId = crypto.randomUUID();
         const paymentReference = `FAME-VENDOR-WALLET-${crypto.randomUUID()}`;
 
-        await env.DB.prepare(`
+        const pendingGuard = await env.DB.prepare(`
           INSERT INTO wallet_funding_payments (
             id, user_id, wallet_id, provider,
             payment_reference, amount_kobo, currency, status
           )
-          VALUES (?, ?, ?, 'flutterwave', ?, ?, 'NGN', 'pending')
+          SELECT ?, ?, ?, 'flutterwave', ?, ?, 'NGN', 'pending'
+          WHERE EXISTS (
+            SELECT 1 FROM wallets
+            WHERE id = ? AND user_id = ? AND currency = 'NGN' AND status = 'active'
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM wallet_funding_payments
+            WHERE user_id = ? AND wallet_id = ? AND status = 'pending'
+          )
         `).bind(
           paymentId, user.id, wallet.id,
-          paymentReference, amountKobo
+          paymentReference, amountKobo,
+          wallet.id, user.id, user.id, wallet.id
         ).run();
+
+        if (Number(pendingGuard?.meta?.changes || 0) !== 1) {
+          return jsonError(
+            "Another wallet funding attempt has just been started. Refresh your wallet and reconcile that payment before trying again.",
+            409
+          );
+        }
 
         let providerResponse;
 
@@ -4175,15 +4191,11 @@ export default {
             }
           );
         } catch (providerError) {
-          console.error("FAME wallet checkout connection error:", providerError);
-
-          await env.DB.prepare(`
-            UPDATE wallet_funding_payments
-            SET status = 'failed', updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND status = 'pending'
-          `).bind(paymentId).run();
-
-          return jsonError("Unable to connect to Flutterwave.", 502);
+          console.error("FAME vendor wallet checkout connection error; provider outcome is uncertain:", providerError);
+          return jsonError(
+            "We could not confirm whether Flutterwave created your checkout. This wallet funding attempt remains locked to prevent a duplicate charge. Please contact FAME support for reconciliation.",
+            502
+          );
         }
 
         const providerData = await providerResponse.json().catch(() => ({}));
@@ -4195,15 +4207,30 @@ export default {
           typeof checkoutUrl !== "string" ||
           !checkoutUrl.startsWith("https://")
         ) {
-          console.error("FAME wallet checkout rejected:", providerData?.message);
+          console.error("FAME vendor wallet checkout response was not usable:", {
+            status: providerResponse.status,
+            providerMessage: providerData?.message
+          });
 
-          await env.DB.prepare(`
-            UPDATE wallet_funding_payments
-            SET status = 'failed', updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND status = 'pending'
-          `).bind(paymentId).run();
+          const definitiveRejection =
+            providerResponse.status >= 400 &&
+            providerResponse.status < 500 &&
+            providerData.status !== "success";
 
-          return jsonError("Flutterwave could not create checkout.", 502);
+          if (definitiveRejection) {
+            await env.DB.prepare(`
+              UPDATE wallet_funding_payments
+              SET status = 'failed', updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND status = 'pending'
+            `).bind(paymentId).run();
+
+            return jsonError("Flutterwave rejected the wallet checkout request. Please review the details and try again.", 502);
+          }
+
+          return jsonError(
+            "Flutterwave's response did not confirm whether checkout was created. This wallet funding attempt remains locked to prevent a duplicate charge. Please contact FAME support for reconciliation.",
+            502
+          );
         }
 
         await env.DB.prepare(`
