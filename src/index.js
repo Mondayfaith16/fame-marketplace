@@ -7378,6 +7378,8 @@ export default {
             !order.package_code || !order.supplier_request_ref || order.supplier_request_ref.length > 50 ||
             (order.exam_type === "jamb" && !/^\d{10}$/.test(String(order.profile_id || "")))) {
           await env.DB.prepare("UPDATE fame_education_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing'").bind("Required Exam PIN purchase details are incomplete or invalid. Customer refund review is required.", order.id).run();
+          try { await createFameNotification(env, user.id, "education_pin_refund_required", "Exam PIN purchase needs refund review", "Your payment is confirmed, but required Exam PIN details need review. FAME support must review your refund.", order.id); }
+          catch (notificationError) { console.error("FAME Exam PIN validation-failure notification error:", notificationError); }
           return Response.json({ success: true, paymentStatus: "successful", orderStatus: "refund_required", message: "Payment is confirmed, but the Exam PIN details need review. FAME support will review your refund." }, { headers: privateHeaders() });
         }
         try {
@@ -7391,6 +7393,8 @@ export default {
           if (!catalogueResponse.ok || catalogue.status !== "successful" || !Number.isSafeInteger(liveSupplierCostKobo) ||
               liveSupplierCostKobo <= 0 || liveSupplierCostKobo !== Number(order.supplier_cost_kobo)) {
             await env.DB.prepare("UPDATE fame_education_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing'").bind("Supplier package is unavailable or its cost changed after order creation. Customer refund review is required.", order.id).run();
+            try { await createFameNotification(env, user.id, "education_pin_refund_required", "Exam PIN purchase needs refund review", "Your payment is confirmed, but the supplier package is unavailable or its cost changed. FAME support must review your refund.", order.id); }
+            catch (notificationError) { console.error("FAME Exam PIN package-failure notification error:", notificationError); }
             return Response.json({ success: true, paymentStatus: "successful", orderStatus: "refund_required", message: "The supplier package is unavailable or its cost changed. FAME support must review your refund." }, { headers: privateHeaders() });
           }
           const supplierPayload = {
