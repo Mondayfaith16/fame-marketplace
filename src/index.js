@@ -844,15 +844,20 @@ export default {
         const requestId = String(data.requestId || "").trim();
         const status = String(data.status || "").toLowerCase();
         const note = String(data.adminNote || "").trim();
-        const allowed = ["reviewing","awaiting_customer","accepted","rejected","completed"];
+        // Review only: do not mark a request completed until card delivery or settlement exists.
+        const allowed = ["reviewing","awaiting_customer","accepted","rejected"];
         if (!requestId || requestId.length > 150) return jsonError("A valid gift card request ID is required.");
         if (!allowed.includes(status)) return jsonError("Choose a valid review status.");
         if (note.length > 1000) return jsonError("Admin note is too long.");
         await ensureGiftCardRequestsTable(env);
         const result = await env.DB.prepare(`
           UPDATE fame_gift_card_requests SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP
-          WHERE id=? AND status IN ('submitted','reviewing','awaiting_customer','accepted')
-        `).bind(status,note || null,requestId).run();
+          WHERE id=? AND (
+            (status='submitted' AND ? IN ('reviewing','awaiting_customer','rejected')) OR
+            (status='reviewing' AND ? IN ('awaiting_customer','accepted','rejected')) OR
+            (status='awaiting_customer' AND ? IN ('reviewing','accepted','rejected'))
+          )
+        `).bind(status,note || null,requestId,status,status,status).run();
         if (Number(result?.meta?.changes || 0) !== 1) return jsonError("Request not found or no longer eligible for this update.",404);
         await auditInsert(env,admin.id,"gift_card_request_status_updated","gift_card_request",requestId,{status,adminNote:note}).run();
         return Response.json({success:true,message:"Gift card request review updated."},{headers:privateHeaders()});
