@@ -1967,7 +1967,7 @@ async function loadAdminNotifications(){
     const d=await api("/api/account/notifications");
     const items=Array.isArray(d.notifications)?d.notifications:[];
     summary.textContent=String(Number(d.unreadCount||0))+" unread notification(s).";
-    list.innerHTML=items.length?items.map(x=>"<div class=\"panel\"><strong>"+esc(x.title)+"</strong><p>"+esc(x.message)+"</p><small>"+esc(x.created_at||"")+"</small>"+(x.read_at?"":" <button type=\"button\" onclick=\"markAdminNotificationRead(\'"+esc(x.id)+"\')\">Mark Read</button>")+"</div>").join(""):"<p class=\"muted\">No notifications yet.</p>";
+    list.innerHTML=items.length?items.map(x=>"<div class=\"panel\"><strong>"+esc(x.title)+"</strong><p>"+esc(x.message)+"</p><small>"+esc(x.created_at||"")+"</small>"+(x.read_at?"":" <button type=\"button\" onclick=\"markAdminNotificationRead('"+esc(x.id)+"')\">Mark Read</button>")+"</div>").join(""):"<p class=\"muted\">No notifications yet.</p>";
   }catch(e){summary.textContent=e.message||"Unable to load admin notifications.";}
 }
 
