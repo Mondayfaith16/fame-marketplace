@@ -535,21 +535,18 @@ async function ensureFameNotificationTables(env) {
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_notifications_user_created ON fame_notifications(user_id, created_at DESC)"),
-    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_notifications_user_unread ON fame_notifications(user_id, read_at, created_at DESC)")
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_notifications_user_unread ON fame_notifications(user_id, read_at, created_at DESC)"),
+    env.DB.prepare("DELETE FROM fame_notifications WHERE rowid NOT IN (SELECT MIN(rowid) FROM fame_notifications GROUP BY user_id, notification_type, COALESCE(reference_id, ''))"),
+    env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_notifications_dedupe ON fame_notifications(user_id, notification_type, COALESCE(reference_id, ''))")
   ]);
 }
 async function createFameNotification(env, userId, type, title, message, referenceId) {
   if (!userId || !type || !title || !message) return;
   await ensureFameNotificationTables(env);
   await env.DB.prepare(`
-    INSERT INTO fame_notifications (id, user_id, notification_type, title, message, reference_id)
-    SELECT ?, ?, ?, ?, ?, ?
-    WHERE NOT EXISTS (
-      SELECT 1 FROM fame_notifications
-      WHERE user_id = ? AND notification_type = ? AND reference_id = ?
-    )
-  `).bind(crypto.randomUUID(), userId, type, title, message, referenceId || null,
-    userId, type, referenceId || "").run();
+    INSERT OR IGNORE INTO fame_notifications (id, user_id, notification_type, title, message, reference_id)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).bind(crypto.randomUUID(), userId, type, title, message, referenceId || null).run();
 }
 
 async function ensureSupportTicketReplyColumns(env) {
