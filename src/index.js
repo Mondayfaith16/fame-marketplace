@@ -7361,11 +7361,6 @@ export default {
           console.error("FAME education status reference mismatch:", order.id);
           return jsonError("The supplier returned a mismatched transaction reference. The order remains processing.", 502);
         }
-        if ((response.ok || response.status === 202) && result.status === "successful" &&
-            result.reference && result.reference !== order.supplier_request_ref) {
-          console.error("FAME education status supplier reference mismatch:", order.id);
-          return jsonError("The supplier returned a different order reference. Your order remains processing for review.", 502);
-        }
         if ((response.ok || response.status === 202) && result.status === "successful") {
           const supplierAmountKobo = Math.round(Number(result.data?.amount) * 100);
           const pins = Array.isArray(result.data?.pins) ? result.data.pins : [];
@@ -7373,7 +7368,11 @@ export default {
             pin && typeof pin.pin === "string" && pin.pin.trim().length >= 4 && pin.pin.trim().length <= 120 &&
             (pin.serial_number === undefined || (typeof pin.serial_number === "string" && pin.serial_number.length <= 120))
           );
-          if (!Number.isSafeInteger(supplierAmountKobo) || supplierAmountKobo !== Number(order.supplier_cost_kobo) || result.data?.transaction_type && result.data.transaction_type !== "EDUCATION" || !validPins) {
+          if (result.reference !== order.supplier_request_ref ||
+              !Number.isSafeInteger(supplierAmountKobo) || supplierAmountKobo !== Number(order.supplier_cost_kobo) ||
+              result.data?.transaction_type !== "EDUCATION" ||
+              result.data?.exam_type !== order.exam_type ||
+              result.data?.package_code !== order.package_code || !validPins) {
             console.error("FAME education status result failed validation:", order.id);
             return jsonError("The supplier has not returned a complete, matching Exam PIN result. The order remains processing for review.", 502);
           }
