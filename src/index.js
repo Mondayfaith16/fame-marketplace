@@ -3638,13 +3638,29 @@ export default {
         const checkoutUrl = providerData?.data?.link;
         if (!providerResponse.ok || providerData.status !== "success" ||
             typeof checkoutUrl !== "string" || !checkoutUrl.startsWith("https://")) {
-          console.error("FAME Flutterwave checkout rejected:", providerData?.message || providerResponse.status);
-          await env.DB.prepare(`
-            UPDATE customer_order_payments
-            SET status = 'failed', updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND status = 'pending'
-          `).bind(paymentId).run();
-          return jsonError("The payment service could not create checkout. Please try again.", 502);
+          console.error("FAME Flutterwave marketplace checkout response was not usable:", {
+            status: providerResponse.status,
+            providerMessage: providerData?.message
+          });
+
+          const definitiveRejection =
+            providerResponse.status >= 400 &&
+            providerResponse.status < 500 &&
+            providerData.status !== "success";
+
+          if (definitiveRejection) {
+            await env.DB.prepare(`
+              UPDATE customer_order_payments
+              SET status = 'failed', updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND status = 'pending'
+            `).bind(paymentId).run();
+            return jsonError("Flutterwave rejected the marketplace checkout request. Please review the payment details and try again.", 502);
+          }
+
+          return jsonError(
+            "Flutterwave's response did not confirm whether checkout was created. This payment remains pending to prevent a duplicate charge. Please contact FAME support for reconciliation.",
+            502
+          );
         }
         await env.DB.prepare(`
           UPDATE customer_order_payments
