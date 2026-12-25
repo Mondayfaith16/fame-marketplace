@@ -7846,11 +7846,21 @@ export default {
           const verification=await vr.json().catch(()=>({}));
           const paid=verification?.data;
           if(!vr.ok || verification.status!=="success" || !paid) return jsonError("Payment verification is not available yet. Please try again.",502);
-          if(paid.status!=="successful" || paid.tx_ref!==ref || String(paid.currency||"").toUpperCase()!=="NGN" || Math.round(Number(paid.amount)*100)!==Number(order.amount_kobo)) return Response.json({success:false,paymentStatus:"pending",message:"The exact payment has not yet been confirmed."},{status:202,headers:privateHeaders()});
+          const expectedAmountKobo=Number(order.amount_kobo);
+          const receivedAmount=Number(paid.amount);
+          if(paid.status!=="successful" || paid.tx_ref!==ref || String(paid.currency||"").toUpperCase()!=="NGN" ||
+             !Number.isSafeInteger(expectedAmountKobo) || expectedAmountKobo<=0 ||
+             !Number.isFinite(receivedAmount) || Math.round(receivedAmount*100)!==expectedAmountKobo)
+            return Response.json({success:false,paymentStatus:"pending",message:"The exact payment has not yet been confirmed."},{status:202,headers:privateHeaders()});
           if(String(env.FLW_SECRET_KEY).startsWith("FLWSECK_TEST-")) return Response.json({success:false,paymentStatus:"test_only",testPayment:true,message:"Test payment verified. No electricity or cable supplier order was submitted."},{headers:privateHeaders()});
           if(env.FAME_BILL_PURCHASES_ENABLED!=="true" || !env.VTUAGENT_API_KEY){
-            await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='paid',paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND payment_reference=? AND status='pending_payment'").bind(order.id,user.id,ref).run();
-            return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment is confirmed. Your bill order is safely recorded and awaiting supplier fulfilment."},{headers:privateHeaders()});
+            const recorded=await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='paid',paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND payment_reference=? AND status='pending_payment'").bind(order.id,user.id,ref).run();
+            const latest=await env.DB.prepare("SELECT status FROM fame_direct_bill_orders WHERE id=? AND user_id=?").bind(order.id,user.id).first();
+            if(!["paid","processing","successful","refund_required","refunded"].includes(latest?.status))
+              return jsonError("Payment was verified, but FAME could not safely record the bill order. Please contact support before paying again.",500);
+            if(Number(recorded.meta?.changes||0)!==1 && latest.status==="pending_payment")
+              return jsonError("Payment was verified, but the bill order update needs support review. Please do not pay again.",500);
+            return Response.json({success:true,paymentStatus:"successful",orderStatus:latest.status,deliveryStatus:latest.status==="paid"?"awaiting_fulfilment":undefined,message:"Payment is confirmed. Your bill order is safely recorded."},{headers:privateHeaders()});
           }
         }
         if(env.FAME_BILL_PURCHASES_ENABLED!=="true" || !env.VTUAGENT_API_KEY){
