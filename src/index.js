@@ -2027,15 +2027,14 @@ export default {
             }
           );
         } catch (providerError) {
-          console.error("FAME wallet checkout connection error:", providerError);
-
-          await env.DB.prepare(`
-            UPDATE wallet_funding_payments
-            SET status = 'failed', updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND status = 'pending'
-          `).bind(paymentId).run();
-
-          return jsonError("Unable to connect to Flutterwave.", 502);
+          console.error("FAME wallet checkout connection error; provider outcome is uncertain:", providerError);
+          // Flutterwave may have created the checkout even if FAME did not receive
+          // its response. Keep this payment pending so another charge cannot be
+          // started while the original provider outcome is uncertain.
+          return jsonError(
+            "We could not confirm whether Flutterwave created your checkout. This wallet funding attempt is temporarily locked to prevent a duplicate charge. Please contact FAME support before trying again.",
+            502
+          );
         }
 
         const providerData = await providerResponse.json().catch(() => ({}));
