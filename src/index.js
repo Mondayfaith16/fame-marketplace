@@ -7668,21 +7668,21 @@ export default {
         const user=await getSessionUser(request,env);
         if(!user || user.account_type!=="customer") return jsonError("Customer access required.",403);
         if(!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
-        if(!env.FLW_SECRET_KEY || !env.VTUAGENT_API_KEY) return jsonError("Payment or supplier service is not configured.",503);
+        if(!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured.",503);
         const data=await request.json().catch(()=>({}));
         const ref=String(data.tx_ref||"").trim();
         if(!ref.startsWith("FAME-BILL-PAY-")) return jsonError("Invalid bill payment reference.");
         const order=await env.DB.prepare("SELECT * FROM fame_direct_bill_orders WHERE payment_reference=? AND user_id=? LIMIT 1").bind(ref,user.id).first();
         if(!order) return jsonError("Bill payment not found.",404);
         if(order.status==="successful" || order.status==="refund_required" || order.status==="refunded") return Response.json({success:true,paymentStatus:"successful",orderStatus:order.status,message:"This bill order has already been processed."},{headers:privateHeaders()});
-        if(order.status==="paid" && env.FAME_BILL_PURCHASES_ENABLED!=="true") return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment is confirmed. Your bill order is safely recorded and awaiting supplier fulfilment."},{headers:privateHeaders()});
+        if(order.status==="paid" && (env.FAME_BILL_PURCHASES_ENABLED!=="true" || !env.VTUAGENT_API_KEY)) return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment is confirmed. Your bill order is safely recorded and awaiting supplier fulfilment."},{headers:privateHeaders()});
         if(order.status!=="pending_payment") return jsonError("This bill order cannot be paid in its current state.",409);
         const vr=await fetch("https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref="+encodeURIComponent(ref),{headers:{Authorization:"Bearer "+env.FLW_SECRET_KEY,Accept:"application/json"}});
         const verification=await vr.json().catch(()=>({}));
         const paid=verification?.data;
         if(!vr.ok || verification.status!=="success" || !paid) return jsonError("Payment verification is not available yet. Please try again.",502);
         if(paid.status!=="successful" || paid.tx_ref!==ref || String(paid.currency||"").toUpperCase()!=="NGN" || Math.round(Number(paid.amount)*100)!==Number(order.amount_kobo)) return Response.json({success:false,paymentStatus:"pending",message:"The exact payment has not yet been confirmed."},{status:202,headers:privateHeaders()});
-        if(env.FAME_BILL_PURCHASES_ENABLED!=="true"){
+        if(env.FAME_BILL_PURCHASES_ENABLED!=="true" || !env.VTUAGENT_API_KEY){
           await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='paid',paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND payment_reference=? AND status='pending_payment'").bind(order.id,user.id,ref).run();
           return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment is confirmed. Your bill order is safely recorded and awaiting supplier fulfilment."},{headers:privateHeaders()});
         }
