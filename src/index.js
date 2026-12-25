@@ -8801,13 +8801,18 @@ export default {
         if (price <= 0 || price > 100000000) return jsonError("Enter a valid service price greater than zero.");
         const priceKobo = Math.round(price * 100);
         if (!Number.isSafeInteger(priceKobo) || priceKobo <= 0) return jsonError("The service price is not valid.");
-        const vendor = await env.DB.prepare("SELECT id, verification_status FROM vendors WHERE user_id = ? LIMIT 1").bind(user.id).first();
-        if (!vendor) return jsonError("Your vendor profile was not found.", 404);
+        const vendor = await env.DB.prepare("SELECT v.id, v.verification_status FROM vendors v INNER JOIN users u ON u.id=v.user_id WHERE v.user_id=? AND u.status='active' LIMIT 1").bind(user.id).first();
+        if (!vendor) return jsonError("Your active vendor profile was not found.", 404);
         if (vendor.verification_status !== "verified") return jsonError("Your vendor account must be verified before you can edit submitted services.", 403);
+        const existing = await env.DB.prepare("SELECT id,status FROM vendor_products WHERE id=? AND vendor_id=? LIMIT 1").bind(id,vendor.id).first();
+        if (!existing) return jsonError("Service not found in your vendor account.",404);
+        if (!["active","inactive"].includes(existing.status)) return jsonError("Only approved services can be edited.",409);
+        const rejection = await env.DB.prepare("SELECT id FROM admin_audit_logs WHERE target_type='vendor_product' AND target_id=? AND action='product_rejected' LIMIT 1").bind(id).first();
+        if (rejection) return jsonError("This service was rejected by FAME administration and cannot be edited.",403);
         const result = await env.DB.prepare(`
           UPDATE vendor_products
           SET name = ?, category = ?, description = ?, price_kobo = ?, status = 'pending'
-          WHERE id = ? AND vendor_id = ?
+          WHERE id = ? AND vendor_id = ? AND status IN ('active','inactive')
         `).bind(name, category, description || null, priceKobo, id, vendor.id).run();
         if (Number(result.meta?.changes || 0) !== 1) return jsonError("Service not found in your vendor account.", 404);
         const product = await env.DB.prepare(`
