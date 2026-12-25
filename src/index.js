@@ -1726,7 +1726,10 @@ export default {
         const password = String(data.password || "");
         if (!fullName || !email || !phone || !country || !password) return jsonError("Please complete all required fields.");
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonError("Please enter a valid email address.");
-        if (password.length < 10) return jsonError("Password must contain at least 10 characters.");
+        const phoneDigits = phone.replace(/\D/g, "");
+        if (fullName.length > 150 || email.length > 254 || phone.length > 30 || country.length > 100 ||
+            phoneDigits.length < 7 || phoneDigits.length > 15) return jsonError("Please check your name, phone number and country details.");
+        if (password.length < 10 || password.length > 256) return jsonError("Password must contain between 10 and 256 characters.");
         const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE account_type = 'admin'").first();
         if (Number(count.total) > 0) return jsonError("Platform Owner setup has already been completed.", 409);
 
