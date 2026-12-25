@@ -7075,7 +7075,7 @@ export default {
         if(reference.length<4 || reference.length>150) return jsonError("Enter the actual refund transfer reference.");
         const billColumns=await env.DB.prepare("PRAGMA table_info(fame_direct_bill_orders)").all();
         if(!(billColumns.results||[]).some(column=>column.name==="refund_reference")) await env.DB.prepare("ALTER TABLE fame_direct_bill_orders ADD COLUMN refund_reference TEXT").run();
-        const order=await env.DB.prepare("SELECT id,status,amount_kobo,payment_reference,paid_at FROM fame_direct_bill_orders WHERE id=? LIMIT 1").bind(id).first();
+        const order=await env.DB.prepare("SELECT id,user_id,status,amount_kobo,payment_reference,paid_at FROM fame_direct_bill_orders WHERE id=? LIMIT 1").bind(id).first();
         if(!order) return jsonError("Bill order not found.",404);
         if(order.status!=="refund_required") return jsonError("Only orders marked for refund review can be completed.",409);
         if(!order.payment_reference || !order.paid_at || !Number.isSafeInteger(Number(order.amount_kobo)) || Number(order.amount_kobo)<=0) return jsonError("This order has no confirmed payment record or valid paid amount. Review it before recording a refund.",409);
@@ -7085,6 +7085,11 @@ export default {
           env.DB.prepare("INSERT INTO admin_audit_logs (id,admin_user_id,action,target_type,target_id,details) SELECT ?,?,'direct_bill_refund_completed','direct_bill_order',?,? WHERE changes()=1").bind(crypto.randomUUID(),admin.id,id,details)
         ]);
         if(Number(results?.[0]?.meta?.changes||0)!==1) return jsonError("This refund was already updated. Refresh the order list.",409);
+        try {
+          await createFameNotification(env, order.user_id, "direct_bill_refunded", "Electricity/Cable refund recorded", "FAME has recorded your completed bill-payment refund. Reference: " + reference, id);
+        } catch (notificationError) {
+          console.error("FAME direct bill refund notification error; refund record remains saved:", notificationError);
+        }
         return Response.json({success:true,message:"Refund completion recorded. FAME did not transfer money."},{headers:privateHeaders()});
       }catch(error){
         console.error("FAME direct bill refund record error:",error);
