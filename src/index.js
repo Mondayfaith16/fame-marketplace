@@ -2804,7 +2804,7 @@ export default {
         const productType = String(event.product_type||"").toUpperCase();
         if((productType==="EDUCATION" || eventName.startsWith("education.purchase.")) && eventName.startsWith("education.purchase.")) {
           await ensureEducationOrdersTable(env);
-          const order = await env.DB.prepare("SELECT id, status, supplier_cost_kobo FROM fame_education_orders WHERE supplier_request_ref = ? LIMIT 1").bind(reference).first();
+          const order = await env.DB.prepare("SELECT id, user_id, status, supplier_cost_kobo FROM fame_education_orders WHERE supplier_request_ref = ? LIMIT 1").bind(reference).first();
           if(!order || order.status !== "processing") return new Response("OK", {status:200});
           if(eventStatus==="failed" && eventName.endsWith(".failed")) {
             await env.DB.prepare("UPDATE fame_education_orders SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(String(event.details||"VTUAgent reports the Exam PIN purchase failed. Customer refund review is required.").slice(0,500),order.id).run();
@@ -2815,6 +2815,19 @@ export default {
             if(Number.isSafeInteger(amountKobo) && amountKobo===Number(order.supplier_cost_kobo) && validPins && env.FAME_EDUCATION_ENCRYPTION_KEY) {
               const encrypted=await encryptEducationPayload(env,order.id,{pins:pins.map(pin=>({pin:pin.pin.trim(),...(typeof pin.serial_number==="string"?{serial_number:pin.serial_number}:{})}))});
               await env.DB.prepare("UPDATE fame_education_orders SET status='successful',supplier_transaction_id=?,supplier_platform_reference=?,pin_payload_encrypted=?,fulfilled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,failure_reason=NULL WHERE id=? AND status='processing'").bind(reference,String(event.platform_reference||"").slice(0,150),encrypted,order.id).run();
+            }
+          }
+          const updatedEducationOrder = await env.DB.prepare("SELECT id,user_id,status FROM fame_education_orders WHERE supplier_request_ref = ? LIMIT 1").bind(reference).first();
+          if (updatedEducationOrder?.status === "successful" || updatedEducationOrder?.status === "refund_required") {
+            try {
+              const succeeded = updatedEducationOrder.status === "successful";
+              await createFameNotification(env, updatedEducationOrder.user_id,
+                succeeded ? "education_pin_delivered" : "education_pin_refund_required",
+                succeeded ? "Exam PIN ready" : "Exam PIN purchase needs refund review",
+                succeeded ? "Your Exam PIN is ready in your FAME order history." : "The supplier could not complete your Exam PIN purchase. FAME support must review your refund.",
+                updatedEducationOrder.id);
+            } catch (notificationError) {
+              console.error("FAME Exam PIN webhook notification error:", notificationError);
             }
           }
           return new Response("OK",{status:200});
