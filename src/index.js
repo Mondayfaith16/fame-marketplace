@@ -2810,7 +2810,6 @@ export default {
         const user = await getSessionUser(request, env);
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
-        if (!env.VTUAGENT_API_KEY) return jsonError("Supplier service is not configured.", 503);
         const data = await request.json().catch(() => ({}));
         const orderId = String(data.orderId || "").trim();
         const order = await env.DB.prepare(`
@@ -2821,8 +2820,9 @@ export default {
         `).bind(orderId,user.id).first();
         if (!order) return jsonError("Airtime/Data order not found.",404);
         if (order.status !== "processing") {
-          return Response.json({success:true,orderStatus:order.status,message:"Order status checked."},{headers:privateHeaders()});
+          return Response.json({success:true,orderStatus:order.status,...(order.status === "paid" ? {deliveryStatus:"awaiting_fulfilment"} : {}),message:order.status === "paid" ? "Payment is confirmed. Your order is awaiting supplier fulfilment." : "Order status checked."},{headers:privateHeaders()});
         }
+        if (!env.VTUAGENT_API_KEY) return jsonError("Supplier service is not configured. Your order remains processing and no duplicate purchase was submitted.", 503);
         const supplierResponse = await fetch("https://api.vtuagent.com/v1/transaction/status",{
           method:"POST",
           headers:{"Authorization":`Bearer ${env.VTUAGENT_API_KEY}`,"Content-Type":"application/json","Accept":"application/json"},
@@ -7720,11 +7720,11 @@ export default {
         const user=await getSessionUser(request,env);
         if(!user || user.account_type!=="customer") return jsonError("Customer access required.",403);
         if(!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
-        if(!env.VTUAGENT_API_KEY) return jsonError("Supplier service is not configured.",503);
         const data=await request.json().catch(()=>({}));
         const order=await env.DB.prepare("SELECT id,status,supplier_request_ref FROM fame_direct_bill_orders WHERE id=? AND user_id=? LIMIT 1").bind(String(data.orderId||""),user.id).first();
         if(!order) return jsonError("Bill order not found.",404);
-        if(order.status!=="processing") return Response.json({success:true,orderStatus:order.status},{headers:privateHeaders()});
+        if(order.status!=="processing") return Response.json({success:true,orderStatus:order.status,...(order.status==="paid"?{deliveryStatus:"awaiting_fulfilment",message:"Payment is confirmed. Your bill order is awaiting supplier fulfilment."}:{})},{headers:privateHeaders()});
+        if(!env.VTUAGENT_API_KEY) return jsonError("Supplier service is not configured. Your bill order remains processing and no duplicate purchase was submitted.",503);
         const response=await fetch("https://api.vtuagent.com/v1/transaction/status",{method:"POST",headers:{Authorization:"Bearer "+env.VTUAGENT_API_KEY,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({request_ref:order.supplier_request_ref})});
         const result=await response.json().catch(()=>({}));
         if(result.reference && result.reference !== order.supplier_request_ref){
