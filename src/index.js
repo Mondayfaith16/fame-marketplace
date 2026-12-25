@@ -8123,6 +8123,14 @@ export default {
           env.DB.prepare("INSERT INTO admin_audit_logs (id,admin_user_id,action,target_type,target_id,details) SELECT ?,?,'direct_vtu_refund_completed','direct_vtu_order',?,? WHERE changes()=1").bind(crypto.randomUUID(),admin.id,orderId,details)
         ]);
         if (Number(results?.[0]?.meta?.changes||0)!==1) return jsonError("This refund was already updated. Refresh the order list.",409);
+        try {
+          await createFameNotification(env, order.user_id, "direct_vtu_refunded",
+            "Airtime/Data refund recorded",
+            "FAME has recorded your completed Airtime/Data refund. Reference: " + refundReference,
+            orderId);
+        } catch (notificationError) {
+          console.error("FAME direct VTU refund notification error; refund record remains saved:", notificationError);
+        }
         return Response.json({success:true,message:"Refund completion recorded. No money was transferred by FAME."},{headers:privateHeaders()});
       } catch(error) {
         console.error("FAME direct VTU refund record error:",error);
