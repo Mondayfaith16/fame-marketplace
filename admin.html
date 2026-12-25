@@ -679,6 +679,12 @@ th,td{padding:14px 12px;line-height:1.5}
 
   <section id="tickets" class="section">
     <div class="panel">
+      <h2>Admin Notifications</h2>
+      <p id="adminNotificationSummary" class="muted" role="status">Loading notifications...</p>
+      <div class="toolbar"><button type="button" onclick="loadAdminNotifications()">Refresh Notifications</button><button type="button" onclick="markAllAdminNotificationsRead()">Mark All Read</button></div>
+      <div id="adminNotificationList"></div>
+    </div>
+    <div class="panel">
       <h2>Customer and Vendor Support Requests</h2>
       <div class="toolbar"><input placeholder="Search tickets..." oninput="filterTable('ticketTable',this.value)"><button onclick="loadTickets()">Refresh</button></div>
       <div class="table-wrap"><table id="ticketTable"><thead><tr><th>Account</th><th>Subject</th><th>Message</th><th>Priority</th><th>Status</th><th>Update Status</th><th>Reply to Account</th></tr></thead><tbody></tbody></table></div>
@@ -1954,6 +1960,27 @@ async function reviewWithdrawal(id,decision){
   }catch(e){showMessage(e.message,"error")}
 }
 
+async function loadAdminNotifications(){
+  const summary=$("adminNotificationSummary"), list=$("adminNotificationList");
+  if(!summary||!list)return;
+  try{
+    const d=await api("/api/account/notifications");
+    const items=Array.isArray(d.notifications)?d.notifications:[];
+    summary.textContent=String(Number(d.unreadCount||0))+" unread notification(s).";
+    list.innerHTML=items.length?items.map(x=>"<div class=\"panel\"><strong>"+esc(x.title)+"</strong><p>"+esc(x.message)+"</p><small>"+esc(x.created_at||"")+"</small>"+(x.read_at?"":" <button type=\"button\" onclick=\"markAdminNotificationRead(\'"+esc(x.id)+"\')\">Mark Read</button>")+"</div>").join(""):"<p class=\"muted\">No notifications yet.</p>";
+  }catch(e){summary.textContent=e.message||"Unable to load admin notifications.";}
+}
+
+async function markAdminNotificationRead(id){
+  try{await api("/api/account/notifications/read",{method:"POST",body:JSON.stringify({notificationId:id})});await loadAdminNotifications();}
+  catch(e){showMessage(e.message,"error");}
+}
+
+async function markAllAdminNotificationsRead(){
+  try{await api("/api/account/notifications/read",{method:"POST",body:"{}"});await loadAdminNotifications();}
+  catch(e){showMessage(e.message,"error");}
+}
+
 async function loadTickets(){
   try{
     const d=await api("/api/admin/support-tickets");
@@ -2095,6 +2122,8 @@ async function signOut(){
 loadNigerianBanks();
 loadAdminStats().catch(e=>showMessage(e.message,"error"));
 loadTickets().catch(e=>showMessage(e.message,"error"));
+loadAdminNotifications().catch(e=>showMessage(e.message,"error"));
+setInterval(()=>{loadTickets();loadAdminNotifications();},60000);
 loadSupportTicketIntegrity().catch(e=>showMessage(e.message,"error"));
 if(new URLSearchParams(location.search).get("page")==="settings"){databaseTest();loadPaymentConfig();}
 </script>
