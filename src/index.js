@@ -6439,6 +6439,72 @@ export default {
       }
     }
     // READ-ONLY MARKETPLACE COMMISSION RECONCILIATION
+    if (path === "/api/admin/referrals/integrity" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        const result = await env.DB.prepare(`
+          WITH reward_check AS (
+            SELECT r.id AS referral_id, r.status AS referral_status,
+                   ru.account_type AS referred_type,
+                   COUNT(fr.id) AS reward_count,
+                   SUM(CASE WHEN fr.reward_type = 'referrer' THEN 1 ELSE 0 END) AS referrer_count,
+                   SUM(CASE WHEN fr.reward_type = 'welcome' THEN 1 ELSE 0 END) AS welcome_count,
+                   SUM(CASE WHEN fr.reward_type = 'referrer' THEN fr.amount_kobo ELSE 0 END) AS referrer_amount,
+                   SUM(CASE WHEN fr.reward_type = 'welcome' THEN fr.amount_kobo ELSE 0 END) AS welcome_amount,
+                   SUM(CASE WHEN fr.id IS NOT NULL AND (
+                     SELECT COUNT(*) FROM wallet_transactions wt
+                     WHERE wt.reference = fr.wallet_transaction_reference
+                       AND wt.user_id = fr.user_id
+                       AND wt.transaction_type = 'referral_reward'
+                       AND wt.status = 'successful'
+                       AND wt.amount_kobo = fr.amount_kobo
+                   ) <> 1 THEN 1 ELSE 0 END) AS ledger_issue_count,
+                   SUM(CASE WHEN fr.id IS NOT NULL AND fr.status <> 'credited' THEN 1 ELSE 0 END) AS reversed_count
+            FROM fame_referrals r
+            INNER JOIN users ru ON ru.id = r.referred_user_id
+            LEFT JOIN fame_referral_rewards fr ON fr.referral_id = r.id
+            GROUP BY r.id, r.status, ru.account_type
+          )
+          SELECT *,
+            CASE
+              WHEN referral_status = 'qualified' AND (
+                reward_count <> 2 OR referrer_count <> 1 OR welcome_count <> 1
+                OR referrer_amount <> CASE WHEN referred_type = 'vendor' THEN 100000 ELSE 50000 END
+                OR welcome_amount <> CASE WHEN referred_type = 'vendor' THEN 50000 ELSE 20000 END
+              ) THEN 'Qualified referral has missing, duplicate or incorrect rewards'
+              WHEN referral_status <> 'qualified' AND reward_count > 0
+                THEN 'Unqualified referral has reward records'
+              WHEN ledger_issue_count > 0
+                THEN 'Referral reward does not have exactly one matching successful wallet ledger entry'
+              WHEN reversed_count > 0
+                THEN 'Referral reward is marked reversed and requires review'
+              ELSE 'Review required'
+            END AS review_reason
+          FROM reward_check
+          WHERE
+            (referral_status = 'qualified' AND (
+              reward_count <> 2 OR referrer_count <> 1 OR welcome_count <> 1
+              OR referrer_amount <> CASE WHEN referred_type = 'vendor' THEN 100000 ELSE 50000 END
+              OR welcome_amount <> CASE WHEN referred_type = 'vendor' THEN 50000 ELSE 20000 END
+            ))
+            OR (referral_status <> 'qualified' AND reward_count > 0)
+            OR ledger_issue_count > 0 OR reversed_count > 0
+          ORDER BY referral_id DESC
+          LIMIT 100
+        `).all();
+        return Response.json({
+          success: true,
+          readOnly: true,
+          issues: result.results || [],
+          issueCount: (result.results || []).length,
+          message: "Read-only referral reward reconciliation. No referral, reward or wallet records were changed."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME referral integrity report error:", error);
+        return jsonError("Unable to run the referral reconciliation report. No records were changed.", 500);
+      }
+    }
+
     if (path === "/api/admin/commissions/integrity" && method === "GET") {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
