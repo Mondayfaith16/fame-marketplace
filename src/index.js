@@ -5087,10 +5087,14 @@ export default {
                    ?, 'FAME customer cashback for fulfilled order'
             FROM customer_orders o
             INNER JOIN vendor_products p ON p.id = o.product_id
-            INNER JOIN customer_cashback_rates r
-              ON LOWER(r.service_category) = LOWER(p.category)
+            INNER JOIN (
+              SELECT LOWER(service_category) AS service_category,
+                     MAX(reward_kobo) AS reward_kobo
+              FROM customer_cashback_rates
+              WHERE status = 'active' AND reward_kobo > 0
+              GROUP BY LOWER(service_category)
+            ) r ON r.service_category = LOWER(p.category)
             WHERE o.id = ? AND o.status = 'completed'
-              AND r.status = 'active' AND r.reward_kobo > 0
               AND LOWER(p.category) IN ('airtime', 'data')
               AND EXISTS (
                 SELECT 1 FROM marketplace_service_transactions
@@ -5442,10 +5446,12 @@ export default {
         `).bind(user.id).all();
 
         const rates = await env.DB.prepare(`
-          SELECT service_category, reward_kobo
+          SELECT LOWER(service_category) AS service_category,
+                 MAX(reward_kobo) AS reward_kobo
           FROM customer_cashback_rates
           WHERE status = 'active'
             AND LOWER(service_category) IN ('airtime', 'data')
+          GROUP BY LOWER(service_category)
           ORDER BY service_category ASC
         `).all();
 
