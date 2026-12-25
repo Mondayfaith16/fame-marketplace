@@ -881,7 +881,7 @@ export default {
         const allowedActions = ["buy","sell"];
         const allowedBrands = ["amazon","apple","google-play","steam","playstation","xbox","itunes","other"];
         const regionCurrencies = { us:"USD", uk:"GBP", eu:"EUR", ng:"NGN" };
-        const allowedStatuses = ["submitted","reviewing","awaiting_customer","accepted","rejected","completed"];
+        const allowedStatuses = ["submitted","reviewing","awaiting_customer","accepted","rejected"];
         const requests = (rows.results || []).map(row => {
           const issues = [];
           if (!allowedActions.includes(String(row.action || ""))) issues.push("Invalid request action");
@@ -891,8 +891,8 @@ export default {
           if (!Number.isFinite(Number(row.face_value)) || Number(row.face_value) <= 0 || Number(row.face_value) > 100000) issues.push("Invalid face value");
           if (!Number.isSafeInteger(Number(row.quantity)) || Number(row.quantity) < 1 || Number(row.quantity) > 20) issues.push("Invalid quantity");
           if (!allowedStatuses.includes(String(row.status || ""))) issues.push("Unrecognised request status");
-          if (Number(row.age_hours) > 24 && ["submitted","reviewing","awaiting_customer","accepted"].includes(row.status)) issues.push("Open request has been waiting over 24 hours");
-          if (row.status === "completed" && !String(row.admin_note || "").trim()) issues.push("Marked completed without an admin note; no trade settlement is recorded by FAME");
+          if (Number(row.age_hours) > 24 && ["submitted","reviewing","awaiting_customer"].includes(row.status)) issues.push("Open request has been waiting over 24 hours");
+          if (row.status === "accepted") issues.push("Accepted for review only; no card delivery or settlement is recorded by FAME");
           return { id:row.id, action:row.action, brand:row.brand, region:row.region, currency:row.currency,
                    face_value:row.face_value, quantity:row.quantity, status:row.status, created_at:row.created_at,
                    age_hours:Math.max(0,Number(row.age_hours)||0), issues };
