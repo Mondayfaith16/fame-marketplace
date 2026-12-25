@@ -5390,9 +5390,15 @@ export default {
         const customer = await env.DB.prepare("SELECT id, status FROM users WHERE id = ? AND account_type = 'customer' LIMIT 1").bind(userId).first();
         if (!customer) return jsonError("Customer account not found.", 404);
         if (customer.status === status) return jsonError("The customer account already has this status.", 409);
-        const result = await env.DB.prepare("UPDATE users SET status = ? WHERE id = ? AND account_type = 'customer'").bind(status, userId).run();
-        if (Number(result.meta?.changes || 0) !== 1) return jsonError("Customer account status could not be changed.", 409);
-        await auditInsert(env, admin.id, status === "inactive" ? "customer_suspended" : "customer_reactivated", "customer", userId, { previousStatus: customer.status, newStatus: status }).run();
+        const auditDetails = JSON.stringify({ previousStatus: customer.status, newStatus: status });
+        const results = await env.DB.batch([
+          env.DB.prepare("UPDATE users SET status = ? WHERE id = ? AND account_type = 'customer' AND status = ?").bind(status, userId, customer.status),
+          env.DB.prepare(`
+            INSERT INTO admin_audit_logs (id, admin_user_id, action, target_type, target_id, details)
+            SELECT ?, ?, ?, 'customer', ?, ? WHERE changes() = 1
+          `).bind(crypto.randomUUID(), admin.id, status === "inactive" ? "customer_suspended" : "customer_reactivated", userId, auditDetails)
+        ]);
+        if (Number(results[0]?.meta?.changes || 0) !== 1 || Number(results[1]?.meta?.changes || 0) !== 1) return jsonError("Customer account status change and audit could not both be confirmed.", 409);
         return Response.json({ success: true, userId, status, message: status === "inactive" ? "Customer account suspended." : "Customer account reactivated." }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME customer account status error:", error);
@@ -5413,9 +5419,15 @@ export default {
         const vendor = await env.DB.prepare("SELECT id, status FROM users WHERE id = ? AND account_type = 'vendor' LIMIT 1").bind(userId).first();
         if (!vendor) return jsonError("Vendor account not found.", 404);
         if (vendor.status === status) return jsonError("The vendor account already has this status.", 409);
-        const result = await env.DB.prepare("UPDATE users SET status = ? WHERE id = ? AND account_type = 'vendor'").bind(status, userId).run();
-        if (Number(result.meta?.changes || 0) !== 1) return jsonError("Vendor account status could not be changed.", 409);
-        await auditInsert(env, admin.id, status === "inactive" ? "vendor_suspended" : "vendor_reactivated", "vendor", userId, { previousStatus: vendor.status, newStatus: status }).run();
+        const auditDetails = JSON.stringify({ previousStatus: vendor.status, newStatus: status });
+        const results = await env.DB.batch([
+          env.DB.prepare("UPDATE users SET status = ? WHERE id = ? AND account_type = 'vendor' AND status = ?").bind(status, userId, vendor.status),
+          env.DB.prepare(`
+            INSERT INTO admin_audit_logs (id, admin_user_id, action, target_type, target_id, details)
+            SELECT ?, ?, ?, 'vendor', ?, ? WHERE changes() = 1
+          `).bind(crypto.randomUUID(), admin.id, status === "inactive" ? "vendor_suspended" : "vendor_reactivated", userId, auditDetails)
+        ]);
+        if (Number(results[0]?.meta?.changes || 0) !== 1 || Number(results[1]?.meta?.changes || 0) !== 1) return jsonError("Vendor account status change and audit could not both be confirmed.", 409);
         return Response.json({ success: true, userId, status, message: status === "inactive" ? "Vendor account suspended." : "Vendor account reactivated." }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME vendor account status error:", error);
