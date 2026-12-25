@@ -561,9 +561,10 @@ async function ensureSupportTicketReplyColumns(env) {
   if (!names.has("replied_at")) await env.DB.prepare("ALTER TABLE support_tickets ADD COLUMN replied_at TEXT").run();
   if (!names.has("replied_by")) await env.DB.prepare("ALTER TABLE support_tickets ADD COLUMN replied_by TEXT").run();
   await env.DB.batch([
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS support_ticket_messages (id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL, sender_type TEXT NOT NULL CHECK(sender_type IN ('customer','vendor','admin')), sender_id TEXT, message TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS support_ticket_messages (id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL, sender_type TEXT NOT NULL CHECK(sender_type IN ('customer','vendor','admin')), sender_id TEXT, message TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_support_ticket_messages_ticket ON support_ticket_messages(ticket_id, created_at, id)"),
-    env.DB.prepare("INSERT INTO support_ticket_messages (id, ticket_id, sender_type, sender_id, message, created_at) SELECT 'legacy-' || id, id, 'admin', replied_by, admin_reply, COALESCE(replied_at, updated_at, created_at) FROM support_tickets WHERE admin_reply IS NOT NULL AND TRIM(admin_reply) <> '' AND NOT EXISTS (SELECT 1 FROM support_ticket_messages m WHERE m.id = 'legacy-' || support_tickets.id)")
+    env.DB.prepare("DELETE FROM support_ticket_messages WHERE rowid NOT IN (SELECT MIN(rowid) FROM support_ticket_messages GROUP BY ticket_id, sender_type, COALESCE(sender_id, ''), message, created_at)"),
+    env.DB.prepare("INSERT INTO support_ticket_messages (id, ticket_id, sender_type, sender_id, message, created_at) SELECT 'legacy-' || id, id, 'admin', replied_by, admin_reply, COALESCE(replied_at, updated_at, created_at) FROM support_tickets WHERE admin_reply IS NOT NULL AND TRIM(admin_reply) <> '' AND NOT EXISTS (SELECT 1 FROM support_ticket_messages m WHERE m.ticket_id = support_tickets.id AND m.sender_type = 'admin' AND m.message = support_tickets.admin_reply)")
   ]);
 }
 
@@ -8969,9 +8970,10 @@ export default {
         if (status !== null && status !== ticket.status && !(ticketTransitions[ticket.status] || []).includes(status)) {
           return jsonError("This support ticket cannot move from its current status to the selected status.", 409);
         }
-        const details = { subject: ticket.subject, previousStatus: ticket.status, newStatus: status || ticket.status, replySent: adminReply !== null };
+        const effectiveStatus = status || (adminReply !== null && ticket.status === "open" ? "in_progress" : ticket.status);
+        const details = { subject: ticket.subject, previousStatus: ticket.status, newStatus: effectiveStatus, replySent: adminReply !== null };
         const results = await env.DB.batch([
-          env.DB.prepare("UPDATE support_tickets SET status = COALESCE(?, status), admin_reply = COALESCE(?, admin_reply), replied_at = CASE WHEN ? IS NOT NULL THEN CURRENT_TIMESTAMP ELSE replied_at END, replied_by = CASE WHEN ? IS NOT NULL THEN ? ELSE replied_by END, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = ? AND updated_at = ?").bind(status, adminReply, adminReply, adminReply, user.id, id, ticket.status, ticket.updated_at),
+          env.DB.prepare("UPDATE support_tickets SET status = COALESCE(?, CASE WHEN ? IS NOT NULL AND status = 'open' THEN 'in_progress' ELSE status END), admin_reply = COALESCE(?, admin_reply), replied_at = CASE WHEN ? IS NOT NULL THEN CURRENT_TIMESTAMP ELSE replied_at END, replied_by = CASE WHEN ? IS NOT NULL THEN ? ELSE replied_by END, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = ? AND updated_at = ?").bind(status, adminReply, adminReply, adminReply, adminReply, user.id, id, ticket.status, ticket.updated_at),
           env.DB.prepare("INSERT INTO support_ticket_messages (id, ticket_id, sender_type, sender_id, message) SELECT ?, ?, 'admin', ?, ? WHERE changes() = 1 AND ? IS NOT NULL").bind(crypto.randomUUID(), id, user.id, adminReply || "", adminReply),
           env.DB.prepare(`
             INSERT INTO admin_audit_logs (id, admin_user_id, action, target_type, target_id, details)
@@ -8994,7 +8996,7 @@ export default {
         } catch (notificationError) {
           console.error("FAME support notification error; ticket update remains saved:", notificationError);
         }
-        return Response.json({ success: true, message: adminReply !== null ? "Reply saved and visible to the account holder." : "Support ticket status updated.", status: status || ticket.status }, { headers: privateHeaders() });
+        return Response.json({ success: true, message: adminReply !== null ? "Reply saved and visible to the account holder." : "Support ticket status updated.", status: effectiveStatus }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME support ticket status update error:", error);
         return jsonError("Unable to update support ticket status.", 500);
