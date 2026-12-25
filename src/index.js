@@ -1230,7 +1230,8 @@ export default {
           if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
           const [year,month,day] = value.split("-").map(Number);
           const parsed = new Date(Date.UTC(year,month-1,day));
-          return parsed.getUTCFullYear()===year && parsed.getUTCMonth()===month-1 && parsed.getUTCDate()===day;
+          const validCalendarDate = parsed.getUTCFullYear()===year && parsed.getUTCMonth()===month-1 && parsed.getUTCDate()===day;
+          return validCalendarDate && value >= new Date().toISOString().slice(0,10);
         };
         const count = (key,min,max) => Number.isInteger(Number(d[key])) && Number(d[key])>=min && Number(d[key])<=max ? Number(d[key]) : 0;
         let details;
