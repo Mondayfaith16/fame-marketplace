@@ -6549,6 +6549,8 @@ export default {
                  COALESCE(pc.platform_commission_count, 0) AS platform_commission_count,
                  pc.platform_commission_amount_kobo,
                  COALESCE(cb.cashback_count, 0) AS successful_cashback_count,
+              cb.cashback_amount_kobo AS successful_cashback_amount_kobo,
+              expected_cb.reward_kobo AS expected_cashback_amount_kobo,
                  CASE
                    WHEN o.status IN ('paid','completed') AND COALESCE(p.payment_count, 0) <> 1
                      THEN 'Paid or completed order does not have exactly one successful payment'
@@ -6582,6 +6584,10 @@ export default {
                    WHEN COALESCE(cb.cashback_count, 0) > 0
                      AND (o.status <> 'completed' OR s.service_status <> 'successful')
                      THEN 'Customer cashback exists before successful service fulfilment'
+                   WHEN LOWER(vp.category) IN ('airtime','data') AND expected_cb.reward_kobo > 0
+                     AND o.status = 'completed' AND s.service_status = 'successful'
+                     AND (COALESCE(cb.cashback_count, 0) <> 1 OR cb.cashback_amount_kobo <> expected_cb.reward_kobo)
+                     THEN 'Eligible completed Airtime/Data order is missing or has incorrect cashback'
                    ELSE 'Review required'
                  END AS review_reason
           FROM customer_orders o
@@ -6621,11 +6627,20 @@ export default {
             GROUP BY reference
           ) pc ON pc.reference = 'FAME-COMMISSION-' || o.id
           LEFT JOIN (
-            SELECT customer_order_id, COUNT(*) AS cashback_count
+            SELECT customer_order_id, COUNT(*) AS cashback_count,
+                   MAX(amount_kobo) AS cashback_amount_kobo
             FROM customer_cashback_transactions
             WHERE transaction_type = 'credit' AND status = 'successful'
             GROUP BY customer_order_id
           ) cb ON cb.customer_order_id = o.id
+          LEFT JOIN vendor_products vp ON vp.id = o.product_id
+          LEFT JOIN (
+            SELECT LOWER(service_category) AS service_category,
+                   MAX(reward_kobo) AS reward_kobo
+            FROM customer_cashback_rates
+            WHERE status = 'active'
+            GROUP BY LOWER(service_category)
+          ) expected_cb ON expected_cb.service_category = LOWER(vp.category)
           WHERE (o.status IN ('paid','completed') AND COALESCE(p.payment_count, 0) <> 1)
              OR (o.status = 'completed' AND (
                    COALESCE(s.transaction_count, 0) <> 1
@@ -6643,6 +6658,9 @@ export default {
              OR (o.status = 'completed' AND c.commission_amount_kobo > 0 AND (COALESCE(pc.platform_commission_count, 0) <> 1 OR pc.platform_commission_amount_kobo <> c.commission_amount_kobo))
              OR (COALESCE(cb.cashback_count, 0) > 0
                  AND (o.status <> 'completed' OR s.service_status <> 'successful'))
+             OR (LOWER(vp.category) IN ('airtime','data') AND expected_cb.reward_kobo > 0
+                 AND o.status = 'completed' AND s.service_status = 'successful'
+                 AND (COALESCE(cb.cashback_count, 0) <> 1 OR cb.cashback_amount_kobo <> expected_cb.reward_kobo))
           ORDER BY o.updated_at DESC
           LIMIT 200
         `).all();
