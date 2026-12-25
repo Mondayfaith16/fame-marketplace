@@ -7676,17 +7676,22 @@ export default {
         if(!order) return jsonError("Bill payment not found.",404);
         if(order.status==="successful" || order.status==="refund_required" || order.status==="refunded") return Response.json({success:true,paymentStatus:"successful",orderStatus:order.status,message:"This bill order has already been processed."},{headers:privateHeaders()});
         if(order.status==="paid" && (env.FAME_BILL_PURCHASES_ENABLED!=="true" || !env.VTUAGENT_API_KEY)) return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment is confirmed. Your bill order is safely recorded and awaiting supplier fulfilment."},{headers:privateHeaders()});
-        if(order.status!=="pending_payment") return jsonError("This bill order cannot be paid in its current state.",409);
-        const vr=await fetch("https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref="+encodeURIComponent(ref),{headers:{Authorization:"Bearer "+env.FLW_SECRET_KEY,Accept:"application/json"}});
-        const verification=await vr.json().catch(()=>({}));
-        const paid=verification?.data;
-        if(!vr.ok || verification.status!=="success" || !paid) return jsonError("Payment verification is not available yet. Please try again.",502);
-        if(paid.status!=="successful" || paid.tx_ref!==ref || String(paid.currency||"").toUpperCase()!=="NGN" || Math.round(Number(paid.amount)*100)!==Number(order.amount_kobo)) return Response.json({success:false,paymentStatus:"pending",message:"The exact payment has not yet been confirmed."},{status:202,headers:privateHeaders()});
+        if(!["pending_payment","paid"].includes(order.status)) return jsonError("This bill order cannot be paid in its current state.",409);
+        if(order.status==="pending_payment"){
+          const vr=await fetch("https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref="+encodeURIComponent(ref),{headers:{Authorization:"Bearer "+env.FLW_SECRET_KEY,Accept:"application/json"}});
+          const verification=await vr.json().catch(()=>({}));
+          const paid=verification?.data;
+          if(!vr.ok || verification.status!=="success" || !paid) return jsonError("Payment verification is not available yet. Please try again.",502);
+          if(paid.status!=="successful" || paid.tx_ref!==ref || String(paid.currency||"").toUpperCase()!=="NGN" || Math.round(Number(paid.amount)*100)!==Number(order.amount_kobo)) return Response.json({success:false,paymentStatus:"pending",message:"The exact payment has not yet been confirmed."},{status:202,headers:privateHeaders()});
+          if(env.FAME_BILL_PURCHASES_ENABLED!=="true" || !env.VTUAGENT_API_KEY){
+            await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='paid',paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND payment_reference=? AND status='pending_payment'").bind(order.id,user.id,ref).run();
+            return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment is confirmed. Your bill order is safely recorded and awaiting supplier fulfilment."},{headers:privateHeaders()});
+          }
+        }
         if(env.FAME_BILL_PURCHASES_ENABLED!=="true" || !env.VTUAGENT_API_KEY){
-          await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='paid',paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND payment_reference=? AND status='pending_payment'").bind(order.id,user.id,ref).run();
           return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment is confirmed. Your bill order is safely recorded and awaiting supplier fulfilment."},{headers:privateHeaders()});
         }
-        const claim=await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='processing',paid_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND payment_reference=? AND status='pending_payment'").bind(order.id,user.id,ref).run();
+        const claim=await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='processing',paid_at=COALESCE(paid_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND payment_reference=? AND status=?").bind(order.id,user.id,ref,order.status).run();
         if(Number(claim.meta?.changes||0)!==1){
           const latest=await env.DB.prepare("SELECT status FROM fame_direct_bill_orders WHERE id=?").bind(order.id).first();
           return Response.json({success:true,paymentStatus:"successful",orderStatus:latest?.status||"processing",message:"Payment is confirmed; your bill order is being processed."},{headers:privateHeaders()});
