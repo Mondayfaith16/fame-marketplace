@@ -2354,6 +2354,9 @@ export default {
         const user = await getSessionUser(request, env);
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (env.FAME_VTU_PURCHASES_ENABLED !== "true" || !env.VTUAGENT_API_KEY) {
+          return jsonError("Airtime and Data ordering is not enabled until supplier delivery is ready. No order or payment has been created.", 503);
+        }
         const data = await request.json().catch(() => ({}));
         const serviceType = String(data.serviceType || "").trim().toLowerCase();
         const networkInput = String(data.network || "").trim().toLowerCase();
