@@ -8458,7 +8458,7 @@ export default {
     if (path === "/api/account/notifications" && method === "GET") {
       try {
         const user = await getSessionUser(request, env);
-        if (!user || !["customer", "vendor"].includes(user.account_type)) return jsonError("Customer or vendor access required.", 403);
+        if (!user || !["customer", "vendor", "admin"].includes(user.account_type)) return jsonError("Account access required.", 403);
         await ensureFameNotificationTables(env);
         const result = await env.DB.prepare(`
           SELECT id, notification_type, title, message, reference_id, read_at, created_at
@@ -8475,7 +8475,7 @@ export default {
     if (path === "/api/account/notifications/read" && method === "POST") {
       try {
         const user = await getSessionUser(request, env);
-        if (!user || !["customer", "vendor"].includes(user.account_type)) return jsonError("Customer or vendor access required.", 403);
+        if (!user || !["customer", "vendor", "admin"].includes(user.account_type)) return jsonError("Account access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         await ensureFameNotificationTables(env);
         const data = await request.json().catch(() => ({}));
