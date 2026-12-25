@@ -2696,7 +2696,7 @@ async function loadSupportTickets() {
         <small>Support reference: ${escapeHTML(ticket.id || "Unavailable")}</small>
         <p>${escapeHTML(ticket.message)}</p>
         <p><strong>Status:</strong> ${escapeHTML(supportStatusLabel(ticket.status))}</p>
-        ${ticket.admin_reply ? '<div class="notice"><strong>FAME Support Reply</strong><p>'+escapeHTML(ticket.admin_reply)+'</p><small>Replied: '+escapeHTML(formatCashbackDate(ticket.replied_at))+'</small></div>' : ""}
+        ${Array.isArray(ticket.messages) && ticket.messages.length ? ticket.messages.map(item => '<div class="notice"><strong>'+(item.sender_type === "admin" ? "FAME Support" : "You") + '</strong><p>'+escapeHTML(item.message)+'</p><small>'+escapeHTML(formatCashbackDate(item.created_at))+'</small></div>').join("") : (ticket.admin_reply ? '<div class="notice"><strong>FAME Support Reply</strong><p>'+escapeHTML(ticket.admin_reply)+'</p><small>Replied: '+escapeHTML(formatCashbackDate(ticket.replied_at))+'</small></div>' : "")}
         <small>Submitted: ${escapeHTML(formatCashbackDate(ticket.created_at))}</small>
       </article>
     `).join("");
