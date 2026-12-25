@@ -937,22 +937,30 @@ export default {
         if (!["individual","business"].includes(applicantType)) return jsonError("Choose an applicant type.");
         if (location.length<2 || location.length>100 || /[<>]/.test(location)) return jsonError("Enter a valid city and state, up to 100 characters.");
         await ensurePosAgentApplicationsTable(env);
-        const existing = await env.DB.prepare(`
-          SELECT id,status FROM fame_pos_agent_applications
-          WHERE user_id=? AND service_interest=? AND operating_location=?
-            AND status IN ('submitted','reviewing','awaiting_customer','shortlisted')
-          ORDER BY created_at DESC LIMIT 1
-        `).bind(user.id,service,location).first();
-        if (existing) return Response.json({
-          success:true,applicationId:existing.id,status:existing.status,alreadySubmitted:true,
-          message:"You already have an active application for this service and location. Check your application history for its latest status."
-        },{headers:privateHeaders()});
         const id="FAME-AGENT-"+crypto.randomUUID();
-        await env.DB.prepare(`
+        const inserted = await env.DB.prepare(`
           INSERT INTO fame_pos_agent_applications
             (id,user_id,service_interest,applicant_type,operating_location,status)
-          VALUES (?,?,?,?,?,'submitted')
-        `).bind(id,user.id,service,applicantType,location).run();
+          SELECT ?,?,?,?,?,'submitted'
+          WHERE NOT EXISTS (
+            SELECT 1 FROM fame_pos_agent_applications
+            WHERE user_id=? AND service_interest=? AND operating_location=?
+              AND status IN ('submitted','reviewing','awaiting_customer','shortlisted')
+          )
+        `).bind(id,user.id,service,applicantType,location,user.id,service,location).run();
+        if (Number(inserted?.meta?.changes||0)!==1) {
+          const existing = await env.DB.prepare(`
+            SELECT id,status FROM fame_pos_agent_applications
+            WHERE user_id=? AND service_interest=? AND operating_location=?
+              AND status IN ('submitted','reviewing','awaiting_customer','shortlisted')
+            ORDER BY created_at DESC LIMIT 1
+          `).bind(user.id,service,location).first();
+          if (!existing) return jsonError("Unable to submit this application. Please try again.",409);
+          return Response.json({
+            success:true,applicationId:existing.id,status:existing.status,alreadySubmitted:true,
+            message:"You already have an active application for this service and location. Check your application history for its latest status."
+          },{headers:privateHeaders()});
+        }
         return Response.json({success:true,applicationId:id,status:"submitted",message:"Your agent-service interest application has been submitted for review. This is not provider approval or permission to begin agent banking. No fee or payment is required."},{headers:privateHeaders()});
       } catch(error) {
         console.error("FAME POS/agent application submission error:",error);
