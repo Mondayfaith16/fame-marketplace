@@ -1189,19 +1189,28 @@ export default {
         if (!orderId || orderId.length > 100) return jsonError("A valid recharge PIN order is required.");
         await ensureRechargePinOrdersTable(env);
         const order = await env.DB.prepare(`
-          SELECT id, status, pin_payload_encrypted FROM fame_recharge_pin_orders
+          SELECT id, status, quantity, network_name, denomination_naira, pin_payload_encrypted FROM fame_recharge_pin_orders
           WHERE id = ? AND user_id = ? LIMIT 1
         `).bind(orderId, user.id).first();
         if (!order) return jsonError("Recharge PIN order not found.", 404);
         if (order.status !== "successful" || !order.pin_payload_encrypted) return jsonError("The PINs are not ready to view yet.", 409);
         if (!env.FAME_RECHARGE_PIN_ENCRYPTION_KEY) return jsonError("Secure PIN delivery is temporarily unavailable.", 503);
         const payload = await decryptRechargePinPayload(env, order.id, order.pin_payload_encrypted);
-        if (!Array.isArray(payload.pins) || !payload.pins.length) return jsonError("The stored PIN data is invalid. Please contact support.", 500);
+        const validStoredPins = Array.isArray(payload.pins) && payload.pins.length === Number(order.quantity) &&
+          payload.pins.length > 0 && payload.pins.length <= 60 && payload.pins.every(pin =>
+            pin && typeof pin.pin === "string" && /^\\d{8,30}$/.test(pin.pin.trim()) &&
+            (pin.serial === undefined || (typeof pin.serial === "string" && pin.serial.length <= 120))
+          );
+        const storedNetwork = String(payload.network || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+        const orderNetwork = String(order.network_name || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+        if (!validStoredPins || storedNetwork !== orderNetwork || Number(payload.denomination) !== Number(order.denomination_naira)) {
+          return jsonError("The stored PIN data is invalid. Please contact support.", 500);
+        }
         await env.DB.prepare(`
           UPDATE fame_recharge_pin_orders SET pin_delivered_at = COALESCE(pin_delivered_at, CURRENT_TIMESTAMP),
             updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'successful'
         `).bind(order.id, user.id).run();
-        return Response.json({ success: true, orderId: order.id, pins: payload.pins, network: payload.network, denomination: payload.denomination }, { headers: privateHeaders() });
+        return Response.json({ success: true, orderId: order.id, pins: payload.pins, network: order.network_name, denomination: order.denomination_naira }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME recharge PIN secure delivery error:", error);
         return jsonError("Unable to securely display your PINs right now.", 500);
