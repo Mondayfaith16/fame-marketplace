@@ -6933,6 +6933,8 @@ export default {
           walletFundingPayments: walletTotals || {},
           marketplacePayments: orderTotals || {},
           rechargePinPayments: rechargePinTotals || {},
+          rechargePinOrderMismatches: rechargePinOrderMismatches.results || [],
+          rechargePinOrderMismatchCount: (rechargePinOrderMismatches.results || []).length,
           uniqueIndexesNotApplied: missingUniqueIndexes.length > 0,
           appliedUniqueIndexes: requiredUniqueIndexes.filter(name => appliedIndexNames.has(name)),
           missingUniqueIndexes,
