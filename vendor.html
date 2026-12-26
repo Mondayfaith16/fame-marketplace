@@ -1552,6 +1552,20 @@ window.addEventListener("popstate", () => {
   showVendorPage(new URLSearchParams(location.search).get("page") || "bank");
 });
 
+// Keep vendor dashboard navigation inside the current page without reloading
+// the authenticated dashboard document for every menu selection.
+document.addEventListener("click", event => {
+  const link = event.target instanceof Element ? event.target.closest('a[href^="?page="]') : null;
+  if (!link) return;
+  const page = new URLSearchParams(link.getAttribute("href").split("?")[1] || "").get("page");
+  if (!page) return;
+  event.preventDefault();
+  window.history.pushState({}, "", "?page=" + encodeURIComponent(page));
+  showVendorPage(page);
+  const nav = document.getElementById("dashboardNav");
+  if (nav) nav.classList.remove("open");
+});
+
 
 function vendorCell(value){const td=document.createElement("td");td.textContent=String(value??"—");return td;}
 async function loadVendorTransactions(){
