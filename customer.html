@@ -3088,8 +3088,13 @@ function showCustomerPage(page) {
   document.querySelectorAll("section[id]").forEach(section => {
     const visible = section.id === target;
     section.hidden = !visible;
-    if (visible) section.style.removeProperty("display");
-    else section.style.setProperty("display", "none", "important");
+    if (visible) {
+      section.hidden = false;
+      section.style.setProperty("display", "block", "important");
+    } else {
+      section.hidden = true;
+      section.style.setProperty("display", "none", "important");
+    }
   });
   document.querySelectorAll("#customerNav a").forEach(link => {
     const active = link.getAttribute("href") === "?page=" + page;
