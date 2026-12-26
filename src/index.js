@@ -464,7 +464,8 @@ async function ensureRechargePinOrdersTable(env) {
   const rechargeAdditions = [
     ["supplier_order_uid", "TEXT"],
     ["supplier_idempotency_key", "TEXT"],
-    ["flutterwave_transaction_id", "TEXT"]
+    ["flutterwave_transaction_id", "TEXT"],
+    ["customer_request_key", "TEXT"]
   ];
   for (const [columnName, columnType] of rechargeAdditions) {
     if (!rechargeColumns.has(columnName)) {
@@ -474,6 +475,7 @@ async function ensureRechargePinOrdersTable(env) {
   await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_recharge_pin_supplier_order_uid ON fame_recharge_pin_orders(supplier_order_uid) WHERE supplier_order_uid IS NOT NULL").run();
   await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_recharge_pin_flutterwave_id ON fame_recharge_pin_orders(flutterwave_transaction_id) WHERE flutterwave_transaction_id IS NOT NULL").run();
   await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_recharge_pin_supplier_idempotency ON fame_recharge_pin_orders(supplier_idempotency_key) WHERE supplier_idempotency_key IS NOT NULL").run();
+  await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_recharge_pin_customer_request_key ON fame_recharge_pin_orders(customer_request_key) WHERE customer_request_key IS NOT NULL").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_recharge_pin_user_created ON fame_recharge_pin_orders(user_id, created_at)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_recharge_pin_status_created ON fame_recharge_pin_orders(status, created_at)").run();
   await ensureRechargePinPricingTable(env);
@@ -736,6 +738,80 @@ export default {
       } catch (error) {
         console.error("FAME customer Recharge PIN catalogue error:", error);
         return jsonError("Unable to load Recharge PIN availability.", 500);
+      }
+    }
+
+    // CREATE A RECHARGE PIN ORDER REQUEST. This records a priced order only; it does not start payment or contact Billam.
+    if (path === "/api/customer/recharge-pins/orders" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json().catch(() => ({}));
+        const networkName = String(data.network || "").trim();
+        const denomination = Number(data.denomination);
+        const quantity = Number(data.quantity);
+        const deliveryFormat = String(data.deliveryFormat || "");
+        const requestKey = String(data.requestKey || "").trim();
+        if (!networkName || networkName.length > 40) return jsonError("Choose a valid mobile network.");
+        if (![100, 200, 500, 1000].includes(denomination)) return jsonError("Choose a supported Recharge PIN denomination.");
+        if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 60) return jsonError("Choose a quantity from 1 to 60.");
+        if (!["digital", "printable"].includes(deliveryFormat)) return jsonError("Choose a valid PIN delivery format.");
+        if (!/^[A-Za-z0-9_-]{16,100}$/.test(requestKey)) return jsonError("A valid order request key is required.");
+        await ensureRechargePinOrdersTable(env);
+        const existing = await env.DB.prepare(
+          "SELECT id, user_id, amount_kobo, denomination_naira, quantity, network_name, delivery_format, status FROM fame_recharge_pin_orders WHERE customer_request_key = ? LIMIT 1"
+        ).bind(requestKey).first();
+        if (existing) {
+          if (existing.user_id !== user.id) return jsonError("This order request key is already in use.", 409);
+          return Response.json({ success: true, order: existing, reused: true, message: "Your existing Recharge PIN order request was retrieved." }, { headers: privateHeaders() });
+        }
+        const priceRows = await env.DB.prepare(`
+          SELECT network_id, network_name, denomination_naira, supplier_cost_kobo, vendor_price_kobo, customer_price_kobo
+          FROM fame_recharge_pin_prices
+          WHERE denomination_naira = ? AND is_active = 1
+            AND supplier_cost_kobo IS NOT NULL AND supplier_cost_kobo > 0
+            AND vendor_price_kobo IS NOT NULL AND vendor_price_kobo >= supplier_cost_kobo
+            AND customer_price_kobo IS NOT NULL AND customer_price_kobo >= vendor_price_kobo
+        `).bind(denomination).all();
+        const normalizeNetwork = value => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+        const price = (priceRows.results || []).find(row => normalizeNetwork(row.network_name) === normalizeNetwork(networkName));
+        if (!price) return jsonError("This Recharge PIN selection has no approved FAME customer price yet.", 409);
+        const unitPrice = Number(price.customer_price_kobo);
+        const unitCost = Number(price.supplier_cost_kobo);
+        const amountKobo = unitPrice * quantity;
+        const supplierCostKobo = unitCost * quantity;
+        if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0 || !Number.isSafeInteger(supplierCostKobo) || supplierCostKobo <= 0) {
+          return jsonError("The Recharge PIN price calculation is invalid.", 409);
+        }
+        const orderId = crypto.randomUUID();
+        const supplierRequestRef = "FAME-RPIN-" + crypto.randomUUID();
+        await env.DB.prepare(`
+          INSERT INTO fame_recharge_pin_orders (
+            id, user_id, pin_type, network_id, network_name, denomination_naira,
+            quantity, delivery_format, amount_kobo, supplier_cost_kobo,
+            supplier_request_ref, customer_request_key, status
+          ) VALUES (?, ?, 'airtime', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_payment')
+        `).bind(
+          orderId, user.id, Number(price.network_id), String(price.network_name),
+          denomination, quantity, deliveryFormat, amountKobo, supplierCostKobo,
+          supplierRequestRef, requestKey
+        ).run();
+        return Response.json({
+          success: true,
+          order: {
+            id: orderId, network_name: String(price.network_name),
+            denomination_naira: denomination, quantity, delivery_format: deliveryFormat,
+            amount_kobo: amountKobo, status: "pending_payment"
+          },
+          message: "Recharge PIN order request prepared. Payment is not started by this request."
+        }, { status: 201, headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Recharge PIN order creation error:", error);
+        if (String(error?.message || "").toLowerCase().includes("unique")) {
+          return jsonError("This Recharge PIN request was already received. Refresh your order history.", 409);
+        }
+        return jsonError("Unable to prepare this Recharge PIN order.", 500);
       }
     }
 
