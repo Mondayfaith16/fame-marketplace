@@ -242,28 +242,28 @@ main>section{margin-bottom:28px}
 </header>
 
 <nav class="dashboard-nav" id="customerNav" aria-label="Customer dashboard navigation">
-  <a href="?page=bank" onclick="closeCustomerMenu()">FAME Bank</a>
-  <a href="?page=overview" onclick="closeCustomerMenu()">Marketplace Dashboard</a>
-  <a href="?page=wallet" onclick="closeCustomerMenu()">My Wallet</a>
-  <a href="?page=financial-hub" onclick="closeCustomerMenu()">FAME Financial Hub</a>
-  <a href="?page=cashback" onclick="closeCustomerMenu()">My Cashback</a>
-  <a href="?page=referrals" onclick="closeCustomerMenu()">Refer & Earn</a>
-  <a href="?page=services" onclick="closeCustomerMenu()">Explore Services</a>
-  <a href="?page=marketplace" onclick="closeCustomerMenu()">Available Services</a>
-  <a href="?page=electricity" onclick="closeCustomerMenu()">Electricity Meter Check</a>
-  <a href="?page=cable-tv" onclick="closeCustomerMenu()">Cable TV Verification</a>
-  <a href="?page=exam-pins" onclick="closeCustomerMenu()">Exam PINs</a>
-  <a href="?page=recharge-pins" onclick="closeCustomerMenu()">Recharge PIN Printing</a>
-  <a href="?page=gift-cards" onclick="closeCustomerMenu()">Gift Cards</a>
-  <a href="?page=airtime-to-cash" onclick="closeCustomerMenu()">Airtime-to-Cash</a>
-  <a href="?page=pos-agents" onclick="closeCustomerMenu()">POS & Agent Services</a>
-  <a href="?page=travel" onclick="closeCustomerMenu()">FAME Travel</a>
-  <a href="?page=airtime" onclick="closeCustomerMenu()">Airtime</a>
-  <a href="?page=data-prices" onclick="closeCustomerMenu()">FAME Pricing</a>
-  <a href="?page=orders" onclick="closeCustomerMenu()">My Orders</a>
-  <a href="?page=transactions" onclick="closeCustomerMenu()">Transactions</a>
-  <a href="?page=notifications" onclick="closeCustomerMenu()">Notifications</a>
-  <a href="?page=support" onclick="closeCustomerMenu()">Support</a>
+  <a href="?page=bank" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=bank'); showCustomerPage('bank'); closeCustomerMenu();">FAME Bank</a>
+  <a href="?page=overview" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=overview'); showCustomerPage('overview'); closeCustomerMenu();">Marketplace Dashboard</a>
+  <a href="?page=wallet" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=wallet'); showCustomerPage('wallet'); closeCustomerMenu();">My Wallet</a>
+  <a href="?page=financial-hub" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=financial-hub'); showCustomerPage('financial-hub'); closeCustomerMenu();">FAME Financial Hub</a>
+  <a href="?page=cashback" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=cashback'); showCustomerPage('cashback'); closeCustomerMenu();">My Cashback</a>
+  <a href="?page=referrals" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=referrals'); showCustomerPage('referrals'); closeCustomerMenu();">Refer & Earn</a>
+  <a href="?page=services" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=services'); showCustomerPage('services'); closeCustomerMenu();">Explore Services</a>
+  <a href="?page=marketplace" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=marketplace'); showCustomerPage('marketplace'); closeCustomerMenu();">Available Services</a>
+  <a href="?page=electricity" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=electricity'); showCustomerPage('electricity'); closeCustomerMenu();">Electricity Meter Check</a>
+  <a href="?page=cable-tv" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=cable-tv'); showCustomerPage('cable-tv'); closeCustomerMenu();">Cable TV Verification</a>
+  <a href="?page=exam-pins" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=exam-pins'); showCustomerPage('exam-pins'); closeCustomerMenu();">Exam PINs</a>
+  <a href="?page=recharge-pins" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=recharge-pins'); showCustomerPage('recharge-pins'); closeCustomerMenu();">Recharge PIN Printing</a>
+  <a href="?page=gift-cards" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=gift-cards'); showCustomerPage('gift-cards'); closeCustomerMenu();">Gift Cards</a>
+  <a href="?page=airtime-to-cash" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=airtime-to-cash'); showCustomerPage('airtime-to-cash'); closeCustomerMenu();">Airtime-to-Cash</a>
+  <a href="?page=pos-agents" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=pos-agents'); showCustomerPage('pos-agents'); closeCustomerMenu();">POS & Agent Services</a>
+  <a href="?page=travel" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=travel'); showCustomerPage('travel'); closeCustomerMenu();">FAME Travel</a>
+  <a href="?page=airtime" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=airtime'); showCustomerPage('airtime'); closeCustomerMenu();">Airtime</a>
+  <a href="?page=data-prices" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=data-prices'); showCustomerPage('data-prices'); closeCustomerMenu();">FAME Pricing</a>
+  <a href="?page=orders" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=orders'); showCustomerPage('orders'); closeCustomerMenu();">My Orders</a>
+  <a href="?page=transactions" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=transactions'); showCustomerPage('transactions'); closeCustomerMenu();">Transactions</a>
+  <a href="?page=notifications" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=notifications'); showCustomerPage('notifications'); closeCustomerMenu();">Notifications</a>
+  <a href="?page=support" onclick="event.preventDefault(); window.history.pushState({}, '', '?page=support'); showCustomerPage('support'); closeCustomerMenu();">Support</a>
 </nav>
 
 <main>
