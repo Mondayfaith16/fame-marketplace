@@ -150,6 +150,99 @@ main{padding-top:28px}
  .fame-price-grid .product-card p{font-size:10px!important}
 }
 
+
+/* Vendor service workspace — clean form and submitted-service cards */
+#servicesSection>h2{margin-bottom:8px}
+#servicesSection #approvalNotice{margin:12px 0 20px}
+#serviceFormArea{
+ background:#100d15;
+ border:1px solid #493a58;
+ border-radius:14px;
+ padding:18px;
+}
+#serviceFormTitle{margin:0 0 16px;color:#f4f0f7;font-size:19px}
+#serviceForm{
+ display:flex;
+ flex-direction:column;
+ gap:8px;
+}
+#serviceForm label{
+ display:block;
+ margin:8px 0 0;
+ color:#e6deed;
+ font-size:13px;
+ font-weight:700;
+}
+#serviceForm input,#serviceForm select,#serviceForm textarea{
+ width:100%;
+ min-height:49px;
+ margin:0;
+ padding:13px 14px;
+ border:1px solid #51465d;
+ border-radius:9px;
+ background:#080808;
+ color:#fff;
+ font:inherit;
+ font-size:14px;
+ box-sizing:border-box;
+}
+#serviceForm textarea{min-height:110px;resize:vertical}
+#serviceForm input:focus,#serviceForm select:focus,#serviceForm textarea:focus{
+ outline:2px solid #8b5bb4;
+ outline-offset:1px;
+}
+#serviceForm button{width:100%;min-height:48px;margin-top:10px;border-radius:9px}
+#serviceMessage{margin-top:12px}
+#servicesSection>hr{margin:24px 0 18px;border-color:#38313f}
+#servicesSection>h3{font-size:18px;margin:0 0 14px}
+#productsList{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:12px;
+}
+#productsList>p{grid-column:1/-1}
+#productsList .product-card{
+ min-width:0;
+ margin:0!important;
+ padding:16px!important;
+ border:1px solid #403747!important;
+ border-radius:13px!important;
+ background:#17141b!important;
+ overflow-wrap:anywhere;
+}
+#productsList .product-card h3{
+ margin:0 0 12px;
+ color:#f4f0f7;
+ font-size:17px;
+}
+#productsList .product-card p{
+ margin:8px 0!important;
+ color:#c9c2d0;
+ font-size:13px!important;
+ line-height:1.55!important;
+}
+#productsList .product-card .status{
+ display:inline-flex;
+ width:max-content;
+ max-width:100%;
+ margin-top:8px;
+ padding:5px 10px;
+ border-radius:20px;
+ font-size:11px;
+}
+#productsList .product-actions{
+ display:flex;
+ flex-wrap:wrap;
+ gap:8px;
+ margin-top:14px;
+}
+#productsList .product-actions button{flex:1;min-width:95px}
+@media(max-width:600px){
+ #serviceFormArea{padding:15px}
+ #productsList{grid-template-columns:1fr}
+ #productsList .product-card{padding:15px!important}
+}
+
 </style>
 </head>
 <body>
