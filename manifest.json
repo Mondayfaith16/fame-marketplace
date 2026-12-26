@@ -10,9 +10,15 @@
   "theme_color": "#54208B",
   "icons": [
     {
-      "src": "/fame-app-icon-bold.webp?v=18",
+      "src": "/fame-app-icon-bold.webp?v=19",
       "sizes": "512x512",
       "type": "image/webp",
+      "purpose": "any"
+    },
+    {
+      "src": "/app-icon.svg?v=19",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
       "purpose": "any"
     }
   ],
