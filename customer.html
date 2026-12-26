@@ -3002,7 +3002,7 @@ function showCustomerPage(page) {
   const target = pages[page] || pages.overview;
   if (page === "notifications") loadCustomerNotifications();
   if (page === "transactions") loadTransactions();
-  document.querySelectorAll("main section[id]").forEach(section => {
+  document.querySelectorAll("section[id]").forEach(section => {
     section.hidden = section.id !== target;
   });
   document.querySelectorAll("#customerNav a").forEach(link => {
