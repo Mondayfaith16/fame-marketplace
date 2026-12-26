@@ -3362,19 +3362,22 @@ export default {
           await ensureEducationOrdersTable(env);
           const order = await env.DB.prepare("SELECT id, user_id, status, supplier_cost_kobo, exam_type, package_code FROM fame_education_orders WHERE supplier_request_ref = ? LIMIT 1").bind(reference).first();
           if(!order || order.status !== "processing") return new Response("OK", {status:200});
+          let educationTransitionChanged = false;
           if(["failed","refunded"].includes(eventStatus) && (eventName.endsWith(".failed") || eventName==="transaction.requery")) {
-            await env.DB.prepare("UPDATE fame_education_orders SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(String(event.details||"VTUAgent reports the Exam PIN purchase failed. Customer refund review is required.").slice(0,500),order.id).run();
+            const educationFailureTransition = await env.DB.prepare("UPDATE fame_education_orders SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(String(event.details||"VTUAgent reports the Exam PIN purchase failed. Customer refund review is required.").slice(0,500),order.id).run();
+            educationTransitionChanged = Number(educationFailureTransition.meta?.changes || 0) === 1;
           } else if(eventStatus==="success" && (eventName.endsWith(".success") || eventName==="transaction.requery")) {
             const amountKobo=Math.round(Number(event.amount)*100);
             const pins=Array.isArray(event.data?.pins)?event.data.pins:[];
             const validPins=pins.length>0 && pins.length<=10 && pins.every(pin=>pin && typeof pin.pin==="string" && pin.pin.trim().length>=4 && pin.pin.trim().length<=120 && (pin.serial_number===undefined || (typeof pin.serial_number==="string" && pin.serial_number.length<=120)));
             if(Number.isSafeInteger(amountKobo) && amountKobo===Number(order.supplier_cost_kobo) && event.data?.transaction_type === "EDUCATION" && event.data?.exam_type === order.exam_type && event.data?.package_code === order.package_code && validPins && env.FAME_EDUCATION_ENCRYPTION_KEY) {
               const encrypted=await encryptEducationPayload(env,order.id,{pins:pins.map(pin=>({pin:pin.pin.trim(),...(typeof pin.serial_number==="string"?{serial_number:pin.serial_number}:{})}))});
-              await env.DB.prepare("UPDATE fame_education_orders SET status='successful',supplier_transaction_id=?,supplier_platform_reference=?,pin_payload_encrypted=?,fulfilled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,failure_reason=NULL WHERE id=? AND status='processing'").bind(reference,String(event.platform_reference||"").slice(0,150),encrypted,order.id).run();
+              const educationSuccessTransition = await env.DB.prepare("UPDATE fame_education_orders SET status='successful',supplier_transaction_id=?,supplier_platform_reference=?,pin_payload_encrypted=?,fulfilled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,failure_reason=NULL WHERE id=? AND status='processing'").bind(reference,String(event.platform_reference||"").slice(0,150),encrypted,order.id).run();
+              educationTransitionChanged = Number(educationSuccessTransition.meta?.changes || 0) === 1;
             }
           }
           const updatedEducationOrder = await env.DB.prepare("SELECT id,user_id,status FROM fame_education_orders WHERE supplier_request_ref = ? LIMIT 1").bind(reference).first();
-          if (updatedEducationOrder?.status === "successful" || updatedEducationOrder?.status === "refund_required") {
+          if (educationTransitionChanged && (updatedEducationOrder?.status === "successful" || updatedEducationOrder?.status === "refund_required")) {
             try {
               const succeeded = updatedEducationOrder.status === "successful";
               await createFameNotification(env, updatedEducationOrder.user_id,
