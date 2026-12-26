@@ -623,7 +623,70 @@ async function ensurePayoutBankTables(env) {
   ]);
 }
 
+
+async function monitorVtuAgentDataPrices(env) {
+  if (!env.DB || !env.VTUAGENT_API_KEY) throw new Error("VTUAgent monitor is not configured");
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS fame_data_plan_prices (plan_id TEXT PRIMARY KEY, network TEXT NOT NULL, plan_name TEXT NOT NULL, supplier_price_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER, customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS fame_supplier_price_monitor_runs (run_date TEXT PRIMARY KEY, checked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, changed_count INTEGER NOT NULL DEFAULT 0)`).run();
+  const today = new Date().toISOString().slice(0,10);
+  const already = await env.DB.prepare("SELECT run_date FROM fame_supplier_price_monitor_runs WHERE run_date=?").bind(today).first();
+  if (already) return { skipped:true, reason:"Already checked today" };
+
+  const upstream = await fetch("https://api.vtuagent.com/v1/data/plans", {
+    headers:{ Authorization:"Bearer " + env.VTUAGENT_API_KEY, Accept:"application/json" }
+  });
+  const payload = await upstream.json().catch(()=>({}));
+  if (!upstream.ok || payload?.status !== "success" || !Array.isArray(payload?.data)) {
+    throw new Error("VTUAgent data catalogue request failed");
+  }
+  const plans = payload.data.filter(p=>p && p.is_active===true && typeof p.plan_id==="string" && p.plan_id)
+    .map(p=>({planId:p.plan_id,network:String(p.network||"").trim().toLowerCase().replace(/^9[\\s-]*mobile$/,"etisalat"),planName:String(p.plan_name||"").trim(),cost:Math.round(Number(p.price)*100)}))
+    .filter(p=>p.network && p.planName && Number.isSafeInteger(p.cost) && p.cost>0);
+  if (!plans.length) throw new Error("VTUAgent returned no usable plans; existing prices were preserved");
+
+  const oldResult = await env.DB.prepare("SELECT plan_id,network,plan_name,supplier_price_kobo,vendor_price_kobo,customer_price_kobo FROM fame_data_plan_prices WHERE is_active=1").all();
+  const old = new Map((oldResult.results||[]).map(p=>[p.plan_id,p]));
+  const incoming = new Set(plans.map(p=>p.planId));
+  const changes=[];
+  for (const p of plans) {
+    const previous=old.get(p.planId);
+    if (!previous) changes.push({kind:"new",name:p.network.toUpperCase()+" "+p.planName,detail:"New plan · supplier cost "+(p.cost/100).toFixed(2)});
+    else if (Number(previous.supplier_price_kobo)!==p.cost) {
+      const direction=p.cost>Number(previous.supplier_price_kobo)?"increased":"decreased";
+      changes.push({kind:direction,name:p.network.toUpperCase()+" "+p.planName,detail:"₦"+(Number(previous.supplier_price_kobo)/100).toFixed(2)+" → ₦"+(p.cost/100).toFixed(2)});
+    }
+  }
+  for (const previous of old.values()) if(!incoming.has(previous.plan_id)) changes.push({kind:"removed",name:String(previous.network).toUpperCase()+" "+previous.plan_name,detail:"No longer listed as active by VTUAgent"});
+
+  const statements=[
+    env.DB.prepare("UPDATE fame_data_plan_prices SET is_active=0"),
+    ...plans.map(p=>env.DB.prepare("INSERT INTO fame_data_plan_prices (plan_id,network,plan_name,supplier_price_kobo,is_active) VALUES (?,?,?,?,1) ON CONFLICT(plan_id) DO UPDATE SET network=excluded.network,plan_name=excluded.plan_name,supplier_price_kobo=excluded.supplier_price_kobo,is_active=1,updated_at=CURRENT_TIMESTAMP").bind(p.planId,p.network,p.planName,p.cost)),
+    env.DB.prepare("INSERT INTO fame_supplier_price_monitor_runs (run_date,changed_count) VALUES (?,?)").bind(today,changes.length)
+  ];
+  await env.DB.batch(statements);
+
+  if(changes.length){
+    const admins=await env.DB.prepare("SELECT id FROM users WHERE account_type='admin'").all();
+    const summary=changes.slice(0,6).map(c=>c.name+": "+c.detail).join("; ");
+    const extra=changes.length>6?"; and "+(changes.length-6)+" more change(s).":"";
+    for(const admin of admins.results||[]) {
+      await createFameNotification(env,admin.id,"supplier_price_change","VTUAgent data catalogue changed",
+        changes.length+" supplier catalogue change(s) detected. Review FAME Data Pricing before approving any selling-price changes. "+summary+extra,
+        "vtuagent-data-"+today);
+    }
+  }
+  return {checked:plans.length,changes:changes.length};
+}
+
 export default {
+  async scheduled(controller, env, ctx) {
+    try {
+      const result = await monitorVtuAgentDataPrices(env);
+      console.log("FAME VTUAgent daily price monitor:", JSON.stringify(result));
+    } catch (error) {
+      console.error("FAME VTUAgent daily price monitor failed:", error);
+    }
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (env.DB) await ensureReferralTables(env);
