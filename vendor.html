@@ -734,6 +734,7 @@ async function loadVendorWallet(){
  try{
   const d=await apiRequest("/api/vendor/wallet");
   $("vendorWalletAvailable").textContent=formatKobo(d.availableBalanceKobo);
+  const bankBalance=$("fameBankBalance"); if(bankBalance) bankBalance.textContent=formatKobo(d.availableBalanceKobo);
   $("vendorWalletPending").textContent=formatKobo(d.pendingEarningsKobo);
   $("vendorFundedBalance").textContent=formatKobo(d.fundedBalanceKobo);
   $("vendorPayoutStatus").textContent=d.payoutAccount?("Saved: "+d.payoutAccount.bankName+" — "+d.payoutAccount.accountName+". Account number is encrypted and hidden."):"No payout account saved yet.";
@@ -1400,6 +1401,7 @@ async function markAllVendorNotificationsRead(){
 
 function showVendorPage(page) {
 const pages = {
+ bank:"bankHomeSection",
  overview:"overviewSection", services:"servicesSection", electricity:"electricitySection",
  "cable-tv":"cableTvSection", "exam-pins":"vendorExamPinsSection",
  "recharge-pins":"vendorRechargePinsSection", "gift-cards":"vendorGiftCardsSection",
@@ -1426,11 +1428,11 @@ document.querySelectorAll("#dashboardNav a").forEach(link => {
 });
 document.title = "FAME Vendor - " + (page || "Overview").replaceAll("-"," ").replace(/\b\w/g,c=>c.toUpperCase());
 }
-const vendorPage = new URLSearchParams(location.search).get("page") || "overview";
+const vendorPage = new URLSearchParams(location.search).get("page") || "bank";
 showVendorPage(vendorPage);
 if(vendorPage==="referrals")loadVendorReferrals();
 window.addEventListener("popstate", () => {
-  showVendorPage(new URLSearchParams(location.search).get("page") || "overview");
+  showVendorPage(new URLSearchParams(location.search).get("page") || "bank");
 });
 
 function vendorCell(value){const td=document.createElement("td");td.textContent=String(value??"—");return td;}
