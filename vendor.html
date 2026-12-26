@@ -584,7 +584,7 @@ main{padding-top:28px}
 <section class="section panel" id="fameDataPricesSection">
 <h2>FAME Data Price List</h2>
 <p>See your FAME buying price and the recommended customer selling price. You can set your own resale price when offering data to your customers.</p>
-<div class="fame-data-catalog"><div id="fameDataCatalogControls"></div></div>\n    <div id="fameDataPricesMessage" class="message" role="status">Loading FAME data prices...</div>
+<div class="fame-data-catalog"><div id="fameDataCatalogControls"></div></div>\n    <div class="fame-data-catalog"><div id="fameDataCatalogControls"></div></div>\n      <div id="fameDataPricesMessage" class="message" role="status">Loading FAME data prices...</div>
 <div id="fameDataPrices" class="fame-price-grid"></div>
 <h2>FAME Airtime Price List</h2>
 <p>See your vendor buying price and recommended customer selling price for each airtime amount.</p>
@@ -1119,6 +1119,72 @@ async function loadFameAirtimePrices(){
   });
  }catch(error){message.textContent=error.message||"Unable to load FAME airtime prices."}
 }
+async 
+function fameDataPlanCategory(plan){
+ const name=String(plan.plan_name||"").toLowerCase();
+ if(/awoof|2.?day|daily/.test(name))return "Awoof";
+ if(/broadband|odu|router/.test(name))return "Broadband";
+ if(/datashare|data.?share|share/.test(name))return "Datashare";
+ if(/social|tiktok|youtube|instagram|facebook|whatsapp/.test(name))return "Social";
+ if(/gift|gifting/.test(name))return "Gifting";
+ return "Other";
+}
+function fameDataNetworkName(value){
+ const n=String(value||"").toLowerCase();
+ return n==="etisalat"||n==="9mobile"?"9mobile":n;
+}
+function renderFameDataCatalog(plans,message,container){
+ const networks=["mtn","airtel","glo","9mobile"].filter(n=>plans.some(p=>fameDataNetworkName(p.network)===n));
+ const counts=Object.fromEntries(networks.map(n=>[n,plans.filter(p=>fameDataNetworkName(p.network)===n).length]));
+ const categories=["Awoof","Broadband","Datashare","Gifting","Social","Other"];
+ const state={network:networks.includes("mtn")?"mtn":(networks[0]||"all"),category:"All types",search:""};
+ const controls=$("fameDataCatalogControls");
+ controls.replaceChildren();
+ const networkTabs=document.createElement("div");networkTabs.className="fame-network-tabs";
+ const typeTabs=document.createElement("div");typeTabs.className="fame-type-tabs";
+ const search=document.createElement("input");search.className="fame-data-search";search.type="search";search.placeholder="Search plans, e.g. 1GB or weekly";search.setAttribute("aria-label","Search data plans");
+ controls.append(networkTabs,search,typeTabs);
+ const results=document.createElement("div");results.className="fame-data-results";container.replaceChildren();container.appendChild(results);
+ function tab(label,count,active,handler){
+  const b=document.createElement("button");b.type="button";b.className=active?"active":"";b.setAttribute("aria-pressed",active?"true":"false");b.textContent=label;
+  if(count!==null){const small=document.createElement("small");small.textContent=String(count);b.appendChild(small)}
+  b.addEventListener("click",handler);return b;
+ }
+ function draw(){
+  networkTabs.replaceChildren();networkTabs.appendChild(tab("All",plans.length,state.network==="all",()=>{state.network="all";draw()}));
+  networks.forEach(n=>networkTabs.appendChild(tab(n.toUpperCase(),counts[n],state.network===n,()=>{state.network=n;draw()})));
+  const byNetwork=plans.filter(p=>state.network==="all"||fameDataNetworkName(p.network)===state.network);
+  typeTabs.replaceChildren();typeTabs.appendChild(tab("All types",byNetwork.length,state.category==="All types",()=>{state.category="All types";draw()}));
+  categories.filter(cat=>byNetwork.some(p=>fameDataPlanCategory(p)===cat)).forEach(cat=>typeTabs.appendChild(tab(cat,byNetwork.filter(p=>fameDataPlanCategory(p)===cat).length,state.category===cat,()=>{state.category=cat;draw()})));
+  results.replaceChildren();
+  const query=state.search.trim().toLowerCase();
+  const filtered=byNetwork.filter(p=>(state.category==="All types"||fameDataPlanCategory(p)===state.category)&&(!query||(String(p.plan_name||"")+" "+String(p.network||"")).toLowerCase().includes(query)));
+  message.textContent=filtered.length+" "+(state.network==="all"?"FAME":state.network.toUpperCase())+" plans"+(state.category==="All types"?"":" · "+state.category);
+  if(!filtered.length){const empty=document.createElement("div");empty.className="fame-data-empty";empty.textContent="No plans match this selection.";results.appendChild(empty);return}
+  const grouped={};filtered.forEach(p=>{const cat=fameDataPlanCategory(p);(grouped[cat]||(grouped[cat]=[])).push(p)});
+  categories.filter(cat=>grouped[cat]).forEach(cat=>{
+   const section=document.createElement("section");section.className="fame-data-group";
+   const heading=document.createElement("h3");heading.textContent=(state.network==="all"?"":state.network.toUpperCase()+" ")+cat;
+   const count=document.createElement("span");count.className="fame-data-group-count";count.textContent=grouped[cat].length+" plans";heading.appendChild(count);
+   const grid=document.createElement("div");grid.className="fame-data-plan-grid";
+   grouped[cat].forEach(plan=>{
+    const card=document.createElement("article");card.className="fame-data-plan";
+    const net=document.createElement("div");net.className="fame-data-plan-network";net.textContent=fameDataNetworkName(plan.network).toUpperCase();card.appendChild(net);
+    const size=document.createElement("div");size.className="fame-data-plan-size";const match=String(plan.plan_name||"").match(/^\s*(\d+(?:\.\d+)?\s?(?:MB|GB|TB))/i);size.textContent=match?match[1].replace(/\s+/g,""):"Data";card.appendChild(size);
+    const name=document.createElement("div");name.className="fame-data-plan-name";name.textContent=plan.plan_name||"Data bundle";card.appendChild(name);
+    const price=document.createElement("div");price.className="fame-data-plan-price";
+    const amount=plan.vendor_price_kobo;
+    price.textContent=amount==null?"FAME price being prepared":"Your FAME vendor price: ₦"+(Number(amount)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
+    card.appendChild(price);
+    
+    grid.appendChild(card);
+   });
+   section.append(heading,grid);results.appendChild(section);
+  });
+ }
+ search.addEventListener("input",()=>{state.search=search.value;draw()});
+ draw();
+}
 async function loadFameDataPrices(){
  const message=$("fameDataPricesMessage");
  const container=$("fameDataPrices");
@@ -1126,15 +1192,8 @@ async function loadFameDataPrices(){
  try{
   const data=await apiRequest("/api/marketplace/data-prices");
   const plans=Array.isArray(data.plans)?data.plans:[];
-  if(!plans.length){message.textContent="FAME data prices are being prepared. Please check again soon.";return}
-  message.textContent=plans.length+" data plans available. Supplier wholesale prices and customer selling prices are not displayed in vendor accounts.";
-  plans.forEach(plan=>{
-   const vendor=Number(plan.vendor_price_kobo||0);
-   const card=document.createElement("div");card.className="product-card";
-   const title=document.createElement("h3");title.textContent=String(plan.network||"").toUpperCase()+" · "+(plan.plan_name||"Data plan");card.appendChild(title);
-   const buy=document.createElement("p");buy.textContent="Your FAME vendor price: "+formatKobo(vendor);card.appendChild(buy);
-   container.appendChild(card);
-  });
+  if(!plans.length){message.textContent="FAME data plans are being prepared. Please check again soon.";return}
+  renderFameDataCatalog(plans,message,container);
  }catch(error){message.textContent=error.message||"Unable to load FAME data prices."}
 }
 async function loadProducts(){
