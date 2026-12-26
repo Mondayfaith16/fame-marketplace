@@ -740,6 +740,7 @@ export default {
         );
         const returnedUid = String(supplierOrder?.order_uid || supplierResult?.order_uid || "");
         if (completed && returnedUid === order.supplier_order_uid && validPins) {
+          const supplierTransactionId = String(supplierOrder?.transaction_id || supplierOrder?.reference || "").trim() || null;
           const encryptedPins = await encryptRechargePinPayload(env, order.id, {
             network: order.network_name,
             denomination: Number(order.denomination_naira),
@@ -750,7 +751,7 @@ export default {
               supplier_transaction_id = COALESCE(supplier_transaction_id, ?),
               fulfilled_at = COALESCE(fulfilled_at, CURRENT_TIMESTAMP), failure_reason = NULL,
               updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing'
-          `).bind(encryptedPins, returnedUid, order.id, user.id).run();
+          `).bind(encryptedPins, supplierTransactionId, order.id, user.id).run();
           if (Number(update.meta?.changes || 0) === 1) {
             try { await createFameNotification(env, user.id, "recharge_pin_fulfilled", "Recharge PINs ready", "Your Recharge PINs are ready in your FAME order history.", order.id); }
             catch (notificationError) { console.error("FAME Recharge PIN recovery notification error:", notificationError); }
