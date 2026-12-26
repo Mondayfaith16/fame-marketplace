@@ -473,6 +473,7 @@ async function ensureRechargePinOrdersTable(env) {
   }
   await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_recharge_pin_supplier_order_uid ON fame_recharge_pin_orders(supplier_order_uid) WHERE supplier_order_uid IS NOT NULL").run();
   await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_recharge_pin_flutterwave_id ON fame_recharge_pin_orders(flutterwave_transaction_id) WHERE flutterwave_transaction_id IS NOT NULL").run();
+  await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_recharge_pin_supplier_idempotency ON fame_recharge_pin_orders(supplier_idempotency_key) WHERE supplier_idempotency_key IS NOT NULL").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_recharge_pin_user_created ON fame_recharge_pin_orders(user_id, created_at)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_recharge_pin_status_created ON fame_recharge_pin_orders(status, created_at)").run();
 }
