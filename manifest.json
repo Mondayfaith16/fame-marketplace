@@ -10,10 +10,10 @@
   "theme_color": "#54208B",
   "icons": [
     {
-      "src": "/fame-app-icon-bold.webp?v=15",
+      "src": "/file_00000000e7648210aab9a6b38d605fe2.png?v=16",
       "sizes": "512x512",
-      "type": "image/webp",
-      "purpose": "any"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ],
   "id": "/"
