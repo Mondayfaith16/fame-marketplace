@@ -1137,6 +1137,35 @@ async function loadRechargePinOrders(){
         refunded:"Refund recorded"
       };
       status.textContent="Status: "+(rechargePinStatusLabels[order.status]||String(order.status||"pending_setup").replaceAll("_"," "));
+      if(order.status==="pending_payment"){
+        if(Number(order.payment_attempt_started)===1){
+          const paymentNote=document.createElement("p");
+          paymentNote.textContent="A payment attempt was already started for this order. Do not pay again; contact FAME Support to reconcile it.";
+          card.append(paymentNote);
+        }else{
+          const pay=document.createElement("button");
+          pay.type="button";
+          pay.className="gold-button";
+          pay.textContent="Continue secure payment";
+          pay.addEventListener("click",async()=>{
+            pay.disabled=true;
+            pay.textContent="Preparing checkout...";
+            try{
+              const checkout=await apiRequest("/api/customer/recharge-pins/checkout",{
+                method:"POST",body:JSON.stringify({orderId:order.id})
+              });
+              if(!checkout?.success||typeof checkout.checkoutUrl!=="string"||!checkout.checkoutUrl.startsWith("https://")){
+                throw new Error(checkout?.message||"Secure checkout is not available.");
+              }
+              window.location.assign(checkout.checkoutUrl);
+            }catch(error){
+              message.textContent=(error.message||"Unable to continue payment.")+" Do not create another order until you check this order's status.";
+              await loadRechargePinOrders();
+            }
+          });
+          card.append(pay);
+        }
+      }
       const created=document.createElement("p");
       created.textContent="Placed: "+(order.created_at||"");
       card.append(title,details,status,created);
@@ -2738,7 +2767,7 @@ async function verifyReturnedPayment() {
 
     if (result.success && result.paymentStatus === "successful") {
       showPaymentNotice(
-        isEducationPin || isDirectBill
+        isEducationPin || isDirectBill || isRechargePin
           ? (result.message || "Payment confirmed. Your order is processing.")
           : (isDirectVtu
             ? "Payment confirmed. Your Airtime/Data order is recorded and awaiting automatic supplier delivery."
