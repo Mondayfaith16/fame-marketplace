@@ -780,6 +780,7 @@ export default {
             AND vendor_price_kobo IS NOT NULL AND vendor_price_kobo >= supplier_cost_kobo
             AND customer_price_kobo IS NOT NULL AND customer_price_kobo >= vendor_price_kobo
         `).bind(denomination).all();
+        let notificationState = null;
         const normalizeNetwork = value => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
         const price = (priceRows.results || []).find(row => normalizeNetwork(row.network_name) === normalizeNetwork(networkName));
         if (!price) return jsonError("This Recharge PIN selection has no approved FAME customer price yet.", 409);
@@ -934,8 +935,14 @@ export default {
             ![100, 200, 500, 1000].includes(Number(order.denomination_naira)) ||
             !Number.isSafeInteger(Number(order.quantity)) || Number(order.quantity) < 1 || Number(order.quantity) > 60 ||
             !Number.isSafeInteger(Number(order.supplier_cost_kobo)) || Number(order.supplier_cost_kobo) <= 0) {
-          await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing'").bind("Recharge PIN order details failed server-side validation. Customer refund review is required.", order.id).run();
-          return Response.json({ success: true, paymentStatus: "successful", orderStatus: "refund_required", message: "Your payment is confirmed, but the order details need review. FAME support must review your refund." }, { headers: privateHeaders() });
+          const invalidOrderUpdate = await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing'").bind("Recharge PIN order details failed server-side validation. Customer refund review is required.", order.id, user.id).run();
+          if (Number(invalidOrderUpdate.meta?.changes || 0) === 1) {
+            try { await createFameNotification(env, user.id, "recharge_pin_refund_required", "Recharge PIN refund review required", "Your payment is confirmed, but the order details need review. FAME support must review your refund.", order.id); }
+            catch (notificationError) { console.error("FAME Recharge PIN validation notification error:", notificationError); }
+            return Response.json({ success: true, paymentStatus: "successful", orderStatus: "refund_required", message: "Your payment is confirmed, but the order details need review. FAME support must review your refund." }, { headers: privateHeaders() });
+          }
+          const latestInvalidOrder = await env.DB.prepare("SELECT status FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
+          return Response.json({ success: true, paymentStatus: "successful", orderStatus: latestInvalidOrder?.status || "processing", message: "The order changed during verification. FAME has kept the latest saved status." }, { status: 202, headers: privateHeaders() });
         }
         try {
           const plansResponse = await fetch("https://billam.com.ng/api/reseller-recharge-pin-plans.php?network=" + encodeURIComponent(network), {
@@ -952,8 +959,8 @@ export default {
           const expectedUnitCostKobo = Number(order.supplier_cost_kobo) / Number(order.quantity);
           if (!plansResponse.ok || plansResult.success !== true || !Number.isSafeInteger(currentUnitCostKobo) ||
               currentUnitCostKobo <= 0 || !Number.isInteger(expectedUnitCostKobo) || currentUnitCostKobo !== expectedUnitCostKobo) {
-            await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing'").bind("Billam Recharge PIN plan is unavailable or its supplier price changed. Customer refund review is required.", order.id).run();
-            try { await createFameNotification(env, user.id, "recharge_pin_refund_required", "Recharge PIN refund review required", "Your payment is confirmed, but the supplier plan or price needs review. FAME support must review your refund.", order.id); } catch (notificationError) { console.error("FAME Recharge PIN price-check notification error:", notificationError); }
+            const priceMismatchUpdate = await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing'").bind("Billam Recharge PIN plan is unavailable or its supplier price changed. Customer refund review is required.", order.id, user.id).run();
+            if (Number(priceMismatchUpdate.meta?.changes || 0) === 1) notificationState = "refund_required";
             return Response.json({ success: true, paymentStatus: "successful", orderStatus: "refund_required", message: "The supplier plan or price changed. FAME support must review your refund." }, { headers: privateHeaders() });
           }
           const supplierResponse = await fetch("https://billam.com.ng/api/reseller-recharge-pin-purchase.php", {
@@ -991,9 +998,10 @@ export default {
                 failure_reason = NULL, updated_at = CURRENT_TIMESTAMP
               WHERE id = ? AND user_id = ? AND status = 'processing' AND supplier_order_uid = ?
             `).bind(orderUid, String(supplierResult.reference || orderUid).slice(0, 150), encryptedPins, order.id, user.id, orderUid).run();
-            // The final saved-state check below sends the single fulfilment notification.
+            if (Number(saved.meta?.changes || 0) === 1) notificationState = "successful";
           } else if (supplierResponse.status >= 400 && supplierResponse.status < 500) {
-            await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing'").bind("Billam rejected the Recharge PIN purchase (" + supplierResponse.status + "). Customer refund review is required.", order.id).run();
+            const supplierFailureUpdate = await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing'").bind("Billam rejected the Recharge PIN purchase (" + supplierResponse.status + "). Customer refund review is required.", order.id, user.id).run();
+            if (Number(supplierFailureUpdate.meta?.changes || 0) === 1) notificationState = "refund_required";
           } else {
             console.error("FAME Billam Recharge PIN purchase outcome uncertain:", supplierResponse.status, supplierResult.error || supplierResult.message || "No final response");
           }
@@ -1001,8 +1009,8 @@ export default {
           console.error("FAME Billam Recharge PIN purchase connection error; same idempotency key must be recovered:", supplierError);
         }
         const finalOrder = await env.DB.prepare("SELECT status FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
-        if (finalOrder?.status === "successful" || finalOrder?.status === "refund_required") {
-          const success = finalOrder.status === "successful";
+        if (notificationState && finalOrder?.status === notificationState) {
+          const success = notificationState === "successful";
           try { await createFameNotification(env, user.id, success ? "recharge_pin_fulfilled" : "recharge_pin_refund_required", success ? "Recharge PINs ready" : "Recharge PIN refund review required", success ? "Your Recharge PINs are ready in your FAME order history." : "Your payment was confirmed, but Billam could not complete the purchase. FAME support must review your refund.", order.id); }
           catch (notificationError) { console.error("FAME Recharge PIN result notification error:", notificationError); }
         }
