@@ -1109,14 +1109,12 @@ async function loadFameDataPrices(){
   const data=await apiRequest("/api/marketplace/data-prices");
   const plans=Array.isArray(data.plans)?data.plans:[];
   if(!plans.length){message.textContent="FAME data prices are being prepared. Please check again soon.";return}
-  message.textContent=plans.length+" data plans available. Supplier wholesale prices are not displayed in vendor accounts.";
+  message.textContent=plans.length+" data plans available. Supplier wholesale prices and customer selling prices are not displayed in vendor accounts.";
   plans.forEach(plan=>{
-   const vendor=Number(plan.vendor_price_kobo||0),customer=Number(plan.customer_price_kobo||0);
+   const vendor=Number(plan.vendor_price_kobo||0);
    const card=document.createElement("div");card.className="product-card";
    const title=document.createElement("h3");title.textContent=String(plan.network||"").toUpperCase()+" · "+(plan.plan_name||"Data plan");card.appendChild(title);
    const buy=document.createElement("p");buy.textContent="Your FAME vendor price: "+formatKobo(vendor);card.appendChild(buy);
-   const sell=document.createElement("p");sell.textContent="Recommended customer price: "+formatKobo(customer);card.appendChild(sell);
-   const spread=document.createElement("p");spread.textContent="Potential difference: "+formatKobo(Math.max(0,customer-vendor))+" per sale, before your own costs.";card.appendChild(spread);
    container.appendChild(card);
   });
  }catch(error){message.textContent=error.message||"Unable to load FAME data prices."}
