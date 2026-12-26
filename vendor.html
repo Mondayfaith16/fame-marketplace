@@ -1430,7 +1430,7 @@ if(page==="support")loadVendorSupportTickets();
 if(page==="referrals")loadVendorReferrals();
 if(page==="transactions")loadVendorTransactions();
 if(page==="commissions")loadVendorCommissions();
-document.querySelectorAll("main > section").forEach(section => {
+document.querySelectorAll("section[id]").forEach(section => {
  const isOverviewPart = page === "overview" &&
    (section.id === "overviewSection" || section.id === "overviewStatsSection" || section.id === "overviewManagementSection");
  section.hidden = !isOverviewPart && section.id !== target;
