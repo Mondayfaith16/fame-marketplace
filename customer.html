@@ -3106,17 +3106,7 @@ showCustomerPage(customerPage);
 window.addEventListener("popstate", () => {
   showCustomerPage(new URLSearchParams(location.search).get("page") || "overview");
 });
-document.addEventListener("click", event => {
-  const link = event.target.closest('a[href*="?page="]');
-  if (!link || link.origin !== location.origin || link.pathname !== location.pathname) return;
-  const nextPage = new URL(link.href).searchParams.get("page");
-  if (!nextPage) return;
-  event.preventDefault();
-  history.pushState({}, "", link.href);
-  showCustomerPage(nextPage);
-  closeCustomerMenu();
-  window.scrollTo(0, 0);
-});
+
 
 async function initializeDashboard() {
   await verifyReturnedPayment();
