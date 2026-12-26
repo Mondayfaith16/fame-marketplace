@@ -208,6 +208,25 @@ main>section{margin-bottom:28px}
 .bank-service-grid{background:#17121e;padding:13px;border-radius:16px;gap:7px}.bank-service-grid a{min-height:75px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;color:#eee;text-decoration:none;font-size:11px}.bank-service-grid a span{font-size:22px;color:#d4af37}.bank-promo{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0;padding:20px;border-radius:17px;background:linear-gradient(110deg,#1a332b,#292013);color:#fff;text-decoration:none}.bank-promo p{margin:7px 0 0;font-size:12px}.bank-promo>span{background:#d4af37;color:#120c19;border-radius:22px;padding:10px 20px;font-weight:800}
 .bank-bottom-nav{position:fixed;z-index:50;bottom:0;left:0;right:0;display:flex;justify-content:space-around;background:#100c15;border-top:1px solid #392b45;padding:10px 3px calc(10px + env(safe-area-inset-bottom))}.bank-bottom-nav a{color:#bdb5c8;text-decoration:none;font-size:11px;padding:7px 4px}.bank-bottom-nav a.selected{color:#d4af37;font-weight:800}
 @media(max-width:390px){.bank-action-grid,.bank-service-grid{gap:5px}.bank-action-grid a,.bank-service-grid a{font-size:10px}.bank-balance{font-size:28px}}
+
+/* FAME data catalogue inspired by clear network and bundle browsing */
+.fame-data-catalog{margin-top:14px}
+.fame-network-tabs,.fame-type-tabs{display:flex;gap:8px;overflow-x:auto;padding:5px 1px 10px;scrollbar-width:thin}
+.fame-network-tabs button,.fame-type-tabs button{flex:0 0 auto;border:1px solid #49365d;border-radius:22px;background:#17121e;color:#e9e1ef;padding:10px 14px;font:inherit;font-size:12px;font-weight:700}
+.fame-network-tabs button.active,.fame-type-tabs button.active{background:#54208b;border-color:#d4af37;color:#fff}
+.fame-network-tabs small{display:block;font-size:10px;opacity:.8;font-weight:500;margin-top:2px}
+.fame-data-search{width:100%;box-sizing:border-box;background:#100d15;color:#fff;border:1px solid #49365d;border-radius:11px;padding:14px;margin:8px 0;font:inherit}
+.fame-data-group{margin:20px 0}
+.fame-data-group h3{font-size:16px;color:#d4af37;margin:0 0 10px}
+.fame-data-group-count{font-size:11px;color:#aaa;margin-left:7px;font-weight:500}
+.fame-data-plan-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.fame-data-plan{background:#17121e;border:1px solid #392b45;border-radius:13px;padding:13px;min-width:0}
+.fame-data-plan-size{font-size:19px;font-weight:800;color:#fff}
+.fame-data-plan-name{font-size:12px;line-height:1.45;color:#c9c2d0;margin:6px 0 12px;min-height:34px}
+.fame-data-plan-price{font-size:16px;font-weight:800;color:#d4af37}
+.fame-data-plan-network{font-size:10px;color:#aaa;text-transform:uppercase;letter-spacing:1px;margin-bottom:5px}
+.fame-data-empty{padding:18px;text-align:center;color:#bdb5c8;background:#17121e;border-radius:12px}
+@media(min-width:700px){.fame-data-plan-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -2210,26 +2229,7 @@ function printOrderReceipt(order) {
   const rows = Object.entries(details).map(([label, value]) =>
     "<tr><th>" + escapeHTML(label) + "</th><td>" + escapeHTML(value) + "</td></tr>"
   ).join("");
-  receiptWindow.document.write("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>FAME Receipt</title><style>body{font-family:Arial,sans-serif;color:#21152d;padding:28px;max-width:680px;margin:auto}header{text-align:center;border-bottom:2px solid #54208b;padding-bottom:18px}h1{color:#54208b;margin-bottom:4px}p{color:#555}table{width:100%;border-collapse:collapse;margin:24px 0}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #ddd}th{width:38%;color:#555}footer{text-align:center;color:#666;font-size:12px;margin-top:28px}@media print{body{padding:0}.no-print{display:none}}
-/* FAME data catalogue inspired by clear network and bundle browsing */
-.fame-data-catalog{margin-top:14px}
-.fame-network-tabs,.fame-type-tabs{display:flex;gap:8px;overflow-x:auto;padding:5px 1px 10px;scrollbar-width:thin}
-.fame-network-tabs button,.fame-type-tabs button{flex:0 0 auto;border:1px solid #49365d;border-radius:22px;background:#17121e;color:#e9e1ef;padding:10px 14px;font:inherit;font-size:12px;font-weight:700}
-.fame-network-tabs button.active,.fame-type-tabs button.active{background:#54208b;border-color:#d4af37;color:#fff}
-.fame-network-tabs small{display:block;font-size:10px;opacity:.8;font-weight:500;margin-top:2px}
-.fame-data-search{width:100%;box-sizing:border-box;background:#100d15;color:#fff;border:1px solid #49365d;border-radius:11px;padding:14px;margin:8px 0;font:inherit}
-.fame-data-group{margin:20px 0}
-.fame-data-group h3{font-size:16px;color:#d4af37;margin:0 0 10px}
-.fame-data-group-count{font-size:11px;color:#aaa;margin-left:7px;font-weight:500}
-.fame-data-plan-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-.fame-data-plan{background:#17121e;border:1px solid #392b45;border-radius:13px;padding:13px;min-width:0}
-.fame-data-plan-size{font-size:19px;font-weight:800;color:#fff}
-.fame-data-plan-name{font-size:12px;line-height:1.45;color:#c9c2d0;margin:6px 0 12px;min-height:34px}
-.fame-data-plan-price{font-size:16px;font-weight:800;color:#d4af37}
-.fame-data-plan-network{font-size:10px;color:#aaa;text-transform:uppercase;letter-spacing:1px;margin-bottom:5px}
-.fame-data-empty{padding:18px;text-align:center;color:#bdb5c8;background:#17121e;border-radius:12px}
-@media(min-width:700px){.fame-data-plan-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-</style></head><body><header><h1>FAME</h1><strong>Excellence Without Limits</strong><p>Official order payment receipt</p></header><table>" + rows + "</table><footer>Thank you for using FAME.<br>Keep this receipt for your records.</footer><p class='no-print' style='text-align:center'><button onclick='window.print()'>Print / Save as PDF</button></p></body></html>");
+  receiptWindow.document.write("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>FAME Receipt</title><style>body{font-family:Arial,sans-serif;color:#21152d;padding:28px;max-width:680px;margin:auto}header{text-align:center;border-bottom:2px solid #54208b;padding-bottom:18px}h1{color:#54208b;margin-bottom:4px}p{color:#555}table{width:100%;border-collapse:collapse;margin:24px 0}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #ddd}th{width:38%;color:#555}footer{text-align:center;color:#666;font-size:12px;margin-top:28px}@media print{body{padding:0}.no-print{display:none}}</style></head><body><header><h1>FAME</h1><strong>Excellence Without Limits</strong><p>Official order payment receipt</p></header><table>" + rows + "</table><footer>Thank you for using FAME.<br>Keep this receipt for your records.</footer><p class='no-print' style='text-align:center'><button onclick='window.print()'>Print / Save as PDF</button></p></body></html>");
   receiptWindow.document.close();
   receiptWindow.focus();
 }
