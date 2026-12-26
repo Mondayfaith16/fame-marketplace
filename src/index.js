@@ -7528,7 +7528,7 @@ export default {
         if (!orderId || orderId.length > 100) return jsonError("A valid Exam PIN order is required.");
         await ensureEducationOrdersTable(env);
         const order = await env.DB.prepare(`
-          SELECT id, status, supplier_request_ref, supplier_cost_kobo, supplier_platform_reference
+          SELECT id, status, supplier_request_ref, supplier_cost_kobo, supplier_platform_reference, exam_type, package_code
           FROM fame_education_orders
           WHERE id = ? AND user_id = ?
           LIMIT 1
