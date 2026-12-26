@@ -8479,25 +8479,28 @@ export default {
           )
         `).run();
         const rows = await env.DB.prepare(`
-          SELECT id,service_type,provider,status,amount_kobo,supplier_cost_kobo,
-                 payment_reference,supplier_request_ref,supplier_transaction_id,
-                 failure_reason,created_at,updated_at,paid_at,fulfilled_at,
-                 CASE WHEN status='processing' AND julianday(updated_at) < julianday('now','-15 minutes') THEN 1 ELSE 0 END AS processing_too_long
-          FROM fame_direct_bill_orders
-          ORDER BY updated_at DESC LIMIT 500
+          SELECT o.id,o.user_id,u.id AS matched_user_id,u.account_type,
+                 o.service_type,o.provider,o.status,o.amount_kobo,o.supplier_cost_kobo,
+                 o.payment_reference,o.supplier_request_ref,o.supplier_transaction_id,
+                 o.failure_reason,o.created_at,o.updated_at,o.paid_at,o.fulfilled_at,
+                 CASE WHEN o.status='processing' AND julianday(o.updated_at) < julianday('now','-15 minutes') THEN 1 ELSE 0 END AS processing_too_long
+          FROM fame_direct_bill_orders o
+          LEFT JOIN users u ON u.id=o.user_id
+          ORDER BY o.updated_at DESC LIMIT 500
         `).all();
         const issues = [];
         for (const row of (rows.results || [])) {
           const problems = [];
           const amount = Number(row.amount_kobo);
           const cost = Number(row.supplier_cost_kobo);
-          if (row.status === "processing" && !row.paid_at) problems.push("Processing order has no confirmed paid timestamp.");
+          if (!row.matched_user_id || row.account_type !== "customer") problems.push("Order owner is missing or is not a customer.");
+          if (["paid","processing","successful","refund_required","refunded"].includes(row.status) && (!row.payment_reference || !row.paid_at)) problems.push("Paid, processing, successful or refund order is missing confirmed payment evidence.");
           if (row.status === "processing" && Number(row.processing_too_long) === 1) problems.push("Supplier processing has exceeded 15 minutes; reconcile with supplier.");
           if (row.status === "pending_payment" && row.paid_at) problems.push("Order has a paid timestamp but remains pending payment.");
           if (row.status === "successful" && !row.fulfilled_at) problems.push("Successful order has no fulfilment timestamp.");
-          if (row.status === "refund_required" && (!row.payment_reference || !row.paid_at)) problems.push("Refund review has no confirmed payment reference and paid timestamp.");
-          if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(cost) || cost <= 0 || cost > amount) problems.push("Invalid bill amount or supplier cost.");
           if (row.status === "successful" && !row.supplier_transaction_id) problems.push("Successful supplier order has no supplier transaction reference.");
+          if (!["pending_payment","paid","processing","successful","refund_required","refunded","failed","cancelled"].includes(row.status)) problems.push("Order has an unrecognised status.");
+          if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(cost) || cost <= 0 || cost > amount) problems.push("Invalid bill amount or supplier cost.");
           if (problems.length) issues.push({
             id: row.id, serviceType: row.service_type, provider: row.provider,
             status: row.status, amountKobo: amount,
@@ -8765,33 +8768,45 @@ export default {
           )
         `).run();
         const result = await env.DB.prepare(`
-          SELECT id, service_type, network, status, amount_kobo, supplier_cost_kobo,
-                 payment_reference, supplier_request_ref, supplier_transaction_id,
-                 failure_reason, paid_at, fulfilled_at, created_at, updated_at,
-                 CASE WHEN CAST(amount_kobo AS INTEGER) <= 0
-                        OR CAST(amount_kobo AS INTEGER) <> amount_kobo
-                        OR CAST(supplier_cost_kobo AS INTEGER) <= 0
-                        OR CAST(supplier_cost_kobo AS INTEGER) <> supplier_cost_kobo
-                        OR amount_kobo < supplier_cost_kobo
+          SELECT o.id, o.user_id, u.account_type, o.service_type, o.network, o.status,
+                 o.amount_kobo, o.supplier_cost_kobo, o.payment_reference,
+                 o.supplier_request_ref, o.supplier_transaction_id,
+                 o.failure_reason, o.paid_at, o.fulfilled_at, o.created_at, o.updated_at,
+                 CASE WHEN u.id IS NULL OR u.account_type <> 'customer' THEN 1 ELSE 0 END AS invalid_owner,
+                 CASE WHEN CAST(o.amount_kobo AS INTEGER) <= 0
+                        OR CAST(o.amount_kobo AS INTEGER) <> o.amount_kobo
+                        OR CAST(o.supplier_cost_kobo AS INTEGER) <= 0
+                        OR CAST(o.supplier_cost_kobo AS INTEGER) <> o.supplier_cost_kobo
+                        OR o.amount_kobo < o.supplier_cost_kobo
                       THEN 1 ELSE 0 END AS invalid_amounts,
-                 CASE WHEN status = 'paid' THEN 1 ELSE 0 END AS awaiting_supplier,
-                 CASE WHEN status = 'processing'
-                        AND datetime(updated_at) < datetime('now','-15 minutes')
+                 CASE WHEN o.status = 'paid' THEN 1 ELSE 0 END AS awaiting_supplier,
+                 CASE WHEN o.status = 'processing'
+                        AND datetime(o.updated_at) < datetime('now','-15 minutes')
                       THEN 1 ELSE 0 END AS processing_overdue,
-                 CASE WHEN status = 'successful' AND fulfilled_at IS NULL
-                      THEN 1 ELSE 0 END AS missing_fulfilled_at,
-                 CASE WHEN status = 'refund_required'
-                        AND (payment_reference IS NULL OR paid_at IS NULL)
-                      THEN 1 ELSE 0 END AS refund_without_payment
-          FROM fame_direct_vtu_orders
-          WHERE status = 'paid'
-             OR (status = 'processing' AND datetime(updated_at) < datetime('now','-15 minutes'))
-             OR (status = 'successful' AND fulfilled_at IS NULL)
-             OR (status = 'refund_required' AND (payment_reference IS NULL OR paid_at IS NULL))
-             OR CAST(amount_kobo AS INTEGER) <= 0
-             OR CAST(supplier_cost_kobo AS INTEGER) <= 0
-             OR amount_kobo < supplier_cost_kobo
-          ORDER BY updated_at ASC LIMIT 300
+                 CASE WHEN o.status = 'successful'
+                        AND (o.fulfilled_at IS NULL OR o.supplier_transaction_id IS NULL OR TRIM(o.supplier_transaction_id) = '')
+                      THEN 1 ELSE 0 END AS incomplete_success,
+                 CASE WHEN o.status IN ('paid','processing','successful','refund_required','refunded')
+                        AND (o.payment_reference IS NULL OR TRIM(o.payment_reference) = '' OR o.paid_at IS NULL)
+                      THEN 1 ELSE 0 END AS missing_payment_evidence,
+                 CASE WHEN o.status = 'pending_payment' AND o.paid_at IS NOT NULL
+                      THEN 1 ELSE 0 END AS pending_with_paid_timestamp,
+                 CASE WHEN o.status NOT IN ('pending_payment','paid','processing','successful','refund_required','refunded','failed','cancelled')
+                      THEN 1 ELSE 0 END AS unknown_status
+          FROM fame_direct_vtu_orders o
+          LEFT JOIN users u ON u.id = o.user_id
+          WHERE u.id IS NULL OR u.account_type <> 'customer'
+             OR o.status = 'paid'
+             OR (o.status = 'processing' AND datetime(o.updated_at) < datetime('now','-15 minutes'))
+             OR (o.status = 'successful' AND (o.fulfilled_at IS NULL OR o.supplier_transaction_id IS NULL OR TRIM(o.supplier_transaction_id) = ''))
+             OR (o.status IN ('paid','processing','successful','refund_required','refunded')
+                 AND (o.payment_reference IS NULL OR TRIM(o.payment_reference) = '' OR o.paid_at IS NULL))
+             OR (o.status = 'pending_payment' AND o.paid_at IS NOT NULL)
+             OR o.status NOT IN ('pending_payment','paid','processing','successful','refund_required','refunded','failed','cancelled')
+             OR CAST(o.amount_kobo AS INTEGER) <= 0
+             OR CAST(o.supplier_cost_kobo AS INTEGER) <= 0
+             OR o.amount_kobo < o.supplier_cost_kobo
+          ORDER BY o.updated_at ASC LIMIT 300
         `).all();
         const issues = result.results.map(row => ({
           id: row.id, serviceType: row.service_type, network: row.network,
@@ -8800,11 +8815,14 @@ export default {
           supplierTransactionId: row.supplier_transaction_id,
           updatedAt: row.updated_at,
           issues: [
+            Number(row.invalid_owner) ? "Order owner is missing or is not a customer" : null,
             Number(row.invalid_amounts) ? "Order or supplier amount is invalid" : null,
             Number(row.awaiting_supplier) ? "Payment is confirmed but supplier fulfilment has not started" : null,
             Number(row.processing_overdue) ? "Supplier processing has exceeded 15 minutes; check status without resubmitting" : null,
-            Number(row.missing_fulfilled_at) ? "Successful delivery is missing its fulfilment timestamp" : null,
-            Number(row.refund_without_payment) ? "Refund review has no complete confirmed-payment record" : null
+            Number(row.incomplete_success) ? "Successful delivery is missing its supplier transaction reference or fulfilment timestamp" : null,
+            Number(row.missing_payment_evidence) ? "Paid, processing, successful or refund order is missing confirmed payment evidence" : null,
+            Number(row.pending_with_paid_timestamp) ? "Order has a paid timestamp but remains pending payment" : null,
+            Number(row.unknown_status) ? "Order has an unrecognised status" : null
           ].filter(Boolean)
         }));
         return Response.json({
