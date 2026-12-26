@@ -3107,6 +3107,19 @@ window.addEventListener("popstate", () => {
   showCustomerPage(new URLSearchParams(location.search).get("page") || "overview");
 });
 
+// Keep dashboard navigation inside the current page. This prevents menu links
+// from triggering a full document reload while the customer dashboard is active.
+document.addEventListener("click", event => {
+  const link = event.target instanceof Element ? event.target.closest('a[href^="?page="]') : null;
+  if (!link) return;
+  const page = new URLSearchParams(link.getAttribute("href").split("?")[1] || "").get("page");
+  if (!page) return;
+  event.preventDefault();
+  window.history.pushState({}, "", "?page=" + encodeURIComponent(page));
+  showCustomerPage(page);
+  closeCustomerMenu();
+});
+
 
 async function initializeDashboard() {
   await verifyReturnedPayment();
