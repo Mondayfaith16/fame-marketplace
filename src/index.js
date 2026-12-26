@@ -1018,8 +1018,8 @@ export default {
         if (!orderId || orderId.length > 100) return jsonError("A valid recharge PIN order is required.");
         await ensureRechargePinOrdersTable(env);
         const order = await env.DB.prepare(`
-          SELECT id, status, supplier_order_uid, supplier_cost_kobo, quantity, network_name,
-                 denomination_naira, supplier_transaction_id, pin_payload_encrypted
+          SELECT id, status, supplier_order_uid, supplier_idempotency_key, supplier_cost_kobo,
+                 quantity, network_name, denomination_naira, supplier_transaction_id, pin_payload_encrypted
           FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ? LIMIT 1
         `).bind(orderId, user.id).first();
         if (!order) return jsonError("Recharge PIN order not found.", 404);
@@ -1029,10 +1029,41 @@ export default {
         if (["refund_required", "refunded"].includes(order.status)) {
           return Response.json({ success: true, orderStatus: order.status, message: "This order is with FAME refund review." }, { headers: privateHeaders() });
         }
+        if (!env.BILLAM_API_KEY || !env.FAME_RECHARGE_PIN_ENCRYPTION_KEY) return jsonError("Secure Billam order recovery is not configured.", 503);
+        if (!order.supplier_order_uid && order.status === "processing" && order.supplier_idempotency_key &&
+            env.FAME_RECHARGE_PIN_PURCHASES_ENABLED === "true") {
+          // Replay only the exact original purchase with the persisted idempotency key.
+          // Billam returns the existing order if the first response was lost; no new purchase key is created.
+          const network = String(order.network_name || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+          if (!["MTN", "AIRTEL", "GLO", "9MOBILE"].includes(network)) return jsonError("The saved supplier network needs manual review.", 409);
+          const replay = await fetch("https://billam.com.ng/api/reseller-recharge-pin-purchase.php", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + env.BILLAM_API_KEY, "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({
+              network, denomination: Number(order.denomination_naira), quantity: Number(order.quantity),
+              idempotency_key: order.supplier_idempotency_key
+            })
+          });
+          const replayResult = await replay.json().catch(() => ({}));
+          const replayUid = String(replayResult.order_uid || "").trim();
+          if (replayUid) {
+            await env.DB.prepare("UPDATE fame_recharge_pin_orders SET supplier_order_uid = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing' AND (supplier_order_uid IS NULL OR supplier_order_uid = ?)").bind(replayUid, order.id, user.id, replayUid).run();
+            order.supplier_order_uid = replayUid;
+          } else if (replay.status === 202 || replayResult.error === "purchase_processing" || replay.status >= 500 || replay.status === 429) {
+            return Response.json({ success: true, orderStatus: "processing", message: "Billam has not returned the original order reference yet. FAME will retry recovery using the same purchase key only." }, { status: 202, headers: privateHeaders() });
+          } else if (replay.status === 403) {
+            return jsonError("Billam purchase permission is not enabled for this API key. The paid order remains in processing for review.", 503);
+          } else if (replay.status >= 400) {
+            await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing'").bind("Billam could not recover the original Recharge PIN purchase. Customer refund review is required.", order.id, user.id).run();
+            try { await createFameNotification(env, user.id, "recharge_pin_refund_required", "Recharge PIN refund review required", "FAME could not recover the original Billam purchase. Support must review your refund.", order.id); } catch (notificationError) { console.error("FAME Recharge PIN replay notification error:", notificationError); }
+            return Response.json({ success: true, orderStatus: "refund_required", message: "FAME could not recover the supplier order. Refund review is required." }, { headers: privateHeaders() });
+          } else {
+            return Response.json({ success: true, orderStatus: "processing", message: "Billam has not confirmed the original order yet. FAME will not create a replacement purchase." }, { status: 202, headers: privateHeaders() });
+          }
+        }
         if (!order.supplier_order_uid) {
           return Response.json({ success: true, orderStatus: order.status, message: "No Billam order reference has been recorded. No supplier purchase was attempted." }, { headers: privateHeaders() });
         }
-        if (!env.BILLAM_API_KEY || !env.FAME_RECHARGE_PIN_ENCRYPTION_KEY) return jsonError("Secure Billam order recovery is not configured.", 503);
         const supplierResponse = await fetch("https://billam.com.ng/api/reseller-recharge-pin-order.php?order_uid=" + encodeURIComponent(order.supplier_order_uid), {
           method: "GET", headers: { Authorization: "Bearer " + env.BILLAM_API_KEY, Accept: "application/json" }
         });
