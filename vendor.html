@@ -91,6 +91,65 @@ main{padding-top:28px}
  .product-actions button{width:100%;min-height:44px}
 }
 
+
+/* OPay-inspired compact service price catalogue */
+.fame-price-grid{
+ display:grid!important;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:10px;
+ align-items:stretch;
+ margin-top:14px;
+}
+.fame-price-grid .product-card{
+ min-width:0;
+ margin:0!important;
+ padding:16px 9px!important;
+ border:1px solid #29252d!important;
+ border-radius:13px!important;
+ background:#171717!important;
+ text-align:center;
+ display:flex;
+ flex-direction:column;
+ justify-content:flex-start;
+ gap:5px;
+ overflow-wrap:anywhere;
+}
+.fame-price-grid .product-card h3{
+ margin:4px 0 8px!important;
+ color:#f4f1f6;
+ font-size:15px!important;
+ line-height:1.35;
+}
+.fame-price-grid .product-card p{
+ margin:4px 0!important;
+ font-size:12px!important;
+ line-height:1.45!important;
+ color:#c5c0c9;
+}
+.fame-price-grid .product-card p.price-comparison-value{
+ color:#36c99a!important;
+ font-size:17px!important;
+ font-weight:700;
+ margin-top:auto!important;
+ padding-top:7px;
+}
+#fameDataPricesMessage,#fameAirtimePricesMessage,#fameCablePricesMessage{
+ margin-top:12px;
+}
+@media(max-width:700px){
+ .fame-price-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ .fame-price-grid .product-card{padding:14px 6px!important;border-radius:12px!important}
+ .fame-price-grid .product-card h3{font-size:14px!important}
+ .fame-price-grid .product-card p{font-size:11px!important}
+ .fame-price-grid .product-card p.price-comparison-value{font-size:15px!important}
+}
+@media(max-width:360px){
+ .fame-price-grid{gap:6px}
+ .fame-price-grid .product-card{padding:12px 4px!important}
+ .fame-price-grid .product-card h3{font-size:12px!important}
+ .fame-price-grid .product-card p{font-size:10px!important}
+}
+
 </style>
 </head>
 <body>
@@ -377,15 +436,15 @@ main{padding-top:28px}
 <h2>FAME Data Price List</h2>
 <p>See your FAME buying price and the recommended customer selling price. You can set your own resale price when offering data to your customers.</p>
 <div id="fameDataPricesMessage" class="message" role="status">Loading FAME data prices...</div>
-<div id="fameDataPrices"></div>
+<div id="fameDataPrices" class="fame-price-grid"></div>
 <h2>FAME Airtime Price List</h2>
 <p>See your vendor buying price and recommended customer selling price for each airtime amount.</p>
 <div id="fameAirtimePricesMessage" class="message" role="status">Loading airtime prices...</div>
-<div id="fameAirtimePrices"></div>
+<div id="fameAirtimePrices" class="fame-price-grid"></div>
 <h2>Cable TV Price List</h2>
 <p>See the FAME vendor price and recommended customer selling price for each bouquet.</p>
 <div id="fameCablePricesMessage" class="message" role="status">Loading cable TV prices...</div>
-<div id="fameCablePrices"></div>
+<div id="fameCablePrices" class="fame-price-grid"></div>
 </section>
 <section class="section panel" id="profileSection">
 <h2>Business Profile</h2>
