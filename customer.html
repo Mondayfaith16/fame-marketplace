@@ -197,6 +197,18 @@ main>section{margin-bottom:28px}
  .fame-price-grid .product-card p{font-size:10px!important}
 }
 
+
+/* FAME Bank mobile home */
+.fame-bank-home{background:#080808!important;border:0!important;padding:0!important;margin:0 auto 76px!important;max-width:620px}
+.bank-welcome{display:flex;justify-content:space-between;align-items:center;padding:16px 2px;gap:12px}.bank-kicker{font-size:10px;letter-spacing:2px;color:#d4af37;font-weight:800}.bank-welcome h1{font-size:23px;margin:7px 0;color:#fff}.bank-welcome p{font-size:13px;margin:0;color:#bdb5c8}
+.bank-tools{display:flex;gap:7px}.bank-tools a{color:#fff;text-decoration:none;border:1px solid #49365d;border-radius:22px;padding:8px;font-size:11px}
+.bank-balance-card{background:linear-gradient(125deg,#21132f,#38204b);border:1px solid rgba(212,175,55,.45);border-radius:22px;padding:22px;margin:10px 0 12px}.bank-balance-top{display:flex;justify-content:space-between;color:#e4dce9;font-size:13px}.bank-status{color:#d4af37;font-size:11px}.bank-balance{font-size:32px;font-weight:800;margin:18px 0;color:#fff}
+.bank-balance-actions{display:flex;gap:10px}.bank-balance-actions a{background:#d4af37;color:#100b16;text-decoration:none;border-radius:24px;padding:10px 17px;font-weight:800;font-size:13px}.bank-balance-actions a+ a{background:transparent;border:1px solid #d4af37;color:#f3e5b4}.bank-balance-card p{font-size:11px;color:#c9bdcf;margin:16px 0 0}
+.bank-activity{display:flex;justify-content:space-between;background:#17121e;color:#eee;text-decoration:none;padding:17px;border-radius:14px;font-size:13px}.bank-activity strong{color:#d4af37}.bank-section-title{font-weight:800;color:#fff;margin:24px 2px 12px;font-size:16px}
+.bank-action-grid,.bank-service-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.bank-action-grid a{background:#17121e;border:1px solid #2b2034;border-radius:14px;min-height:100px;padding:10px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:#fff;text-decoration:none;text-align:center;font-size:11px}.bank-action-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#54208b;color:#f3e5b4;font-size:22px}.bank-action-grid small{font-size:9px;color:#d4af37}
+.bank-service-grid{background:#17121e;padding:13px;border-radius:16px;gap:7px}.bank-service-grid a{min-height:75px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;color:#eee;text-decoration:none;font-size:11px}.bank-service-grid a span{font-size:22px;color:#d4af37}.bank-promo{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0;padding:20px;border-radius:17px;background:linear-gradient(110deg,#1a332b,#292013);color:#fff;text-decoration:none}.bank-promo p{margin:7px 0 0;font-size:12px}.bank-promo>span{background:#d4af37;color:#120c19;border-radius:22px;padding:10px 20px;font-weight:800}
+.bank-bottom-nav{position:fixed;z-index:50;bottom:0;left:0;right:0;display:flex;justify-content:space-around;background:#100c15;border-top:1px solid #392b45;padding:10px 3px calc(10px + env(safe-area-inset-bottom))}.bank-bottom-nav a{color:#bdb5c8;text-decoration:none;font-size:11px;padding:7px 4px}.bank-bottom-nav a.selected{color:#d4af37;font-weight:800}
+@media(max-width:390px){.bank-action-grid,.bank-service-grid{gap:5px}.bank-action-grid a,.bank-service-grid a{font-size:10px}.bank-balance{font-size:28px}}
 </style>
 </head>
 <body>
@@ -212,7 +224,8 @@ main>section{margin-bottom:28px}
 </header>
 
 <nav class="dashboard-nav" id="customerNav" aria-label="Customer dashboard navigation">
-  <a href="?page=overview" onclick="closeCustomerMenu()">Overview</a>
+  <a href="?page=bank" onclick="closeCustomerMenu()">FAME Bank</a>
+  <a href="?page=overview" onclick="closeCustomerMenu()">Marketplace Dashboard</a>
   <a href="?page=wallet" onclick="closeCustomerMenu()">My Wallet</a>
   <a href="?page=financial-hub" onclick="closeCustomerMenu()">FAME Financial Hub</a>
   <a href="?page=cashback" onclick="closeCustomerMenu()">My Cashback</a>
@@ -263,6 +276,14 @@ main>section{margin-bottom:28px}
     <p class="notice">Your existing FAME marketplace wallet is separate from a bank account. Its current balance and features have not changed.</p>
   </section>
 
+<section class="fame-bank-home" id="bankHomeSection">
+<div class="bank-welcome"><div><div class="bank-kicker">FAME FINANCIAL</div><h1>Welcome to FAME</h1><p>Your money and everyday services in one place.</p></div><div class="bank-tools"><a href="?page=support">Support</a><a href="?page=notifications">Alerts</a></div></div>
+<div class="bank-balance-card"><div class="bank-balance-top"><span>Available wallet balance</span><span class="bank-status">● FAME Wallet</span></div><div class="bank-balance" id="fameBankBalance">Loading...</div><div class="bank-balance-actions"><a href="?page=wallet">Add Money</a><a href="?page=transactions">Transactions</a></div><p>This is your FAME marketplace wallet, not a bank account balance.</p></div>
+<a class="bank-activity" href="?page=cashback"><span>Cashback and rewards</span><strong>View rewards ›</strong></a>
+<div class="bank-section-title">Quick actions</div><div class="bank-action-grid"><a href="?page=wallet"><span class="bank-action-icon">＋</span><b>Add Money</b></a><a href="?page=wallet"><span class="bank-action-icon">⇄</span><b>Withdraw</b></a><a href="?page=financial-hub"><span class="bank-action-icon">▤</span><b>Bank Transfer</b><small>Coming soon</small></a><a href="?page=financial-hub"><span class="bank-action-icon">◈</span><b>Savings</b><small>Coming soon</small></a></div>
+<div class="bank-section-title">Services</div><div class="bank-service-grid"><a href="?page=airtime"><span>◉</span>Airtime</a><a href="?page=data-prices"><span>▣</span>Data</a><a href="?page=marketplace"><span>◎</span>Betting</a><a href="?page=cable-tv"><span>▤</span>TV</a><a href="?page=financial-hub"><span>◇</span>Fixed Savings</a><a href="?page=financial-hub"><span>＋</span>Loans</a><a href="?page=referrals"><span>♧</span>Invite</a><a href="?page=services"><span>▦</span>More</a></div>
+<a class="bank-promo" href="?page=referrals"><div><b>Refer & Earn</b><p>Invite friends and earn eligible FAME rewards.</p></div><span>GO ›</span></a>
+<div class="bank-bottom-nav"><a class="selected" href="?page=bank">Home</a><a href="?page=cashback">Rewards</a><a href="?page=financial-hub">Wealth</a><a href="?page=financial-hub">Cards</a><a href="?page=profile">Profile</a></div></section>
   <section id="overviewSection">
     <h1>Customer Dashboard</h1>
     <p>Welcome to FAME. Discover digital services and manage your orders in one place.</p>
@@ -2532,6 +2553,7 @@ async function loadWallet() {
   try {
     const result = await apiRequest("/api/customer/wallet");
     balanceElement.textContent = formatNaira(result.balanceKobo);
+    const bankBalance=document.getElementById("fameBankBalance"); if(bankBalance) bankBalance.textContent=formatNaira(result.balanceKobo);
 
     const transactions = result.transactions || [];
     transactionsElement.innerHTML = "";
@@ -2971,7 +2993,7 @@ async function markAllCustomerNotificationsRead() {
 
 function showCustomerPage(page) {
   const pages = {
-    overview:"overviewSection", wallet:"walletSection", "financial-hub":"financialHubSection", cashback:"cashbackSection", referrals:"referralsSection",
+    bank:"bankHomeSection", overview:"overviewSection", wallet:"walletSection", "financial-hub":"financialHubSection", cashback:"cashbackSection", referrals:"referralsSection",
     services:"servicesSection", marketplace:"marketplaceSection", electricity:"electricitySection",
     "cable-tv":"cableTvSection", "exam-pins":"examPinsSection", "recharge-pins":"rechargePinsSection",
     "gift-cards":"giftCardsSection", "airtime-to-cash":"airtimeToCashSection", "pos-agents":"posAgentsSection", travel:"travelSection", airtime:"fameDataPricesSection", "data-prices":"fameDataPricesSection",
@@ -2993,7 +3015,7 @@ function showCustomerPage(page) {
   const notice = document.getElementById("paymentNotice");
   if (notice) notice.hidden = page !== "overview";
 }
-const customerPage = new URLSearchParams(location.search).get("page") || "overview";
+const customerPage = new URLSearchParams(location.search).get("page") || "bank";
 showCustomerPage(customerPage);
 window.addEventListener("popstate", () => {
   showCustomerPage(new URLSearchParams(location.search).get("page") || "overview");
