@@ -138,6 +138,65 @@ main>section{margin-bottom:28px}
 .price-comparison-value{display:block;color:var(--gold);font-size:17px;font-weight:800;overflow-wrap:anywhere}
 @media(max-width:480px){.price-list-section{padding:15px;margin:18px 0}.price-comparison{grid-template-columns:1fr}}
 
+
+/* OPay-inspired compact service price catalogue */
+.fame-price-grid{
+ display:grid!important;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:10px;
+ align-items:stretch;
+ margin-top:14px;
+}
+.fame-price-grid .product-card{
+ min-width:0;
+ margin:0!important;
+ padding:16px 9px!important;
+ border:1px solid #29252d!important;
+ border-radius:13px!important;
+ background:#171717!important;
+ text-align:center;
+ display:flex;
+ flex-direction:column;
+ justify-content:flex-start;
+ gap:5px;
+ overflow-wrap:anywhere;
+}
+.fame-price-grid .product-card h3{
+ margin:4px 0 8px!important;
+ color:#f4f1f6;
+ font-size:15px!important;
+ line-height:1.35;
+}
+.fame-price-grid .product-card p{
+ margin:4px 0!important;
+ font-size:12px!important;
+ line-height:1.45!important;
+ color:#c5c0c9;
+}
+.fame-price-grid .product-card p.price-comparison-value{
+ color:#36c99a!important;
+ font-size:17px!important;
+ font-weight:700;
+ margin-top:auto!important;
+ padding-top:7px;
+}
+#fameDataPricesMessage,#fameAirtimePricesMessage,#fameCablePricesMessage{
+ margin-top:12px;
+}
+@media(max-width:700px){
+ .fame-price-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ .fame-price-grid .product-card{padding:14px 6px!important;border-radius:12px!important}
+ .fame-price-grid .product-card h3{font-size:14px!important}
+ .fame-price-grid .product-card p{font-size:11px!important}
+ .fame-price-grid .product-card p.price-comparison-value{font-size:15px!important}
+}
+@media(max-width:360px){
+ .fame-price-grid{gap:6px}
+ .fame-price-grid .product-card{padding:12px 4px!important}
+ .fame-price-grid .product-card h3{font-size:12px!important}
+ .fame-price-grid .product-card p{font-size:10px!important}
+}
+
 </style>
 </head>
 <body>
@@ -535,19 +594,19 @@ main>section{margin-bottom:28px}
       <h2>FAME Data Price List</h2>
       <p>Each plan shows the price available to customers.</p>
       <div id="fameDataPricesMessage" class="notice">Loading data prices...</div>
-      <div id="fameDataPrices" class="marketplace"></div>
+      <div id="fameDataPrices" class="marketplace fame-price-grid"></div>
     </div>
     <div class="price-list-section">
       <h2>FAME Airtime Price List</h2>
       <p>Each network denomination shows the price available to customers.</p>
       <div id="fameAirtimePricesMessage" class="notice">Loading airtime prices...</div>
-      <div id="fameAirtimePrices" class="marketplace"></div>
+      <div id="fameAirtimePrices" class="marketplace fame-price-grid"></div>
     </div>
     <div class="price-list-section">
       <h2>Cable TV Price List</h2>
       <p>DStv, GOtv and StarTimes packages show the price available to customers.</p>
       <div id="fameCablePricesMessage" class="notice">Loading cable TV prices...</div>
-      <div id="fameCablePrices" class="marketplace"></div>
+      <div id="fameCablePrices" class="marketplace fame-price-grid"></div>
     </div>
   </section>
   <section class="panel" id="ordersSection">
