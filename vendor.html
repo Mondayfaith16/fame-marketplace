@@ -1622,5 +1622,31 @@ initializeDashboard();
 </script>
 
 <script src="/fame-theme.js" defer></script>
+
+<script>
+/* Independent dashboard page router: keeps menu navigation working even if a dashboard initializer fails. */
+(function fameVendorPageRouter(){
+  function render(){
+    var routes={bank:"bankHomeSection",overview:"overviewSection",services:"servicesSection",electricity:"electricitySection","cable-tv":"cableTvSection","exam-pins":"vendorExamPinsSection","recharge-pins":"vendorRechargePinsSection","gift-cards":"vendorGiftCardsSection",travel:"vendorTravelSection","airtime-to-cash":"vendorAirtimeCashSection","pos-agents":"vendorPosAgentsSection","data-prices":"fameDataPricesSection",orders:"ordersSection",transactions:"transactionsSection",wallet:"walletSection",commissions:"commissionSection",referrals:"referralsSection",profile:"profileSection",api:"apiSection",notifications:"notificationsSection",support:"supportSection"};
+    var page=new URLSearchParams(window.location.search).get("page")||"bank";
+    var target=routes[page]||routes.overview;
+    document.querySelectorAll("main section[id]").forEach(function(section){
+      var active=section.id===target||(page==="overview"&&["overviewStatsSection","overviewManagementSection"].includes(section.id));
+      section.hidden=!active;
+      if(active){section.style.removeProperty("display");}
+      else{section.style.setProperty("display","none","important");}
+    });
+    document.querySelectorAll("#dashboardNav a[href*='?page=']").forEach(function(link){
+      var active=link.getAttribute("href")==="?page="+page;
+      link.classList.toggle("active",active);
+      if(active)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
+    });
+  }
+  render();
+  window.addEventListener("pageshow",render);
+  window.addEventListener("popstate",render);
+})();
+</script>
+
 </body>
 </html>
