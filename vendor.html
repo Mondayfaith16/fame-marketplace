@@ -340,13 +340,13 @@ main{padding-top:28px}
 <div class="bank-section-title">Quick actions</div><div class="bank-action-grid"><a href="?page=wallet"><span class="bank-action-icon">⇄</span><b>Withdraw</b></a><a href="?page=orders"><span class="bank-action-icon">▤</span><b>My Orders</b></a><a href="?page=commissions"><span class="bank-action-icon">◈</span><b>Commissions</b></a><a href="?page=profile"><span class="bank-action-icon">♙</span><b>Business Profile</b></a></div>
 <div class="bank-section-title">Business services</div><div class="bank-service-grid"><a href="?page=services"><span>▦</span>Sell Services</a><a href="?page=data-prices"><span>▣</span>Data</a><a href="?page=orders"><span>▤</span>Orders</a><a href="?page=transactions"><span>⇄</span>Transactions</a><a href="?page=referrals"><span>♧</span>Invite</a><a href="?page=api"><span>⌘</span>FAME API</a><a href="?page=support"><span>◉</span>Support</a><a href="?page=services"><span>＋</span>More</a></div>
 <div class="bank-bottom-nav"><a class="selected" href="?page=bank">Home</a><a href="?page=orders">Orders</a><a href="?page=commissions">Earnings</a><a href="?page=services">Services</a><a href="?page=profile">Profile</a></div></section>
-<section id="overviewSection">
+<section id="overviewSection" hidden>
 <h1>Vendor Dashboard</h1>
 <p>Manage your business, services and sales on FAME.</p>
 <div id="accountStatus" class="status">Checking account status...</div>
 </section>
 
-<section class="section" id="overviewStatsSection">
+<section class="section" id="overviewStatsSection" hidden>
 <h2>Business Overview</h2>
 <div class="grid">
 <div class="panel"><div class="small">Total Sales</div><div class="stat-number" id="totalSales">₦0.00</div></div>
@@ -361,7 +361,7 @@ main{padding-top:28px}
 <div id="summaryMessage" class="message"></div>
 </section>
 
-<section class="section" id="overviewManagementSection">
+<section class="section" id="overviewManagementSection" hidden>
 <h2>Business Management</h2>
 <div class="grid">
 <a class="action-link" href="?page=services"><div class="panel action-card"><h3>Sell Services</h3><p>Add and manage your business services.</p></div></a>
@@ -372,7 +372,7 @@ main{padding-top:28px}
 </div>
 </section>
 
-<section class="section panel" id="walletSection">
+<section class="section panel" id="walletSection" hidden>
 <h2>Vendor Wallet & Withdrawals</h2>
 <div class="grid">
 <div class="panel"><div class="small">Available Sales Earnings</div><div class="stat-number" id="vendorWalletAvailable">₦0.00</div></div>
@@ -403,13 +403,13 @@ main{padding-top:28px}
 <button class="dark-btn" type="button" onclick="loadVendorWallet()">Refresh Wallet</button><div id="vendorWalletMessage" class="message"></div>
 </section>
 
-<section class="section panel" id="transactionsSection">
+<section class="section panel" id="transactionsSection" hidden>
 <div class="transactions-heading"><div><span class="transactions-kicker">BUSINESS ACTIVITY</span><h2>My Transactions</h2><p>Track customer payments and wallet activity in one place.</p></div><button class="dark-btn transactions-refresh" type="button" onclick="loadVendorTransactions()">Refresh</button></div>
 <div id="vendorTransactionsMessage" class="message transactions-count" role="status">Loading transactions...</div>
 <div id="vendorTransactionsRows" class="transactions-list" aria-live="polite"><div class="transactions-empty">Loading your latest activity…</div></div>
 </section>
 
-<section class="section panel" id="commissionSection">
+<section class="section panel" id="commissionSection" hidden>
 <h2>My Commissions & Earnings</h2>
 <p>Commission and vendor earnings are shown from verified order records. Pending earnings are not withdrawable.</p>
 <div class="grid">
@@ -421,7 +421,7 @@ main{padding-top:28px}
 <button class="dark-btn" type="button" onclick="loadVendorCommissions()">Refresh Commissions</button>
 </section>
 
-<section class="section panel" id="ordersSection">
+<section class="section panel" id="ordersSection" hidden>
 <h2>My Orders</h2>
 <p>Orders placed by customers for services belonging to your business.</p>
 <div class="notice">Only payments verified by FAME are marked successful. Test-mode payments are simulations and do not represent real funds or vendor earnings.</div>
@@ -430,7 +430,7 @@ main{padding-top:28px}
 <button class="dark-btn" type="button" id="refreshOrdersBtn" style="margin-top:14px" onclick="loadOrders()">Refresh Orders</button>
 </section>
 
-<section class="section panel" id="servicesSection">
+<section class="section panel" id="servicesSection" hidden>
 <h2>Sell Services</h2>
 <div id="approvalNotice" class="notice">Checking your vendor verification status...</div>
 
@@ -470,21 +470,21 @@ main{padding-top:28px}
 <div id="productsList"><p>Loading your services...</p></div>
 </section>
 
-<section class="section panel" id="vendorExamPinsSection">
+<section class="section panel" id="vendorExamPinsSection" hidden>
 <h2>Exam PIN Services</h2>
 <p>FAME is preparing a verified supply channel for WAEC, NECO, NABTEB and JAMB PINs.</p>
 <div class="notice">Vendor access, stock allocation, customer fulfilment and commission tracking will appear here after an authorised exam-PIN supplier is connected. No vendor pricing or stock setup is required now.</div>
 <button class="gold-btn" type="button" disabled aria-disabled="true">Exam PIN Vendor Tools — Coming Soon</button>
 </section>
 
-<section class="section panel" id="vendorRechargePinsSection">
+<section class="section panel" id="vendorRechargePinsSection" hidden>
 <h2>Recharge PIN Printing</h2>
 <p>FAME is preparing recharge PIN distribution for MTN, Airtel, Glo and 9mobile.</p>
 <div class="notice">This workspace will support PIN stock, printable recharge sheets, digital delivery and order tracking once an authorised PIN supplier is connected. No stock purchase or customer charge is possible yet.</div>
 <button class="gold-btn" type="button" disabled aria-disabled="true">Recharge PIN Vendor Tools — Coming Soon</button>
 </section>
 
-<section class="section panel" id="electricitySection">
+<section class="section panel" id="electricitySection" hidden>
 <h2>Electricity Meter Check</h2>
 <p>Verify a customer's meter details before accepting an electricity order. This is verification only; bill payments are not enabled yet.</p>
 <label for="electricityDisco">Electricity provider</label>
@@ -500,7 +500,7 @@ main{padding-top:28px}
 <button class="gold-btn" type="button" disabled aria-disabled="true" style="margin-top:12px">Electricity Purchase — Coming Soon</button>
 </section>
 
-<section class="section panel" id="cableTvSection">
+<section class="section panel" id="cableTvSection" hidden>
 <h2>Cable TV Smartcard Check</h2>
 <p>Verify the customer's smartcard or IUC number and confirm the subscriber details before any future subscription.</p>
 <label for="cableTvProvider">Cable TV provider</label>
@@ -514,7 +514,7 @@ main{padding-top:28px}
 <button class="gold-btn" type="button" disabled aria-disabled="true" style="margin-top:12px">Cable TV Subscription — Coming Soon</button>
 </section>
 
-<section class="section panel" id="vendorGiftCardsSection">
+<section class="section panel" id="vendorGiftCardsSection" hidden>
 <h2>Gift Card Services</h2>
 <p>Prepare your business to offer gift card inventory through FAME. All stock and fulfilment must be reviewed before it can be listed.</p>
 <div class="notice">Gift card supplier verification and secure code-handling tools are not connected yet. Do not submit gift card codes or customer credentials through this dashboard.</div>
@@ -539,7 +539,7 @@ main{padding-top:28px}
 <p class="small">No gift cards can be listed, sold, uploaded or fulfilled from this section yet. Pricing and vendor margins will be handled after the app is complete.</p>
 </section>
 
-<section class="section panel" id="vendorTravelSection">
+<section class="section panel" id="vendorTravelSection" hidden>
 <h2>FAME Travel Partner Services</h2>
 <p>FAME plans to offer flight bookings, hotel reservations, bus tickets and airport transfers through approved travel partners.</p>
 <div class="marketplace">
@@ -567,21 +567,21 @@ main{padding-top:28px}
 <p class="notice">Travel bookings cannot be sold or fulfilled from this dashboard yet. Do not collect customer payments or promise reservations until FAME activates an approved partner integration.</p>
 </section>
 
-<section class="section panel" id="vendorAirtimeCashSection">
+<section class="section panel" id="vendorAirtimeCashSection" hidden>
 <h2>Airtime-to-Cash Partner Services</h2>
 <p>FAME is preparing a controlled airtime conversion service for supported Nigerian networks.</p>
 <div class="notice">Vendor participation will open only after an authorised conversion partner, verified transfer confirmation, conversion rates, fees, limits and wallet reconciliation are in place.</div>
 <button class="gold-btn" type="button" disabled aria-disabled="true">Airtime-to-Cash Vendor Tools — Coming Soon</button>
 </section>
 
-<section class="section panel" id="vendorPosAgentsSection">
+<section class="section panel" id="vendorPosAgentsSection" hidden>
 <h2>POS & Agent Services</h2>
 <p>FAME plans to support approved agents with POS services, cash-in and cash-out, transfers and bill payments.</p>
 <div class="notice">Agent onboarding and POS operations are not active. FAME must first select an authorised provider and complete agent verification, settlement, transaction monitoring and support arrangements.</div>
 <button class="gold-btn" type="button" disabled aria-disabled="true">POS & Agent Workspace — Coming Soon</button>
 </section>
 
-<section class="section panel" id="fameDataPricesSection">
+<section class="section panel" id="fameDataPricesSection" hidden>
 <h2>FAME Data Price List</h2>
 <p>See your FAME buying price and the recommended customer selling price. You can set your own resale price when offering data to your customers.</p>
 <div class="fame-data-catalog"><div id="fameDataCatalogControls"></div></div>
@@ -596,7 +596,7 @@ main{padding-top:28px}
 <div id="fameCablePricesMessage" class="message" role="status">Loading cable TV prices...</div>
 <div id="fameCablePrices" class="fame-price-grid"></div>
 </section>
-<section class="section panel" id="profileSection">
+<section class="section panel" id="profileSection" hidden>
 <h2>Business Profile</h2>
 <p>Manage the information associated with your vendor account.</p>
 <form id="profileForm">
@@ -611,7 +611,7 @@ main{padding-top:28px}
 <div id="profileMessage" class="message"></div>
 </section>
 
-<section class="section panel" id="apiSection">
+<section class="section panel" id="apiSection" hidden>
 <h2>FAME API Access</h2>
 <p>Create secure API keys to connect your own website or app to FAME. API access is available to verified vendors. Never share your key publicly.</p>
 <div class="notice">Your FAME API key is different from FAME's private VTU Agent supplier key. You will only see a newly created key once.</div>
@@ -638,7 +638,7 @@ main{padding-top:28px}
 <button class="dark-btn" type="button" onclick="loadVendorNotifications()">Refresh</button>
 </section>
 
-<section class="section panel" id="supportSection">
+<section class="section panel" id="supportSection" hidden>
 <h2>Vendor Support</h2>
 <p>Send a request about your vendor account, services, orders, wallet or withdrawals. Never include passwords, bank login details, card PINs or one-time verification codes.</p>
 <form id="vendorSupportForm" class="panel">
