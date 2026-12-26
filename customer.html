@@ -301,7 +301,7 @@ main>section{margin-bottom:28px}
 <div class="bank-section-title">Quick actions</div><div class="bank-action-grid"><a href="?page=wallet"><span class="bank-action-icon">＋</span><b>Add Money</b></a><a href="?page=wallet"><span class="bank-action-icon">⇄</span><b>Withdraw</b></a><a href="?page=financial-hub"><span class="bank-action-icon">▤</span><b>Bank Transfer</b><small>Coming soon</small></a><a href="?page=financial-hub"><span class="bank-action-icon">◈</span><b>Savings</b><small>Coming soon</small></a></div>
 <div class="bank-section-title">Services</div><div class="bank-service-grid"><a href="?page=airtime"><span>◉</span>Airtime</a><a href="?page=data-prices"><span>▣</span>Data</a><a href="?page=marketplace"><span>◎</span>Betting</a><a href="?page=cable-tv"><span>▤</span>TV</a><a href="?page=financial-hub"><span>◇</span>Fixed Savings</a><a href="?page=financial-hub"><span>＋</span>Loans</a><a href="?page=referrals"><span>♧</span>Invite</a><a href="?page=services"><span>▦</span>More</a></div>
 <a class="bank-promo" href="?page=referrals"><div><b>Refer & Earn</b><p>Invite friends and earn eligible FAME rewards.</p></div><span>GO ›</span></a>
-<div class="bank-bottom-nav"><a class="selected" href="?page=bank">Home</a><a href="?page=cashback">Rewards</a><a href="?page=financial-hub">Wealth</a><a href="?page=financial-hub">Cards</a><a href="?page=profile">Profile</a></div></section>
+<div class="bank-bottom-nav"><a class="selected" href="?page=bank">Home</a><a href="?page=cashback">Rewards</a><a href="?page=financial-hub">Wealth</a><a href="?page=financial-hub">Cards</a><a href="?page=overview">Account</a></div></section>
   <section id="overviewSection" hidden>
     <h1>Customer Dashboard</h1>
     <p>Welcome to FAME. Discover digital services and manage your orders in one place.</p>
@@ -3133,30 +3133,7 @@ initializeDashboard();
 
 <script src="/fame-theme.js" defer></script>
 
-<script>
-/* Independent dashboard page router: keeps menu navigation working even if a dashboard initializer fails. */
-(function fameCustomerPageRouter(){
-  function render(){
-    var routes={bank:"bankHomeSection",overview:"overviewSection",wallet:"walletSection","financial-hub":"financialHubSection",cashback:"cashbackSection",referrals:"referralsSection",services:"servicesSection",marketplace:"marketplaceSection",electricity:"electricitySection","cable-tv":"cableTvSection","exam-pins":"examPinsSection","recharge-pins":"rechargePinsSection","gift-cards":"giftCardsSection","airtime-to-cash":"airtimeToCashSection","pos-agents":"posAgentsSection",travel:"travelSection",airtime:"fameDataPricesSection","data-prices":"famePricingSection",orders:"ordersSection",transactions:"transactionsSection",notifications:"notificationsSection",support:"supportSection"};
-    var page=new URLSearchParams(window.location.search).get("page")||"bank";
-    var target=routes[page]||routes.overview;
-    document.querySelectorAll("main section[id]").forEach(function(section){
-      var active=section.id===target;
-      section.hidden=!active;
-      if(active){section.style.removeProperty("display");}
-      else{section.style.setProperty("display","none","important");}
-    });
-    document.querySelectorAll("#customerNav a[href*='?page=']").forEach(function(link){
-      var active=link.getAttribute("href")==="?page="+page;
-      link.classList.toggle("active",active);
-      if(active)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
-    });
-  }
-  render();
-  window.addEventListener("pageshow",render);
-  window.addEventListener("popstate",render);
-})();
-</script>
+
 
 </body>
 </html>
