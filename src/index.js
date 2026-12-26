@@ -822,6 +822,29 @@ export default {
       }
     }
 
+    // ADMIN-ONLY RECHARGE PIN PRICE REVIEW. Customer/vendor prices remain unset until approved.
+    if (path === "/api/admin/recharge-pins/prices" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await ensureRechargePinOrdersTable(env);
+        const rows = await env.DB.prepare(`
+          SELECT id, network_id, network_name, denomination_naira,
+                 supplier_cost_kobo, vendor_price_kobo, customer_price_kobo,
+                 is_active, supplier_name, updated_at
+          FROM fame_recharge_pin_prices
+          ORDER BY network_id, denomination_naira
+        `).all();
+        return Response.json({
+          success: true,
+          prices: rows.results,
+          message: "Recharge PIN selling prices are not configured. No customer prices have been set."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME admin Recharge PIN price review error:", error);
+        return jsonError("Unable to load Recharge PIN price settings.", 500);
+      }
+    }
+
     // ADMIN RECHARGE PIN ORDER REVIEW. Supplier costs and payment details are admin-only.
     if (path === "/api/admin/recharge-pins/orders" && method === "GET") {
       try {
