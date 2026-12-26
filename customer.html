@@ -3080,7 +3080,10 @@ function showCustomerPage(page) {
   if (page === "notifications") loadCustomerNotifications();
   if (page === "transactions") loadTransactions();
   document.querySelectorAll("section[id]").forEach(section => {
-    section.hidden = section.id !== target;
+    const visible = section.id === target;
+    section.hidden = !visible;
+    if (visible) section.style.removeProperty("display");
+    else section.style.setProperty("display", "none", "important");
   });
   document.querySelectorAll("#customerNav a").forEach(link => {
     const active = link.getAttribute("href") === "?page=" + page;
