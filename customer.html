@@ -267,7 +267,7 @@ main>section{margin-bottom:28px}
 </nav>
 
 <main>
-  <section class="panel" id="financialHubSection">
+  <section class="panel" id="financialHubSection" hidden>
     <h1>FAME Financial Hub</h1>
     <p>We're preparing FAME's next stage: everyday financial services supported by an approved licensed partner.</p>
     <div class="cashback-summary">
@@ -302,7 +302,7 @@ main>section{margin-bottom:28px}
 <div class="bank-section-title">Services</div><div class="bank-service-grid"><a href="?page=airtime"><span>◉</span>Airtime</a><a href="?page=data-prices"><span>▣</span>Data</a><a href="?page=marketplace"><span>◎</span>Betting</a><a href="?page=cable-tv"><span>▤</span>TV</a><a href="?page=financial-hub"><span>◇</span>Fixed Savings</a><a href="?page=financial-hub"><span>＋</span>Loans</a><a href="?page=referrals"><span>♧</span>Invite</a><a href="?page=services"><span>▦</span>More</a></div>
 <a class="bank-promo" href="?page=referrals"><div><b>Refer & Earn</b><p>Invite friends and earn eligible FAME rewards.</p></div><span>GO ›</span></a>
 <div class="bank-bottom-nav"><a class="selected" href="?page=bank">Home</a><a href="?page=cashback">Rewards</a><a href="?page=financial-hub">Wealth</a><a href="?page=financial-hub">Cards</a><a href="?page=profile">Profile</a></div></section>
-  <section id="overviewSection">
+  <section id="overviewSection" hidden>
     <h1>Customer Dashboard</h1>
     <p>Welcome to FAME. Discover digital services and manage your orders in one place.</p>
     <div class="quick-actions" aria-label="Customer quick actions">
@@ -315,7 +315,7 @@ main>section{margin-bottom:28px}
 
   <div id="paymentNotice" class="payment-notice" role="status"></div>
 
-  <section class="panel" id="walletSection">
+  <section class="panel" id="walletSection" hidden>
     <div class="wallet">
       <div>
         <div class="balance-label">WALLET BALANCE</div>
@@ -355,7 +355,7 @@ main>section{margin-bottom:28px}
     <div id="walletTransactions" class="notice">Loading wallet transactions...</div>
   </section>
 
-  <section class="panel" id="cashbackSection">
+  <section class="panel" id="cashbackSection" hidden>
     <h2>My Cashback</h2>
     <p>Earn cashback on eligible Airtime and Data orders after successful fulfilment.</p>
     <div class="cashback-summary">
@@ -382,7 +382,7 @@ main>section{margin-bottom:28px}
     </p>
   </section>
 
-  <section class="panel" id="servicesSection">
+  <section class="panel" id="servicesSection" hidden>
     <h2>Explore Services</h2>
     <div class="categories">
       <a class="category" href="?page=data-prices"><strong>AIRTIME</strong>Mobile recharge</a>
@@ -398,14 +398,14 @@ main>section{margin-bottom:28px}
     </div>
   </section>
 
-  <section class="panel" id="marketplaceSection">
+  <section class="panel" id="marketplaceSection" hidden>
     <h2>Available Services</h2>
     <p>Choose a service offered by an approved FAME vendor.</p>
     <div id="marketplaceMessage" class="notice">Loading available services...</div>
     <div id="marketplace" class="marketplace"></div>
   </section>
 
-  <section class="panel" id="electricitySection">
+  <section class="panel" id="electricitySection" hidden>
     <h2>Electricity Meter Check</h2>
     <p>Select your electricity provider and meter type, then verify the meter details before proceeding. This is a verification-only step; bill payments are not enabled yet.</p>
     <label for="electricityDisco">Electricity provider</label>
@@ -427,7 +427,7 @@ main>section{margin-bottom:28px}
     <button class="gold-button" id="electricityCheckoutButton" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%" onclick="startDirectBillCheckout('electricity')">Electricity Checkout — Setup Pending</button>
   </section>
 
-  <section class="panel" id="cableTvSection">
+  <section class="panel" id="cableTvSection" hidden>
     <h2>Cable TV Smartcard Check</h2>
     <p>Choose your TV provider and verify the smartcard or IUC number. Confirm the subscriber details before any future subscription.</p>
     <label for="cableTvProvider">Cable TV provider</label>
@@ -455,7 +455,7 @@ main>section{margin-bottom:28px}
     <button class="gold-button" id="cableTvCheckoutButton" type="button" disabled aria-disabled="true" style="margin-top:12px;width:100%" onclick="startDirectBillCheckout('cabletv')">Cable TV Checkout — Setup Pending</button>
   </section>
 
-  <section class="panel" id="examPinsSection">
+  <section class="panel" id="examPinsSection" hidden>
     <h2>Exam PINs</h2>
     <p>Choose an available examination PIN package. FAME will show the final selling price before any future payment is enabled.</p>
     <label for="examPinProvider">Examination service</label>
@@ -482,7 +482,7 @@ main>section{margin-bottom:28px}
     <div id="examPinOrders" class="marketplace"></div>
   </section>
 
-  <section class="panel" id="rechargePinsSection">
+  <section class="panel" id="rechargePinsSection" hidden>
     <h2>Recharge PIN Printing</h2>
     <p>Choose a supported network, card denomination and quantity for digital or printable recharge cards.</p>
     <label for="rechargePinNetwork">Mobile network</label>
@@ -506,7 +506,7 @@ main>section{margin-bottom:28px}
     <div id="rechargePinOrders" class="marketplace"></div>
   </section>
 
-  <section class="panel" id="giftCardsSection">
+  <section class="panel" id="giftCardsSection" hidden>
     <h2>Gift Cards</h2>
     <p>Choose a gift card to buy, or prepare a request to sell an unused gift card to FAME.</p>
     <label for="giftCardAction">What would you like to do?</label>
@@ -529,7 +529,7 @@ main>section{margin-bottom:28px}
     <button class="gold-button" id="giftCardContinueButton" type="button" style="width:100%;margin-top:12px">Submit Gift Card Request</button><p id="giftCardRequestMessage" class="notice" role="status">Requests are reviewed manually. No payment, payout or card-code submission occurs here.</p><h3>My Gift Card Requests</h3><div id="giftCardRequestsMessage" class="notice" role="status">Your requests will appear here.</div><div id="giftCardRequests" class="marketplace"></div>
   </section>
 
-  <section class="panel" id="airtimeToCashSection">
+  <section class="panel" id="airtimeToCashSection" hidden>
     <h2>Airtime-to-Cash</h2>
     <p>Prepare the details for exchanging eligible unused airtime into your FAME wallet.</p>
     <label for="airtimeCashNetwork">Mobile network</label>
@@ -555,7 +555,7 @@ main>section{margin-bottom:28px}
     <button class="gold-button" id="airtimeCashContinueButton" type="button" style="width:100%">Submit Airtime-to-Cash Enquiry</button><p id="airtimeCashRequestMessage" class="notice" role="status">Manual review only. No conversion, transfer instruction or wallet credit is available yet.</p><h3>My Airtime-to-Cash Enquiries</h3><div id="airtimeCashRequestsMessage" class="notice" role="status">Your enquiries will appear here.</div><div id="airtimeCashRequests" class="marketplace"></div>
   </section>
 
-  <section class="panel" id="posAgentsSection">
+  <section class="panel" id="posAgentsSection" hidden>
     <h2>POS & Agent Services</h2>
     <p>Prepare your interest in FAME's future authorised agent services.</p>
     <div class="marketplace">
@@ -574,7 +574,7 @@ main>section{margin-bottom:28px}
     <button class="gold-button" id="posAgentInterestButton" type="button" style="width:100%">Submit Agent Service Application</button><p id="posAgentApplicationMessage" class="notice" role="status">Applications are reviewed manually. No provider approval or agent activation is available yet.</p><h3>My Agent Service Applications</h3><div id="posAgentApplicationsMessage" class="notice" role="status">Your applications will appear here.</div><div id="posAgentApplications" class="marketplace"></div>
   </section>
 
-  <section class="panel" id="travelSection">
+  <section class="panel" id="travelSection" hidden>
     <h2>FAME Travel</h2>
     <p>Prepare your travel requirements. Live availability and booking will follow after approved travel partners and secure booking connections are ready.</p>
     <div class="product-card"><h3>Flight Search</h3>
@@ -619,7 +619,7 @@ main>section{margin-bottom:28px}
     <p class="notice">Enquiries are sent to FAME for review only. This does not search live availability, reserve a ticket or room, or collect payment. Do not enter passport numbers or payment details here.</p><h3>My Travel Enquiries</h3><div id="travelRequestsMessage" class="notice" role="status">Loading your travel enquiries...</div><div id="travelRequestsList" class="marketplace"></div>
   </section>
 
-  <section class="panel" id="fameDataPricesSection">
+  <section class="panel" id="fameDataPricesSection" hidden>
     <h2>Airtime & Data Purchases</h2>
     <p>Enter the phone number that should receive your purchase. You will be redirected to Flutterwave for secure payment.</p>
     <div class="order-controls">
@@ -629,6 +629,11 @@ main>section{margin-bottom:28px}
     <div id="directVtuMessage" class="notice" role="status">Airtime and Data purchases will appear here when FAME prices are available.</div>
     <h2>My Airtime & Data Orders</h2>
     <div id="directVtuOrders" class="marketplace"></div>
+  </section>
+
+  <section class="panel" id="famePricingSection" hidden>
+    <h1>FAME Pricing</h1>
+    <p>Browse the current FAME selling prices for available services. Prices appear only when they have been configured and approved.</p>
     <div class="price-list-section">
       <h2>FAME Data Price List</h2>
       <p>Each plan shows the price available to customers.</p>
@@ -649,14 +654,15 @@ main>section{margin-bottom:28px}
       <div id="fameCablePrices" class="marketplace fame-price-grid"></div>
     </div>
   </section>
-  <section class="panel" id="ordersSection">
+
+  <section class="panel" id="ordersSection" hidden>
     <h2>My Orders</h2>
     <p>View, pay for and track the orders you have placed through FAME.</p>
     <div id="ordersMessage" class="notice">Loading your orders...</div>
     <div id="ordersList"></div>
   </section>
 
-  <section class="panel" id="transactionsSection">
+  <section class="panel" id="transactionsSection" hidden>
     <h2>Transactions</h2>
     <p>View your wallet activity and service order payment records together.</p>
     <div id="transactionsMessage" class="notice" role="status">Loading your transactions...</div>
@@ -672,7 +678,7 @@ main>section{margin-bottom:28px}
     <button type="button" onclick="loadCustomerNotifications()">Refresh</button>
   </section>
 
-  <section class="panel" id="supportSection">
+  <section class="panel" id="supportSection" hidden>
     <h2>FAME Help Centre</h2>
     <p>Find quick answers to common questions about using FAME.</p>
 
@@ -731,7 +737,7 @@ main>section{margin-bottom:28px}
     <div id="supportTicketsMessage" class="notice">Loading your support requests...</div>
     <div id="supportTicketsList"></div>
   </section>
-  <section class="panel" id="referralsSection">
+  <section class="panel" id="referralsSection" hidden>
     <h2>Refer & Earn</h2>
     <p>Invite friends to join FAME using your personal referral link. Earn ₦500 when an invited customer completes a qualifying order, or ₦1,000 when an invited vendor completes a qualifying transaction. Eligible new members also receive a welcome reward.</p>
     <div class="cashback-summary">
@@ -3073,7 +3079,7 @@ function showCustomerPage(page) {
     bank:"bankHomeSection", overview:"overviewSection", wallet:"walletSection", "financial-hub":"financialHubSection", cashback:"cashbackSection", referrals:"referralsSection",
     services:"servicesSection", marketplace:"marketplaceSection", electricity:"electricitySection",
     "cable-tv":"cableTvSection", "exam-pins":"examPinsSection", "recharge-pins":"rechargePinsSection",
-    "gift-cards":"giftCardsSection", "airtime-to-cash":"airtimeToCashSection", "pos-agents":"posAgentsSection", travel:"travelSection", airtime:"fameDataPricesSection", "data-prices":"fameDataPricesSection",
+    "gift-cards":"giftCardsSection", "airtime-to-cash":"airtimeToCashSection", "pos-agents":"posAgentsSection", travel:"travelSection", airtime:"fameDataPricesSection", "data-prices":"famePricingSection",
     orders:"ordersSection", transactions:"transactionsSection", notifications:"notificationsSection", support:"supportSection"
   };
   const target = pages[page] || pages.overview;
