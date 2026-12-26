@@ -707,6 +707,38 @@ export default {
       }
     }
 
+    // CUSTOMER-SAFE RECHARGE PIN CATALOGUE. Only active FAME selling prices are exposed; supplier costs stay admin-only.
+    if (path === "/api/customer/recharge-pins/catalogue" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        await ensureRechargePinOrdersTable(env);
+        const rows = await env.DB.prepare(`
+          SELECT network_id, network_name, denomination_naira, customer_price_kobo
+          FROM fame_recharge_pin_prices
+          WHERE is_active = 1
+            AND customer_price_kobo IS NOT NULL
+            AND customer_price_kobo > 0
+            AND vendor_price_kobo IS NOT NULL
+            AND supplier_cost_kobo IS NOT NULL
+            AND vendor_price_kobo >= supplier_cost_kobo
+            AND customer_price_kobo >= vendor_price_kobo
+          ORDER BY network_id, denomination_naira
+        `).all();
+        return Response.json({
+          success: true,
+          catalogue: rows.results,
+          available: rows.results.length > 0,
+          message: rows.results.length
+            ? "Available Recharge PIN denominations and customer prices."
+            : "Recharge PIN checkout is not available yet. FAME has not published customer prices."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME customer Recharge PIN catalogue error:", error);
+        return jsonError("Unable to load Recharge PIN availability.", 500);
+      }
+    }
+
     // RECHARGE PIN STATUS RECOVERY. Queries only the already-created Billam order; never submits a new purchase.
     if (path === "/api/customer/recharge-pins/status" && method === "POST") {
       try {
