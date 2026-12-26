@@ -1532,7 +1532,10 @@ if(page==="commissions")loadVendorCommissions();
 document.querySelectorAll("section[id]").forEach(section => {
  const isOverviewPart = page === "overview" &&
    (section.id === "overviewSection" || section.id === "overviewStatsSection" || section.id === "overviewManagementSection");
- section.hidden = !isOverviewPart && section.id !== target;
+ const visible = isOverviewPart || section.id === target;
+ section.hidden = !visible;
+ if (visible) section.style.removeProperty("display");
+ else section.style.setProperty("display", "none", "important");
 });
 document.querySelectorAll("#dashboardNav a").forEach(link => {
  const active = link.getAttribute("href") === "?page=" + page;
