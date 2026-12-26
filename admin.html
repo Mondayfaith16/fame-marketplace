@@ -2216,13 +2216,13 @@ async function loadBillamCatalogue(){
         const price=pick(item,["unit_price","reseller_price","price","amount","selling_price"]);
         const discount=item?.discount_percent!=null?String(item.discount_percent)+"%":(item?.discount!=null?String(item.discount):"—");
         const metadata=esc(JSON.stringify(item,null,2));
-        rows.push([service,network+" / "+plan,reference,denomination,validity,type,String(price),discount+" · <details><summary>Full supplier fields</summary><pre>"+metadata+"</pre></details>"]);
+        rows.push([service,network+" / "+plan,reference,denomination,validity,type,String(price),esc(discount)+" · <details><summary>Full supplier fields</summary><pre>"+metadata+"</pre></details>"]);
       }
     };
     addRows("Airtime",catalogues.airtime?.items||[]);
     addRows("Data",catalogues.data?.items||[]);
     addRows("Recharge PIN",catalogues.rechargePin?.items||[]);
-    const html=rows.map(row=>"<tr>"+row.map(value=>"<td>"+value+"</td>").join("")+"</tr>").join("");
+    const html=rows.map(row=>"<tr>"+row.slice(0,7).map(value=>"<td>"+esc(value)+"</td>").join("")+"<td>"+row[7]+"</td></tr>").join("");
     table.querySelector("tbody").innerHTML=html;
     const wallet=connection.wallet||{};
     const balance=wallet.available!=null?("₦"+String(wallet.available)):"not returned";
