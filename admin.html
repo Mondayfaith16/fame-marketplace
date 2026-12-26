@@ -752,7 +752,7 @@ th,td{padding:14px 12px;line-height:1.5}
       <p id="billamCatalogueMessage" class="muted" role="status">Open this page and refresh to check the Billam connection and current supplier rates.</p>
       <div class="table-wrap">
         <table id="billamCatalogueTable">
-          <thead><tr><th>Service</th><th>Network / Plan</th><th>Denomination / Size</th><th>Supplier Price</th><th>Discount</th><th>Result</th></tr></thead>
+          <thead><tr><th>Service</th><th>Network / Plan</th><th>Plan ID / Code</th><th>Denomination / Size</th><th>Validity</th><th>Plan Type</th><th>Supplier Price</th><th>Discount / Raw Details</th></tr></thead>
           <tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody>
         </table>
       </div>
@@ -2186,7 +2186,7 @@ async function loadBillamCatalogue(){
   const message=$("billamCatalogueMessage");
   const table=$("billamCatalogueTable");
   message.textContent="Checking Billam connection and retrieving read-only catalogues...";
-  table.querySelector("tbody").innerHTML='<tr><td colspan="6">Loading...</td></tr>';
+  table.querySelector("tbody").innerHTML='<tr><td colspan="8">Loading...</td></tr>';
   try{
     const [connection,catalogue]=await Promise.all([
       api("/api/admin/billam/connection-status"),
@@ -2194,24 +2194,35 @@ async function loadBillamCatalogue(){
     ]);
     const rows=[];
     const catalogues=catalogue.catalogues||{};
+    const pick=(item,keys)=>{
+      for(const key of keys){
+        const value=item?.[key];
+        if(value!==undefined&&value!==null&&String(value).trim()!=="") return String(value);
+      }
+      return "—";
+    };
     const addRows=(service,items)=>{
       if(!Array.isArray(items)||!items.length){
-        rows.push([service,"—","—","—","—","No catalogue rows returned"]);
+        rows.push([service,"—","—","—","—","—","—","No catalogue rows returned"]);
         return;
       }
       for(const item of items){
-        const network=item.network||item.name||item.provider||"—";
-        const plan=item.plan_type||item.plan_name||item.name||item.service_code||"—";
-        const denomination=item.denomination||item.size||item.validity||"—";
-        const price=item.unit_price??item.price??item.reseller_price??item.amount??"—";
-        const discount=item.discount_percent!=null?String(item.discount_percent)+"%":"—";
-        rows.push([service,network+" / "+plan,denomination,String(price),discount,"Available"]);
+        const network=pick(item,["network","network_name","operator","provider","name"]);
+        const plan=pick(item,["plan_name","name","service_name","product_name","plan_type","service_code"]);
+        const reference=pick(item,["plan_id","plan_code","product_id","variation_id","service_code","code","id"]);
+        const denomination=pick(item,["denomination","size","data","data_amount","amount_value","volume"]);
+        const validity=pick(item,["validity","validity_days","duration","duration_days","period","days"]);
+        const type=pick(item,["plan_type","type","category","variation_type"]);
+        const price=pick(item,["unit_price","reseller_price","price","amount","selling_price"]);
+        const discount=item?.discount_percent!=null?String(item.discount_percent)+"%":(item?.discount!=null?String(item.discount):"—");
+        const metadata=esc(JSON.stringify(item,null,2));
+        rows.push([service,network+" / "+plan,reference,denomination,validity,type,String(price),discount+" · <details><summary>Full supplier fields</summary><pre>"+metadata+"</pre></details>"]);
       }
     };
     addRows("Airtime",catalogues.airtime?.items||[]);
     addRows("Data",catalogues.data?.items||[]);
     addRows("Recharge PIN",catalogues.rechargePin?.items||[]);
-    const html=rows.map(row=>"<tr>"+row.map(value=>"<td>"+esc(value)+"</td>").join("")+"</tr>").join("");
+    const html=rows.map(row=>"<tr>"+row.map(value=>"<td>"+value+"</td>").join("")+"</tr>").join("");
     table.querySelector("tbody").innerHTML=html;
     const wallet=connection.wallet||{};
     const balance=wallet.available!=null?("₦"+String(wallet.available)):"not returned";
@@ -2219,7 +2230,7 @@ async function loadBillamCatalogue(){
     message.textContent="Billam account authenticated. Developer wallet balance: "+balance+". "+states+". Read-only check only; no purchase was attempted.";
   }catch(error){
     message.textContent=error.message||"Unable to retrieve Billam supplier catalogues.";
-    table.querySelector("tbody").innerHTML='<tr><td colspan="6">Catalogue check failed. Use Refresh to try again.</td></tr>';
+    table.querySelector("tbody").innerHTML='<tr><td colspan="8">Catalogue check failed. Use Refresh to try again.</td></tr>';
   }
 }
 
