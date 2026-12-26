@@ -2888,7 +2888,7 @@ export default {
           return new Response("OK",{status:200});
         }
         if(!["AIRTIME","DATA"].includes(productType)) return new Response("Ignored", {status:200});
-        if(eventStatus==="success" && eventName.endsWith(".success")) {
+        if(eventStatus==="success" && (eventName.endsWith(".success") || eventName==="transaction.requery")) {
           await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
             SET status='successful',
@@ -2898,7 +2898,7 @@ export default {
             WHERE supplier_request_ref=? AND status='processing'
               AND UPPER(service_type)=?
           `).bind(String(event.platform_reference||'').slice(0,150),reference,productType).run();
-        } else if(eventStatus==="failed" && eventName.endsWith(".failed")) {
+        } else if(["failed","refunded"].includes(eventStatus) && (eventName.endsWith(".failed") || eventName==="transaction.requery")) {
           await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
             SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP
