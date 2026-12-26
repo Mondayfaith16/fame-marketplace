@@ -640,7 +640,7 @@ async function monitorVtuAgentDataPrices(env) {
     throw new Error("VTUAgent data catalogue request failed");
   }
   const plans = payload.data.filter(p=>p && p.is_active===true && typeof p.plan_id==="string" && p.plan_id)
-    .map(p=>({planId:p.plan_id,network:String(p.network||"").trim().toLowerCase().replace(/^9[\\s-]*mobile$/,"etisalat"),planName:String(p.plan_name||"").trim(),cost:Math.round(Number(p.price)*100)}))
+    .map(p=>({planId:p.plan_id,network:String(p.network||"").trim().toLowerCase().replace(/^9[\s-]*mobile$/,"etisalat"),planName:String(p.plan_name||"").trim(),cost:Math.round(Number(p.price)*100)}))
     .filter(p=>p.network && p.planName && Number.isSafeInteger(p.cost) && p.cost>0);
   if (!plans.length) throw new Error("VTUAgent returned no usable plans; existing prices were preserved");
 
