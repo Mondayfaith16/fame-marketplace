@@ -9345,6 +9345,43 @@ export default {
       }
     }
 
+    // ADMIN-ONLY, READ-ONLY BILLAM CATALOGUE CHECK. Uses plans:read endpoints only.
+    if (path === "/api/admin/billam/catalogue" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!env.BILLAM_API_KEY) return jsonError("Billam API key is not configured.", 503);
+        const headers = { "Authorization": `Bearer ${env.BILLAM_API_KEY}`, "Accept": "application/json" };
+        const endpoints = {
+          airtime: "https://billam.com.ng/api/reseller-airtime-networks.php",
+          data: "https://billam.com.ng/api/reseller-plans.php",
+          rechargePin: "https://billam.com.ng/api/reseller-recharge-pin-plans.php"
+        };
+        const entries = await Promise.all(Object.entries(endpoints).map(async ([service, endpoint]) => {
+          const response = await fetch(endpoint, { method: "GET", headers });
+          const body = await response.json().catch(() => ({}));
+          return [service, {
+            httpStatus: response.status,
+            success: response.ok && body?.success === true,
+            items: Array.isArray(body?.networks) ? body.networks :
+              Array.isArray(body?.plans) ? body.plans : [],
+            error: response.ok && body?.success === true ? null : String(body?.error || body?.message || "Catalogue unavailable")
+          }];
+        }));
+        const catalogues = Object.fromEntries(entries);
+        return Response.json({
+          success: Object.values(catalogues).some(item => item.success),
+          supplier: "Billam",
+          readOnly: true,
+          purchasesEnabled: false,
+          catalogues
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Billam catalogue check error:", error);
+        return jsonError("Unable to retrieve Billam catalogues.", 502);
+      }
+    }
+
     // ADMIN AUDIT LOGS
     if (path === "/api/admin/audit-logs" && method === "GET") {
       try {
