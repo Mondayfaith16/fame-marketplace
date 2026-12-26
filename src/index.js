@@ -1513,7 +1513,7 @@ export default {
         const user = await getSessionUser(request, env);
         if (!user || !["customer","vendor"].includes(user.account_type)) return jsonError("Please sign in to view FAME data prices.", 403);
         await env.DB.prepare(`CREATE TABLE IF NOT EXISTS fame_data_plan_prices (plan_id TEXT PRIMARY KEY, network TEXT NOT NULL, plan_name TEXT NOT NULL, supplier_price_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER, customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
-        const result = await env.DB.prepare("SELECT plan_id,network,plan_name,vendor_price_kobo,customer_price_kobo FROM fame_data_plan_prices WHERE is_active=1 AND vendor_price_kobo IS NOT NULL AND customer_price_kobo IS NOT NULL ORDER BY network, plan_name").all();
+        const result = await env.DB.prepare("SELECT plan_id,network,plan_name,vendor_price_kobo,customer_price_kobo FROM fame_data_plan_prices WHERE is_active=1 AND vendor_price_kobo IS NOT NULL AND customer_price_kobo IS NOT NULL AND vendor_price_kobo >= supplier_price_kobo AND customer_price_kobo >= vendor_price_kobo ORDER BY network, plan_name").all();
         return Response.json({ success:true, plans:user.account_type==="customer"?result.results.map(({plan_id,network,plan_name,customer_price_kobo})=>({plan_id,network,plan_name,customer_price_kobo})):result.results }, { headers:privateHeaders() });
       } catch (error) { console.error("FAME public data price list error:", error); return jsonError("Unable to load FAME data prices.", 500); }
     }
@@ -2480,7 +2480,8 @@ export default {
             SELECT plan_id, network, plan_name, supplier_price_kobo, customer_price_kobo
             FROM fame_data_plan_prices
             WHERE plan_id = ? AND LOWER(network) = ? AND is_active = 1
-              AND customer_price_kobo IS NOT NULL AND customer_price_kobo > 0
+              AND customer_price_kobo IS NOT NULL AND customer_price_kobo >= supplier_price_kobo
+              AND customer_price_kobo > 0
             LIMIT 1
           `).bind(planId, network).first();
           if (!plan) return jsonError("This data plan is not available for purchase yet.", 409);
