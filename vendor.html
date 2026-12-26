@@ -243,6 +243,12 @@ main{padding-top:28px}
  #productsList .product-card{padding:15px!important}
 }
 
+
+/* FAME Bank mobile home for vendors */
+.fame-bank-home{background:#080808!important;border:0!important;padding:0!important;margin:0 auto 76px!important;max-width:620px}
+.bank-welcome{display:flex;justify-content:space-between;align-items:center;padding:16px 2px;gap:12px}.bank-kicker{font-size:10px;letter-spacing:2px;color:#d4af37;font-weight:800}.bank-welcome h1{font-size:23px;margin:7px 0;color:#fff}.bank-welcome p{font-size:13px;margin:0;color:#bdb5c8}.bank-tools{display:flex;gap:7px}.bank-tools a{color:#fff;text-decoration:none;border:1px solid #49365d;border-radius:22px;padding:8px;font-size:11px}
+.bank-balance-card{background:linear-gradient(125deg,#21132f,#38204b);border:1px solid rgba(212,175,55,.45);border-radius:22px;padding:22px;margin:10px 0 12px}.bank-balance-top{display:flex;justify-content:space-between;color:#e4dce9;font-size:13px}.bank-status{color:#d4af37;font-size:11px}.bank-balance{font-size:32px;font-weight:800;margin:18px 0;color:#fff}.bank-balance-actions{display:flex;gap:10px}.bank-balance-actions a{background:#d4af37;color:#100b16;text-decoration:none;border-radius:24px;padding:10px 17px;font-weight:800;font-size:13px}.bank-balance-actions a+ a{background:transparent;border:1px solid #d4af37;color:#f3e5b4}.bank-balance-card p{font-size:11px;color:#c9bdcf;margin:16px 0 0}
+.bank-activity{display:flex;justify-content:space-between;background:#17121e;color:#eee;text-decoration:none;padding:17px;border-radius:14px;font-size:13px}.bank-activity strong{color:#d4af37}.bank-section-title{font-weight:800;color:#fff;margin:24px 2px 12px;font-size:16px}.bank-action-grid,.bank-service-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.bank-action-grid a{background:#17121e;border:1px solid #2b2034;border-radius:14px;min-height:100px;padding:10px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:#fff;text-decoration:none;text-align:center;font-size:11px}.bank-action-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#54208b;color:#f3e5b4;font-size:22px}.bank-service-grid{background:#17121e;padding:13px;border-radius:16px;gap:7px}.bank-service-grid a{min-height:75px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;color:#eee;text-decoration:none;font-size:11px}.bank-service-grid a span{font-size:22px;color:#d4af37}.bank-bottom-nav{position:fixed;z-index:50;bottom:0;left:0;right:0;display:flex;justify-content:space-around;background:#100c15;border-top:1px solid #392b45;padding:10px 3px calc(10px + env(safe-area-inset-bottom))}.bank-bottom-nav a{color:#bdb5c8;text-decoration:none;font-size:11px;padding:7px 4px}.bank-bottom-nav a.selected{color:#d4af37;font-weight:800}@media(max-width:390px){.bank-action-grid,.bank-service-grid{gap:5px}.bank-action-grid a,.bank-service-grid a{font-size:10px}.bank-balance{font-size:28px}}
 </style>
 </head>
 <body>
@@ -259,7 +265,8 @@ main{padding-top:28px}
 </header>
 
 <nav class="dashboard-nav" id="dashboardNav" aria-label="Vendor dashboard navigation">
-<a href="?page=overview" onclick="closeDashboardMenu()">Overview</a>
+<a href="?page=bank" onclick="closeDashboardMenu()">FAME Bank</a>
+<a href="?page=overview" onclick="closeDashboardMenu()">Business Dashboard</a>
 <a href="?page=services" onclick="closeDashboardMenu()">My Services</a>
 <a href="?page=electricity" onclick="closeDashboardMenu()">Electricity Meter Check</a>
 <a href="?page=cable-tv" onclick="closeDashboardMenu()">Cable TV Verification</a>
@@ -282,6 +289,13 @@ main{padding-top:28px}
 </nav>
 
 <main>
+<section class="fame-bank-home" id="bankHomeSection">
+<div class="bank-welcome"><div><div class="bank-kicker">FAME FINANCIAL</div><h1>Welcome to FAME</h1><p>Your business money and services in one place.</p></div><div class="bank-tools"><a href="?page=support">Support</a><a href="?page=notifications">Alerts</a></div></div>
+<div class="bank-balance-card"><div class="bank-balance-top"><span>Available vendor balance</span><span class="bank-status">● Vendor Wallet</span></div><div class="bank-balance" id="fameBankBalance">Loading...</div><div class="bank-balance-actions"><a href="?page=wallet">Wallet</a><a href="?page=transactions">Transactions</a></div><p>Available earnings after completed orders and withdrawal reservations. Pending earnings are excluded.</p></div>
+<a class="bank-activity" href="?page=commissions"><span>Vendor earnings and commissions</span><strong>View details ›</strong></a>
+<div class="bank-section-title">Quick actions</div><div class="bank-action-grid"><a href="?page=wallet"><span class="bank-action-icon">⇄</span><b>Withdraw</b></a><a href="?page=orders"><span class="bank-action-icon">▤</span><b>My Orders</b></a><a href="?page=commissions"><span class="bank-action-icon">◈</span><b>Commissions</b></a><a href="?page=profile"><span class="bank-action-icon">♙</span><b>Business Profile</b></a></div>
+<div class="bank-section-title">Business services</div><div class="bank-service-grid"><a href="?page=services"><span>▦</span>Sell Services</a><a href="?page=data-prices"><span>▣</span>Data</a><a href="?page=orders"><span>▤</span>Orders</a><a href="?page=transactions"><span>⇄</span>Transactions</a><a href="?page=referrals"><span>♧</span>Invite</a><a href="?page=api"><span>⌘</span>FAME API</a><a href="?page=support"><span>◉</span>Support</a><a href="?page=services"><span>＋</span>More</a></div>
+<div class="bank-bottom-nav"><a class="selected" href="?page=bank">Home</a><a href="?page=orders">Orders</a><a href="?page=commissions">Earnings</a><a href="?page=services">Services</a><a href="?page=profile">Profile</a></div></section>
 <section id="overviewSection">
 <h1>Vendor Dashboard</h1>
 <p>Manage your business, services and sales on FAME.</p>
@@ -734,6 +748,7 @@ async function loadVendorWallet(){
  try{
   const d=await apiRequest("/api/vendor/wallet");
   $("vendorWalletAvailable").textContent=formatKobo(d.availableBalanceKobo);
+  const bankBalance=$("fameBankBalance"); if(bankBalance) bankBalance.textContent=formatKobo(d.availableBalanceKobo);
   const bankBalance=$("fameBankBalance"); if(bankBalance) bankBalance.textContent=formatKobo(d.availableBalanceKobo);
   $("vendorWalletPending").textContent=formatKobo(d.pendingEarningsKobo);
   $("vendorFundedBalance").textContent=formatKobo(d.fundedBalanceKobo);
