@@ -1551,6 +1551,17 @@ if(vendorPage==="referrals")loadVendorReferrals();
 window.addEventListener("popstate", () => {
   showVendorPage(new URLSearchParams(location.search).get("page") || "bank");
 });
+document.addEventListener("click", event => {
+  const link = event.target.closest('a[href*="?page="]');
+  if (!link || link.origin !== location.origin || link.pathname !== location.pathname) return;
+  const nextPage = new URL(link.href).searchParams.get("page");
+  if (!nextPage) return;
+  event.preventDefault();
+  history.pushState({}, "", link.href);
+  showVendorPage(nextPage);
+  closeDashboardMenu();
+  window.scrollTo(0, 0);
+});
 
 function vendorCell(value){const td=document.createElement("td");td.textContent=String(value??"—");return td;}
 async function loadVendorTransactions(){
