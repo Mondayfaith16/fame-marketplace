@@ -1203,7 +1203,7 @@ export default {
         const payload = await decryptRechargePinPayload(env, order.id, order.pin_payload_encrypted);
         const validStoredPins = Array.isArray(payload.pins) && payload.pins.length === Number(order.quantity) &&
           payload.pins.length > 0 && payload.pins.length <= 60 && payload.pins.every(pin =>
-            pin && typeof pin.pin === "string" && /^\\d{8,30}$/.test(pin.pin.trim()) &&
+            pin && typeof pin.pin === "string" && /^\d{8,30}$/.test(pin.pin.trim()) &&
             (pin.serial === undefined || (typeof pin.serial === "string" && pin.serial.length <= 120))
           );
         const storedNetwork = String(payload.network || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
