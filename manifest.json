@@ -10,7 +10,7 @@
   "theme_color": "#54208B",
   "icons": [
     {
-      "src": "/app-icon.svg?v=10",
+      "src": "/app-icon.svg?v=11",
       "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any"
