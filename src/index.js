@@ -2435,10 +2435,28 @@ export default {
           is_active INTEGER NOT NULL DEFAULT 1,
           updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )`).run();
+        // Populate the read-only plan catalogue on first customer/vendor visit.
+        // This fetches plan names and supplier costs only; it never sets FAME prices
+        // and never calls a supplier purchase endpoint.
+        const activeCount = await env.DB.prepare("SELECT COUNT(*) AS total FROM fame_data_plan_prices WHERE is_active=1").first();
+        if (Number(activeCount?.total || 0) === 0 && env.VTUAGENT_API_KEY) {
+          const upstream = await fetch("https://api.vtuagent.com/v1/data/plans", {
+            headers:{ Authorization:"Bearer " + env.VTUAGENT_API_KEY, Accept:"application/json" }
+          });
+          const payload = await upstream.json().catch(()=>({}));
+          if (upstream.ok && payload?.status === "success" && Array.isArray(payload?.data)) {
+            const plans = payload.data.filter(p=>p && p.is_active===true && typeof p.plan_id==="string" && p.plan_id)
+              .map(p=>({planId:p.plan_id,network:String(p.network||"").trim().toLowerCase().replace(/^9[\\s-]*mobile$/,"etisalat"),planName:String(p.plan_name||"").trim(),cost:Math.round(Number(p.price)*100)}))
+              .filter(p=>p.network && p.planName && Number.isSafeInteger(p.cost) && p.cost>0);
+            if (plans.length) {
+              await env.DB.batch(plans.map(p=>env.DB.prepare("INSERT INTO fame_data_plan_prices (plan_id,network,plan_name,supplier_price_kobo,is_active) VALUES (?,?,?,?,1) ON CONFLICT(plan_id) DO UPDATE SET network=excluded.network,plan_name=excluded.plan_name,supplier_price_kobo=excluded.supplier_price_kobo,is_active=1,updated_at=CURRENT_TIMESTAMP").bind(p.planId,p.network,p.planName,p.cost)));
+            }
+          }
+        }
         const result = await env.DB.prepare(`
           SELECT plan_id, network, plan_name,
-            CASE WHEN vendor_price_kobo IS NOT NULL AND vendor_price_kobo > 0 THEN vendor_price_kobo ELSE NULL END AS vendor_price_kobo,
-            CASE WHEN customer_price_kobo IS NOT NULL AND customer_price_kobo > 0 THEN customer_price_kobo ELSE NULL END AS customer_price_kobo
+            CASE WHEN vendor_price_kobo IS NOT NULL AND vendor_price_kobo >= supplier_price_kobo THEN vendor_price_kobo ELSE NULL END AS vendor_price_kobo,
+            CASE WHEN vendor_price_kobo IS NOT NULL AND customer_price_kobo IS NOT NULL AND vendor_price_kobo >= supplier_price_kobo AND customer_price_kobo >= vendor_price_kobo THEN customer_price_kobo ELSE NULL END AS customer_price_kobo
           FROM fame_data_plan_prices
           WHERE is_active = 1
           ORDER BY network, plan_name
