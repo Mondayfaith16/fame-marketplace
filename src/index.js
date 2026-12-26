@@ -697,6 +697,7 @@ export default {
         const rows = await env.DB.prepare(`
           SELECT id, pin_type, network_name, denomination_naira, quantity,
                  delivery_format, amount_kobo, status, failure_reason,
+                 CASE WHEN payment_reference IS NULL THEN 0 ELSE 1 END AS payment_attempt_started,
                  created_at, paid_at, fulfilled_at, pin_delivered_at
           FROM fame_recharge_pin_orders
           WHERE user_id = ?
