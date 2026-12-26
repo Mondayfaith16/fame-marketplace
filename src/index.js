@@ -1132,7 +1132,7 @@ export default {
         const expectedQuantity = Number(order.quantity);
         const completed = ["completed", "successful", "success"].includes(supplierStatus);
         const validPins = pins.length === expectedQuantity && pins.length > 0 && pins.length <= 60 && pins.every(pin =>
-          pin && typeof pin.pin === "string" && /^\\d{8,30}$/.test(pin.pin.trim()) &&
+          pin && typeof pin.pin === "string" && /^\d{8,30}$/.test(pin.pin.trim()) &&
           (pin.serial === undefined || (typeof pin.serial === "string" && pin.serial.length <= 120)) &&
           (pin.serial_number === undefined || (typeof pin.serial_number === "string" && pin.serial_number.length <= 120))
         );
