@@ -1238,6 +1238,45 @@ function updateRechargePinSummary(){
     summary.textContent=networkName+" · ₦"+amount.toLocaleString("en-NG")+" × "+count+" PIN(s) · "+format+". FAME has not approved a customer selling price for this selection yet.";
   }
 }
+async function startRechargePinCheckout(){
+  const button=document.getElementById("rechargePinOrderButton");
+  const message=document.getElementById("rechargePinMessage");
+  const network=document.getElementById("rechargePinNetwork")?.value;
+  const denomination=Number(document.getElementById("rechargePinDenomination")?.value);
+  const quantity=Number(document.getElementById("rechargePinQuantity")?.value);
+  const deliveryFormat=document.getElementById("rechargePinDelivery")?.value;
+  const price=getRechargePinCustomerPrice(network,denomination);
+  if(!network||![100,200,500,1000].includes(denomination)||!Number.isSafeInteger(quantity)||quantity<1||quantity>60||!["digital","printable"].includes(deliveryFormat)||!price){
+    if(message)message.textContent="Choose an available network, approved denomination, quantity from 1 to 60 and delivery format.";
+    return;
+  }
+  if(!button||button.disabled)return;
+  button.disabled=true;
+  button.setAttribute("aria-disabled","true");
+  button.textContent="Preparing secure checkout...";
+  if(message)message.textContent="Saving your order and preparing secure Flutterwave checkout. Do not refresh or submit another order.";
+  try{
+    const created=await apiRequest("/api/customer/recharge-pins/orders",{
+      method:"POST",
+      body:JSON.stringify({
+        network,denomination,quantity,deliveryFormat,
+        requestKey:"FAME-RPIN-REQ-"+crypto.randomUUID()
+      })
+    });
+    if(!created?.success||!created?.order?.id)throw new Error(created?.message||"FAME could not prepare this Recharge PIN order.");
+    const checkout=await apiRequest("/api/customer/recharge-pins/checkout",{
+      method:"POST",body:JSON.stringify({orderId:created.order.id})
+    });
+    if(!checkout?.success||!checkout.checkoutUrl||!checkout.checkoutUrl.startsWith("https://"))throw new Error(checkout?.message||"Secure checkout is not available yet. Your order is saved; check My Recharge PIN Orders before trying again.");
+    if(message)message.textContent="Opening secure Flutterwave checkout...";
+    window.location.assign(checkout.checkoutUrl);
+  }catch(error){
+    if(message)message.textContent=(error.message||"Unable to prepare Recharge PIN checkout.")+" Check your order history before trying again; do not create another payment.";
+    button.textContent="Recharge PIN checkout unavailable";
+    await loadRechargePinOrders();
+  }
+}
+
 async function loadRechargePinNetworks(){
   const select=document.getElementById("rechargePinNetwork");
   const message=document.getElementById("rechargePinMessage");
@@ -1250,6 +1289,7 @@ async function loadRechargePinNetworks(){
   try{
     const result=await apiRequest("/api/customer/recharge-pins/catalogue");
     rechargePinCustomerCatalogue=Array.isArray(result.catalogue)?result.catalogue:[];
+    const checkoutEnabled=result.checkoutEnabled===true;
     const availableNetworks=new Set(rechargePinCustomerCatalogue.map(item=>String(item.network_name||"").trim().toUpperCase()));
     if(rechargePinCustomerCatalogue.length){
       const labels={MTN:"MTN",AIRTEL:"Airtel",GLO:"Glo","9MOBILE":"9mobile"};
@@ -1257,7 +1297,9 @@ async function loadRechargePinNetworks(){
       Object.entries(labels).forEach(([value,label])=>{
         if(availableNetworks.has(value))select.add(new Option(label,value));
       });
-      message.textContent="Approved FAME customer prices loaded. Supplier costs and vendor prices are not exposed here. Ordering remains locked while supplier purchase and payment fulfilment checks are completed.";
+      message.textContent=checkoutEnabled
+        ?"Approved FAME customer prices loaded. Supplier costs and vendor prices remain private. Secure checkout is available."
+        :"Approved FAME customer prices loaded. Supplier costs and vendor prices remain private. Checkout is still locked while FAME completes supplier permission and payment readiness.";
     }else{
       message.textContent=result.message||"Recharge PIN checkout is not available yet because FAME has not published customer prices. No payment or supplier purchase can be made.";
     }
@@ -1271,6 +1313,29 @@ async function loadRechargePinNetworks(){
     document.getElementById("rechargePinQuantity")?.addEventListener("input",updateRechargePinSummary);
     document.getElementById("rechargePinDelivery")?.addEventListener("change",updateRechargePinSummary);
     select.dataset.priceListener="1";
+  }
+  if(button){
+    const refreshButtonState=()=>{
+      const selectedNetwork=select.value;
+      const selectedDenomination=Number(document.getElementById("rechargePinDenomination")?.value);
+      const selectedQuantity=Number(document.getElementById("rechargePinQuantity")?.value);
+      const hasPrice=Boolean(getRechargePinCustomerPrice(selectedNetwork,selectedDenomination));
+      const validQuantity=Number.isSafeInteger(selectedQuantity)&&selectedQuantity>=1&&selectedQuantity<=60;
+      const enabled=checkoutEnabled&&hasPrice&&validQuantity;
+      button.disabled=!enabled;
+      button.setAttribute("aria-disabled",String(!enabled));
+      button.textContent=enabled?"Continue to secure payment":"Recharge PIN Order — Setup Pending";
+    };
+    if(!button.dataset.checkoutListener){
+      button.addEventListener("click",startRechargePinCheckout);
+      ["change","input"].forEach(eventName=>{
+        select.addEventListener(eventName,refreshButtonState);
+        document.getElementById("rechargePinDenomination")?.addEventListener(eventName,refreshButtonState);
+        document.getElementById("rechargePinQuantity")?.addEventListener(eventName,refreshButtonState);
+      });
+      button.dataset.checkoutListener="1";
+    }
+    refreshButtonState();
   }
   updateRechargePinSummary();
 }
@@ -2655,13 +2720,16 @@ async function verifyReturnedPayment() {
 
   try {
     const isEducationPin = txRef.startsWith("FAME-EDU-");
+    const isRechargePin = txRef.startsWith("FAME-RPIN-");
     const isDirectVtu = txRef.startsWith("FAME-DVTU-");
     const isDirectBill = txRef.startsWith("FAME-BILL-PAY-");
-    const verifyUrl = isEducationPin
-      ? "/api/customer/education/verify"
-      : (isDirectBill
-        ? "/api/customer/direct-bills/verify"
-        : (isDirectVtu ? "/api/customer/direct-vtu/verify" : "/api/customer/payments/verify"));
+    const verifyUrl = isRechargePin
+      ? "/api/customer/recharge-pins/verify"
+      : (isEducationPin
+        ? "/api/customer/education/verify"
+        : (isDirectBill
+          ? "/api/customer/direct-bills/verify"
+          : (isDirectVtu ? "/api/customer/direct-vtu/verify" : "/api/customer/payments/verify")));
     const result = await apiRequest(verifyUrl, {
       method:"POST",
       body:JSON.stringify({tx_ref:txRef})
@@ -2677,6 +2745,7 @@ async function verifyReturnedPayment() {
         "success"
       );
       if (isEducationPin) await loadExamPinOrders();
+      if (isRechargePin) await loadRechargePinOrders();
       if (isDirectVtu) await loadDirectVtuOrders();
       if (isDirectBill) await loadDirectBillOrders();
       if (!isEducationPin && !isDirectVtu && !isDirectBill) {
