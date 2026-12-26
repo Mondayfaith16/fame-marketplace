@@ -2418,6 +2418,53 @@ export default {
         return jsonError("Administrator setup failed. Please try again.", 500);
       }
     }
+    // AUTHENTICATED READ-ONLY DATA CATALOGUE FOR CUSTOMER AND VENDOR DASHBOARDS.
+    if (path === "/api/marketplace/data-prices" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || !["customer", "vendor"].includes(user.account_type)) {
+          return jsonError("Customer or vendor access required.", 403);
+        }
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS fame_data_plan_prices (
+          plan_id TEXT PRIMARY KEY,
+          network TEXT NOT NULL,
+          plan_name TEXT NOT NULL,
+          supplier_price_kobo INTEGER NOT NULL,
+          vendor_price_kobo INTEGER,
+          customer_price_kobo INTEGER,
+          is_active INTEGER NOT NULL DEFAULT 1,
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )`).run();
+        const result = await env.DB.prepare(`
+          SELECT plan_id, network, plan_name,
+            CASE WHEN vendor_price_kobo IS NOT NULL AND vendor_price_kobo > 0 THEN vendor_price_kobo ELSE NULL END AS vendor_price_kobo,
+            CASE WHEN customer_price_kobo IS NOT NULL AND customer_price_kobo > 0 THEN customer_price_kobo ELSE NULL END AS customer_price_kobo
+          FROM fame_data_plan_prices
+          WHERE is_active = 1
+          ORDER BY network, plan_name
+          LIMIT 1000
+        `).all();
+        const plans = (result.results || []).map(plan => ({
+          plan_id: plan.plan_id,
+          network: plan.network,
+          plan_name: plan.plan_name,
+          vendor_price_kobo: user.account_type === "vendor" ? plan.vendor_price_kobo : undefined,
+          customer_price_kobo: user.account_type === "customer" ? plan.customer_price_kobo : undefined
+        }));
+        return Response.json({
+          success: true,
+          total: plans.length,
+          plans,
+          message: plans.length
+            ? "Active FAME data plans loaded. Prices not yet configured are shown as being prepared."
+            : "The supplier data catalogue has not populated yet. FAME will display plans after the next successful supplier catalogue sync."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME data price catalogue error:", error);
+        return jsonError("Unable to load FAME data prices.", 500);
+      }
+    }
+
         // CUSTOMER MARKETPLACE
     if (path === "/api/customer/services" && method === "GET") {
       try {
