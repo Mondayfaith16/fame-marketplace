@@ -757,6 +757,18 @@ th,td{padding:14px 12px;line-height:1.5}
         </table>
       </div>
       <p class="muted">Supplier prices are shown only in this Admin area. They are not published to customers or vendors.</p>
+      <div class="panel" style="margin-top:18px">
+        <h3>Recharge PIN Price Setup — Review Only</h3>
+        <p class="muted">Supplier costs are separate from FAME selling prices. Vendor and customer prices are intentionally blank and inactive until the full service is ready and prices are approved. This screen cannot activate checkout.</p>
+        <button type="button" class="secondary" onclick="loadRechargePinPriceReview()">Refresh Recharge PIN Price Review</button>
+        <p id="rechargePinPriceReviewMessage" class="muted" role="status">Refresh to inspect saved price configuration.</p>
+        <div class="table-wrap">
+          <table id="rechargePinPriceReviewTable">
+            <thead><tr><th>Network</th><th>PIN Value</th><th>Supplier Cost</th><th>Vendor Price</th><th>Customer Price</th><th>Status</th></tr></thead>
+            <tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -2180,6 +2192,30 @@ async function databaseTest(){
     const d=await api("/api/database-test");
     $("databaseResult").textContent=`${d.message}. ${d.tableCount} database tables detected.`;
   }catch(e){$("databaseResult").textContent=e.message}
+}
+
+async function loadRechargePinPriceReview(){
+  const message=$("rechargePinPriceReviewMessage");
+  const body=$("rechargePinPriceReviewTable")?.querySelector("tbody");
+  if(!message||!body)return;
+  message.textContent="Loading saved Recharge PIN price settings...";
+  body.innerHTML='<tr><td colspan="6">Loading...</td></tr>';
+  try{
+    const data=await api("/api/admin/recharge-pins/prices");
+    const rows=Array.isArray(data.prices)?data.prices:[];
+    body.innerHTML=rows.length?rows.map(row=>`<tr>
+      <td>${esc(row.network_name)}</td>
+      <td>${naira(row.denomination_naira)}</td>
+      <td>${row.supplier_cost_kobo==null?"Not recorded":money(row.supplier_cost_kobo)}</td>
+      <td>${row.vendor_price_kobo==null?"Not set":money(row.vendor_price_kobo)}</td>
+      <td>${row.customer_price_kobo==null?"Not set":money(row.customer_price_kobo)}</td>
+      <td>${Number(row.is_active)===1?"Active":"Inactive"}</td>
+    </tr>`).join(""):'<tr><td colspan="6">No Recharge PIN prices have been configured.</td></tr>';
+    message.textContent=data.message||"Price configuration loaded. No prices were changed.";
+  }catch(error){
+    body.innerHTML='<tr><td colspan="6">Unable to load price settings.</td></tr>';
+    message.textContent=error.message||"Unable to load Recharge PIN price settings.";
+  }
 }
 
 async function loadBillamCatalogue(){
