@@ -3107,6 +3107,21 @@ window.addEventListener("popstate", () => {
   showCustomerPage(new URLSearchParams(location.search).get("page") || "overview");
 });
 
+// Capture dashboard menu clicks before inline handlers so mobile and desktop navigation use one path.
+document.getElementById("customerNav")?.addEventListener("click", event => {
+  const link = event.target instanceof Element ? event.target.closest('a[href^="?page="]') : null;
+  if (!link) return;
+  const page = new URLSearchParams(link.getAttribute("href").split("?")[1] || "").get("page");
+  if (!page) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  window.history.pushState({}, "", "?page=" + encodeURIComponent(page));
+  showCustomerPage(page);
+  closeCustomerMenu();
+  const target = document.getElementById(({bank:"bankHomeSection",overview:"overviewSection",wallet:"walletSection","financial-hub":"financialHubSection",cashback:"cashbackSection",referrals:"referralsSection",services:"servicesSection",marketplace:"marketplaceSection",electricity:"electricitySection","cable-tv":"cableTvSection","exam-pins":"examPinsSection","recharge-pins":"rechargePinsSection","gift-cards":"giftCardsSection","airtime-to-cash":"airtimeToCashSection","pos-agents":"posAgentsSection",travel:"travelSection",airtime:"fameDataPricesSection","data-prices":"famePricingSection",orders:"ordersSection",transactions:"transactionsSection",notifications:"notificationsSection",support:"supportSection"})[page]);
+  if (target) target.scrollIntoView({block:"start",behavior:"auto"});
+}, true);
+
 // Keep dashboard navigation inside the current page. This prevents menu links
 // from triggering a full document reload while the customer dashboard is active.
 document.addEventListener("click", event => {
