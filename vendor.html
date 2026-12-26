@@ -1552,6 +1552,21 @@ window.addEventListener("popstate", () => {
   showVendorPage(new URLSearchParams(location.search).get("page") || "bank");
 });
 
+// Capture vendor menu clicks before inline handlers to make section navigation deterministic.
+document.getElementById("dashboardNav")?.addEventListener("click", event => {
+  const link = event.target instanceof Element ? event.target.closest('a[href^="?page="]') : null;
+  if (!link) return;
+  const page = new URLSearchParams(link.getAttribute("href").split("?")[1] || "").get("page");
+  if (!page) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  window.history.pushState({}, "", "?page=" + encodeURIComponent(page));
+  showVendorPage(page);
+  closeDashboardMenu();
+  const target = document.getElementById(({bank:"bankHomeSection",overview:"overviewSection",services:"servicesSection",electricity:"electricitySection","cable-tv":"cableTvSection","exam-pins":"vendorExamPinsSection","recharge-pins":"vendorRechargePinsSection","gift-cards":"vendorGiftCardsSection",travel:"vendorTravelSection","airtime-to-cash":"vendorAirtimeCashSection","pos-agents":"vendorPosAgentsSection","data-prices":"fameDataPricesSection",orders:"ordersSection",transactions:"transactionsSection",wallet:"walletSection",commissions:"commissionSection",referrals:"referralsSection",profile:"profileSection",api:"apiSection",notifications:"notificationsSection",support:"supportSection"})[page]);
+  if (target) target.scrollIntoView({block:"start",behavior:"auto"});
+}, true);
+
 // Keep vendor dashboard navigation inside the current page without reloading
 // the authenticated dashboard document for every menu selection.
 document.addEventListener("click", event => {
