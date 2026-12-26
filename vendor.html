@@ -1534,8 +1534,13 @@ document.querySelectorAll("section[id]").forEach(section => {
    (section.id === "overviewSection" || section.id === "overviewStatsSection" || section.id === "overviewManagementSection");
  const visible = isOverviewPart || section.id === target;
  section.hidden = !visible;
- if (visible) section.style.removeProperty("display");
- else section.style.setProperty("display", "none", "important");
+ if (visible) {
+  section.hidden = false;
+  section.style.setProperty("display", "block", "important");
+ } else {
+  section.hidden = true;
+  section.style.setProperty("display", "none", "important");
+ }
 });
 document.querySelectorAll("#dashboardNav a").forEach(link => {
  const active = link.getAttribute("href") === "?page=" + page;
