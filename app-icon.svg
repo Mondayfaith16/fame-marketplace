@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024">
-<rect width="1024" height="1024" fill="#080808"/>
-<image x="-256" y="0" width="1536" height="1024" xlink:href="/file_00000000e7648210aab9a6b38d605fe2.png?v=3" preserveAspectRatio="none"/>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#42106f"/><stop offset=".5" stop-color="#210536"/><stop offset="1" stop-color="#080808"/></linearGradient></defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<image x="0" y="171" width="1024" height="682" xlink:href="/file_00000000e7648210aab9a6b38d605fe2.png?v=4" preserveAspectRatio="none"/>
 </svg>
