@@ -9302,6 +9302,49 @@ export default {
         return jsonError("Unable to change service status. Please try again.", 500);
       }
     }
+    // ADMIN-ONLY, READ-ONLY BILLAM CONNECTION CHECK. Never creates orders or moves funds.
+    if (path === "/api/admin/billam/connection-status" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!env.BILLAM_API_KEY) return jsonError("Billam API key is not configured.", 503);
+        const headers = { "Authorization": `Bearer ${env.BILLAM_API_KEY}`, "Accept": "application/json" };
+        const [accountResponse, walletResponse] = await Promise.all([
+          fetch("https://billam.com.ng/api/reseller-me.php", { method: "GET", headers }),
+          fetch("https://billam.com.ng/api/reseller-wallet.php", { method: "GET", headers })
+        ]);
+        const [account, wallet] = await Promise.all([
+          accountResponse.json().catch(() => ({})),
+          walletResponse.json().catch(() => ({}))
+        ]);
+        if (!accountResponse.ok || account?.success !== true) {
+          console.error("Billam account check failed:", accountResponse.status, account?.error || account?.message);
+          return jsonError("Billam rejected the API key or account check. Verify the key and plans:read permission.", 502);
+        }
+        if (!walletResponse.ok || wallet?.success !== true || !wallet?.wallet) {
+          console.error("Billam wallet check failed:", walletResponse.status, wallet?.error || wallet?.message);
+          return jsonError("Billam wallet status could not be verified.", 502);
+        }
+        return Response.json({
+          success: true,
+          supplier: "Billam",
+          connection: "authenticated",
+          environment: account.environment || "unknown",
+          wallet: {
+            currency: String(wallet.wallet.currency || "NGN"),
+            available: String(wallet.wallet.available ?? "unknown"),
+            held: String(wallet.wallet.held ?? "unknown"),
+            status: String(wallet.wallet.status || "unknown")
+          },
+          purchasesEnabled: false,
+          message: "Billam connection verified. This check is read-only and does not create purchases."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Billam connection check error:", error);
+        return jsonError("Unable to verify the Billam connection.", 502);
+      }
+    }
+
     // ADMIN AUDIT LOGS
     if (path === "/api/admin/audit-logs" && method === "GET") {
       try {
