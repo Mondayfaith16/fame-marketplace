@@ -1038,6 +1038,9 @@ export default {
         if (["refund_required", "refunded"].includes(order.status)) {
           return Response.json({ success: true, orderStatus: order.status, message: "This order is with FAME refund review." }, { headers: privateHeaders() });
         }
+        if (order.status !== "processing") {
+          return Response.json({ success: true, orderStatus: order.status, message: "This order is not in a recoverable processing state. No supplier request was made." }, { headers: privateHeaders() });
+        }
         if (!env.BILLAM_API_KEY || !env.FAME_RECHARGE_PIN_ENCRYPTION_KEY) return jsonError("Secure Billam order recovery is not configured.", 503);
         if (!order.supplier_order_uid && order.status === "processing" && order.supplier_idempotency_key &&
             env.FAME_RECHARGE_PIN_PURCHASES_ENABLED === "true") {
@@ -1075,7 +1078,14 @@ export default {
           const replayResult = await replay.json().catch(() => ({}));
           const replayUid = String(replayResult.order_uid || "").trim();
           if (replayUid) {
-            await env.DB.prepare("UPDATE fame_recharge_pin_orders SET supplier_order_uid = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing' AND (supplier_order_uid IS NULL OR supplier_order_uid = ?)").bind(replayUid, order.id, user.id, replayUid).run();
+            const savedUid = await env.DB.prepare("UPDATE fame_recharge_pin_orders SET supplier_order_uid = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing' AND (supplier_order_uid IS NULL OR supplier_order_uid = ?)").bind(replayUid, order.id, user.id, replayUid).run();
+            if (Number(savedUid.meta?.changes || 0) !== 1) {
+              const latest = await env.DB.prepare("SELECT status, supplier_order_uid FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ? LIMIT 1").bind(order.id, user.id).first();
+              if (latest?.status === "successful" && latest?.supplier_order_uid === replayUid) {
+                return Response.json({ success: true, orderStatus: "successful", message: "Your Recharge PINs are ready to view securely." }, { headers: privateHeaders() });
+              }
+              return Response.json({ success: true, orderStatus: latest?.status || "processing", message: "FAME could not safely save the original supplier reference. No further supplier request was made." }, { status: 202, headers: privateHeaders() });
+            }
             order.supplier_order_uid = replayUid;
           } else if (replay.status === 202 || replayResult.error === "purchase_processing" || replay.status >= 500 || replay.status === 429) {
             return Response.json({ success: true, orderStatus: "processing", message: "Billam has not returned the original order reference yet. FAME will retry recovery using the same purchase key only." }, { status: 202, headers: privateHeaders() });
