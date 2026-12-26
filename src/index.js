@@ -624,13 +624,14 @@ async function ensurePayoutBankTables(env) {
 }
 
 
-async function monitorVtuAgentDataPrices(env) {
+async function monitorVtuAgentDataPrices(env, scheduledTime) {
   if (!env.DB || !env.VTUAGENT_API_KEY) throw new Error("VTUAgent monitor is not configured");
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS fame_data_plan_prices (plan_id TEXT PRIMARY KEY, network TEXT NOT NULL, plan_name TEXT NOT NULL, supplier_price_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER, customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS fame_supplier_price_monitor_runs (run_date TEXT PRIMARY KEY, checked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, changed_count INTEGER NOT NULL DEFAULT 0)`).run();
-  const today = new Date().toISOString().slice(0,10);
-  const already = await env.DB.prepare("SELECT run_date FROM fame_supplier_price_monitor_runs WHERE run_date=?").bind(today).first();
-  if (already) return { skipped:true, reason:"Already checked today" };
+  const runAt = new Date(Number.isFinite(Number(scheduledTime)) ? Number(scheduledTime) : Date.now());
+  const runSlot = runAt.toISOString().slice(0,13);
+  const already = await env.DB.prepare("SELECT run_date FROM fame_supplier_price_monitor_runs WHERE run_date=?").bind(runSlot).first();
+  if (already) return { skipped:true, reason:"Already checked this scheduled slot" };
 
   const upstream = await fetch("https://api.vtuagent.com/v1/data/plans", {
     headers:{ Authorization:"Bearer " + env.VTUAGENT_API_KEY, Accept:"application/json" }
@@ -661,7 +662,7 @@ async function monitorVtuAgentDataPrices(env) {
   const statements=[
     env.DB.prepare("UPDATE fame_data_plan_prices SET is_active=0"),
     ...plans.map(p=>env.DB.prepare("INSERT INTO fame_data_plan_prices (plan_id,network,plan_name,supplier_price_kobo,is_active) VALUES (?,?,?,?,1) ON CONFLICT(plan_id) DO UPDATE SET network=excluded.network,plan_name=excluded.plan_name,supplier_price_kobo=excluded.supplier_price_kobo,is_active=1,updated_at=CURRENT_TIMESTAMP").bind(p.planId,p.network,p.planName,p.cost)),
-    env.DB.prepare("INSERT INTO fame_supplier_price_monitor_runs (run_date,changed_count) VALUES (?,?)").bind(today,changes.length)
+    env.DB.prepare("INSERT INTO fame_supplier_price_monitor_runs (run_date,changed_count) VALUES (?,?)").bind(runSlot,changes.length)
   ];
   await env.DB.batch(statements);
 
@@ -672,7 +673,7 @@ async function monitorVtuAgentDataPrices(env) {
     for(const admin of admins.results||[]) {
       await createFameNotification(env,admin.id,"supplier_price_change","VTUAgent data catalogue changed",
         changes.length+" supplier catalogue change(s) detected. Review FAME Data Pricing before approving any selling-price changes. "+summary+extra,
-        "vtuagent-data-"+today);
+        "vtuagent-data-"+runSlot);
     }
   }
   return {checked:plans.length,changes:changes.length};
@@ -681,8 +682,8 @@ async function monitorVtuAgentDataPrices(env) {
 export default {
   async scheduled(controller, env, ctx) {
     try {
-      const result = await monitorVtuAgentDataPrices(env);
-      console.log("FAME VTUAgent daily price monitor:", JSON.stringify(result));
+      const result = await monitorVtuAgentDataPrices(env, controller?.scheduledTime);
+      console.log("FAME VTUAgent six-times-daily price monitor:", JSON.stringify(result));
     } catch (error) {
       console.error("FAME VTUAgent daily price monitor failed:", error);
     }
