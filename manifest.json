@@ -10,9 +10,9 @@
   "theme_color": "#54208B",
   "icons": [
     {
-      "src": "/app-icon.svg?v=17",
+      "src": "/fame-app-icon-bold.webp?v=18",
       "sizes": "512x512",
-      "type": "image/svg+xml",
+      "type": "image/webp",
       "purpose": "any"
     }
   ],
