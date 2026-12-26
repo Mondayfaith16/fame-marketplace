@@ -780,7 +780,6 @@ export default {
             AND vendor_price_kobo IS NOT NULL AND vendor_price_kobo >= supplier_cost_kobo
             AND customer_price_kobo IS NOT NULL AND customer_price_kobo >= vendor_price_kobo
         `).bind(denomination).all();
-        let notificationState = null;
         const normalizeNetwork = value => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
         const price = (priceRows.results || []).find(row => normalizeNetwork(row.network_name) === normalizeNetwork(networkName));
         if (!price) return jsonError("This Recharge PIN selection has no approved FAME customer price yet.", 409);
@@ -929,6 +928,7 @@ export default {
           const latest = await env.DB.prepare("SELECT status FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
           return Response.json({ success: true, paymentStatus: "successful", orderStatus: latest?.status || "processing", message: "Payment is confirmed; your Recharge PIN order is being processed." }, { headers: privateHeaders() });
         }
+        let notificationState = null;
         const normalizeNetwork = value => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
         const network = normalizeNetwork(order.network_name);
         if (!["MTN", "AIRTEL", "GLO", "9MOBILE"].includes(network) ||
