@@ -171,6 +171,7 @@ th,td{padding:14px 12px;line-height:1.5}
     <button data-section="platformWallet">FAME Revenue Wallet</button>
     <button data-section="tickets">Support Tickets</button>
     <button data-section="audit">Audit Logs</button>
+    <button data-section="billamCatalogue">Billam Catalogue</button>
     <button data-section="settings">Settings</button>
   </nav>
 
@@ -738,6 +739,24 @@ th,td{padding:14px 12px;line-height:1.5}
       <h2>Admin Audit Logs</h2>
       <div class="toolbar"><input placeholder="Search audit logs..." oninput="filterTable('auditTable',this.value)"><button onclick="loadAuditLogs()">Refresh</button></div>
       <div class="table-wrap"><table id="auditTable"><thead><tr><th>Administrator</th><th>Action</th><th>Target</th><th>Details</th><th>Date</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="billamCatalogue" class="section">
+    <div class="panel">
+      <h2>Billam Supplier Catalogue</h2>
+      <p class="muted">Read-only supplier check. This page retrieves Billam airtime discounts, data reseller prices and Recharge PIN denominations. It does not purchase services, fund the Billam wallet or change FAME customer/vendor prices.</p>
+      <div class="toolbar">
+        <button type="button" onclick="loadBillamCatalogue()">Refresh Billam Catalogue</button>
+      </div>
+      <p id="billamCatalogueMessage" class="muted" role="status">Open this page and refresh to check the Billam connection and current supplier rates.</p>
+      <div class="table-wrap">
+        <table id="billamCatalogueTable">
+          <thead><tr><th>Service</th><th>Network / Plan</th><th>Denomination / Size</th><th>Supplier Price</th><th>Discount</th><th>Result</th></tr></thead>
+          <tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody>
+        </table>
+      </div>
+      <p class="muted">Supplier prices are shown only in this Admin area. They are not published to customers or vendors.</p>
     </div>
   </section>
 
@@ -2161,6 +2180,47 @@ async function databaseTest(){
     const d=await api("/api/database-test");
     $("databaseResult").textContent=`${d.message}. ${d.tableCount} database tables detected.`;
   }catch(e){$("databaseResult").textContent=e.message}
+}
+
+async function loadBillamCatalogue(){
+  const message=$("billamCatalogueMessage");
+  const table=$("billamCatalogueTable");
+  message.textContent="Checking Billam connection and retrieving read-only catalogues...";
+  table.querySelector("tbody").innerHTML='<tr><td colspan="6">Loading...</td></tr>';
+  try{
+    const [connection,catalogue]=await Promise.all([
+      api("/api/admin/billam/connection-status"),
+      api("/api/admin/billam/catalogue")
+    ]);
+    const rows=[];
+    const catalogues=catalogue.catalogues||{};
+    const addRows=(service,items)=>{
+      if(!Array.isArray(items)||!items.length){
+        rows.push([service,"—","—","—","—","No catalogue rows returned"]);
+        return;
+      }
+      for(const item of items){
+        const network=item.network||item.name||item.provider||"—";
+        const plan=item.plan_type||item.plan_name||item.name||item.service_code||"—";
+        const denomination=item.denomination||item.size||item.validity||"—";
+        const price=item.unit_price??item.price??item.reseller_price??item.amount??"—";
+        const discount=item.discount_percent!=null?String(item.discount_percent)+"%":"—";
+        rows.push([service,network+" / "+plan,denomination,String(price),discount,"Available"]);
+      }
+    };
+    addRows("Airtime",catalogues.airtime?.items||[]);
+    addRows("Data",catalogues.data?.items||[]);
+    addRows("Recharge PIN",catalogues.rechargePin?.items||[]);
+    const html=rows.map(row=>"<tr>"+row.map(value=>"<td>"+esc(value)+"</td>").join("")+"</tr>").join("");
+    table.querySelector("tbody").innerHTML=html;
+    const wallet=connection.wallet||{};
+    const balance=wallet.available!=null?("₦"+String(wallet.available)):"not returned";
+    const states=Object.entries(catalogues).map(([name,value])=>name+": "+(value.success?"available":"unavailable ("+(value.error||"check failed")+")")).join("; ");
+    message.textContent="Billam account authenticated. Developer wallet balance: "+balance+". "+states+". Read-only check only; no purchase was attempted.";
+  }catch(error){
+    message.textContent=error.message||"Unable to retrieve Billam supplier catalogues.";
+    table.querySelector("tbody").innerHTML='<tr><td colspan="6">Catalogue check failed. Use Refresh to try again.</td></tr>';
+  }
 }
 
 async function loadPaymentConfig(){
