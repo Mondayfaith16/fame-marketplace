@@ -731,6 +731,8 @@ export default {
           success: true,
           catalogue: rows.results,
           available: rows.results.length > 0,
+          checkoutEnabled: env.FAME_RECHARGE_PIN_PURCHASES_ENABLED === "true" &&
+            Boolean(env.FLW_SECRET_KEY && env.BILLAM_API_KEY && env.FAME_RECHARGE_PIN_ENCRYPTION_KEY),
           message: rows.results.length
             ? "Available Recharge PIN denominations and customer prices."
             : "Recharge PIN checkout is not available yet. FAME has not published customer prices."
