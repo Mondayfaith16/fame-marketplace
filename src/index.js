@@ -6789,6 +6789,40 @@ export default {
           `).all()
         ]);
 
+        const rechargePinOrderMismatches = await env.DB.prepare(`
+          SELECT r.id AS order_id, r.user_id, r.status, r.amount_kobo,
+                 r.quantity, r.flutterwave_transaction_id, r.supplier_order_uid,
+                 r.paid_at, r.fulfilled_at,
+                 CASE
+                   WHEN u.id IS NULL THEN 'Recharge PIN order references a missing customer'
+                   WHEN u.account_type <> 'customer' THEN 'Recharge PIN order owner is not a customer'
+                   WHEN r.amount_kobo IS NULL OR r.amount_kobo <= 0 THEN 'Recharge PIN order amount is invalid'
+                   WHEN r.quantity IS NULL OR r.quantity < 1 OR r.quantity > 60 THEN 'Recharge PIN order quantity is invalid'
+                   WHEN r.status = 'successful' AND (r.flutterwave_transaction_id IS NULL OR TRIM(r.flutterwave_transaction_id) = '') THEN 'Successful Recharge PIN order has no Flutterwave transaction ID'
+                   WHEN r.status = 'successful' AND r.paid_at IS NULL THEN 'Successful Recharge PIN order has no paid timestamp'
+                   WHEN r.status = 'successful' AND (r.supplier_order_uid IS NULL OR TRIM(r.supplier_order_uid) = '') THEN 'Successful Recharge PIN order has no supplier order UID'
+                   WHEN r.status = 'successful' AND (r.pin_payload_encrypted IS NULL OR TRIM(r.pin_payload_encrypted) = '') THEN 'Successful Recharge PIN order has no encrypted PIN payload'
+                   WHEN r.status = 'successful' AND r.fulfilled_at IS NULL THEN 'Successful Recharge PIN order has no fulfilment timestamp'
+                   WHEN r.status NOT IN ('pending_setup','pending_payment','processing','successful','refund_required','refunded','failed','cancelled') THEN 'Recharge PIN order has an unrecognised status'
+                   ELSE 'Review required'
+                 END AS mismatch_reason
+          FROM fame_recharge_pin_orders r
+          LEFT JOIN users u ON u.id = r.user_id
+          WHERE u.id IS NULL OR u.account_type <> 'customer'
+             OR r.amount_kobo IS NULL OR r.amount_kobo <= 0
+             OR r.quantity IS NULL OR r.quantity < 1 OR r.quantity > 60
+             OR (r.status = 'successful' AND (
+                  r.flutterwave_transaction_id IS NULL OR TRIM(r.flutterwave_transaction_id) = ''
+                  OR r.paid_at IS NULL
+                  OR r.supplier_order_uid IS NULL OR TRIM(r.supplier_order_uid) = ''
+                  OR r.pin_payload_encrypted IS NULL OR TRIM(r.pin_payload_encrypted) = ''
+                  OR r.fulfilled_at IS NULL
+                ))
+             OR r.status NOT IN ('pending_setup','pending_payment','processing','successful','refund_required','refunded','failed','cancelled')
+          ORDER BY r.created_at DESC
+          LIMIT 300
+        `).all();
+
         const walletDepositMismatches = await env.DB.prepare(`
           SELECT p.id AS payment_id, p.payment_reference, p.user_id,
                  u.full_name AS customer_name, u.account_type, p.wallet_id, p.amount_kobo,
