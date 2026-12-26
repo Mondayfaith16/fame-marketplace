@@ -2739,7 +2739,7 @@ async function verifyReturnedPayment() {
 
   if (!txRef) {
     showPaymentNotice(
-      "FAME could not find the payment reference in the return link. Your order has not been marked as paid. You can try Pay Now again from My Orders.",
+      "FAME could not find the payment reference in the return link. Your order has not been marked as paid. Do not pay again; check your order history or contact FAME Support to reconcile the payment attempt.",
       "error"
     );
     window.history.replaceState({}, document.title, window.location.pathname);
@@ -2778,15 +2778,22 @@ async function verifyReturnedPayment() {
       if (isRechargePin) await loadRechargePinOrders();
       if (isDirectVtu) await loadDirectVtuOrders();
       if (isDirectBill) await loadDirectBillOrders();
-      if (!isEducationPin && !isDirectVtu && !isDirectBill) {
+      if (!isEducationPin && !isDirectVtu && !isDirectBill && !isRechargePin) {
         await loadOrders();
         await loadTransactions();
       }
+    } else if (result.paymentStatus === "pending") {
+      showPaymentNotice(
+        result.message || "Payment is not confirmed yet. Do not pay again; check your order history or contact FAME Support if the status does not update.",
+        ""
+      );
+      if (isRechargePin) await loadRechargePinOrders();
     } else {
       showPaymentNotice(
         result.message || "Payment has not yet been confirmed. Please refresh your order history and check again. Do not pay again until you check the order status.",
         "error"
       );
+      if (isRechargePin) await loadRechargePinOrders();
     }
   } catch (error) {
     showPaymentNotice(
