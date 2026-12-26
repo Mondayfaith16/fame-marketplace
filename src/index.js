@@ -978,7 +978,7 @@ export default {
           if (orderUid) {
             await env.DB.prepare("UPDATE fame_recharge_pin_orders SET supplier_order_uid = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing' AND (supplier_order_uid IS NULL OR supplier_order_uid = ?)").bind(orderUid, order.id, orderUid).run();
           }
-          if (supplierResponse.status === 202 || supplierResult.status === "pending" || supplierResult.error === "purchase_processing") {
+          if (supplierResponse.status === 202 || supplierResponse.status === 409 || supplierResult.status === "pending" || supplierResult.error === "purchase_processing") {
             return Response.json({ success: true, paymentStatus: "successful", orderStatus: "processing", message: "Billam is confirming your Recharge PIN order. FAME will check the same supplier order without buying again." }, { status: 202, headers: privateHeaders() });
           }
           const pins = Array.isArray(supplierResult.pins) ? supplierResult.pins : [];
@@ -1101,7 +1101,7 @@ export default {
               return Response.json({ success: true, orderStatus: latest?.status || "processing", message: "FAME could not safely save the original supplier reference. No further supplier request was made." }, { status: 202, headers: privateHeaders() });
             }
             order.supplier_order_uid = replayUid;
-          } else if (replay.status === 202 || replayResult.error === "purchase_processing" || replay.status >= 500 || replay.status === 429) {
+          } else if (replay.status === 202 || replay.status === 409 || replayResult.error === "purchase_processing" || replay.status >= 500 || replay.status === 429) {
             return Response.json({ success: true, orderStatus: "processing", message: "Billam has not returned the original order reference yet. FAME will retry recovery using the same purchase key only." }, { status: 202, headers: privateHeaders() });
           } else if (replay.status === 403) {
             return jsonError("Billam purchase permission is not enabled for this API key. The paid order remains in processing for review.", 503);
