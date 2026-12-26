@@ -960,8 +960,13 @@ export default {
           if (!plansResponse.ok || plansResult.success !== true || !Number.isSafeInteger(currentUnitCostKobo) ||
               currentUnitCostKobo <= 0 || !Number.isInteger(expectedUnitCostKobo) || currentUnitCostKobo !== expectedUnitCostKobo) {
             const priceMismatchUpdate = await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing'").bind("Billam Recharge PIN plan is unavailable or its supplier price changed. Customer refund review is required.", order.id, user.id).run();
-            if (Number(priceMismatchUpdate.meta?.changes || 0) === 1) notificationState = "refund_required";
-            return Response.json({ success: true, paymentStatus: "successful", orderStatus: "refund_required", message: "The supplier plan or price changed. FAME support must review your refund." }, { headers: privateHeaders() });
+            if (Number(priceMismatchUpdate.meta?.changes || 0) === 1) {
+              try { await createFameNotification(env, user.id, "recharge_pin_refund_required", "Recharge PIN refund review required", "Your payment is confirmed, but the supplier plan or price needs review. FAME support must review your refund.", order.id); }
+              catch (notificationError) { console.error("FAME Recharge PIN price-check notification error:", notificationError); }
+              return Response.json({ success: true, paymentStatus: "successful", orderStatus: "refund_required", message: "The supplier plan or price changed. FAME support must review your refund." }, { headers: privateHeaders() });
+            }
+            const latestPriceMismatch = await env.DB.prepare("SELECT status FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
+            return Response.json({ success: true, paymentStatus: "successful", orderStatus: latestPriceMismatch?.status || "processing", message: "The order changed during verification. FAME has kept the latest saved status." }, { status: 202, headers: privateHeaders() });
           }
           const supplierResponse = await fetch("https://billam.com.ng/api/reseller-recharge-pin-purchase.php", {
             method: "POST",
