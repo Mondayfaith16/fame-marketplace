@@ -6884,7 +6884,7 @@ export default {
           ORDER BY cp.created_at DESC
           LIMIT 300
         `).all();
-        const indexRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_wallet_funding_flutterwave_id_unique', 'idx_customer_order_flutterwave_id_unique')").all();
+        const indexRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_wallet_funding_flutterwave_id_unique', 'idx_customer_order_flutterwave_id_unique', 'idx_fame_recharge_pin_flutterwave_id')").all();
         const appliedIndexNames = new Set((indexRows.results || []).map(row => row.name));
         const requiredUniqueIndexes = ['idx_wallet_funding_flutterwave_id_unique', 'idx_customer_order_flutterwave_id_unique', 'idx_fame_recharge_pin_flutterwave_id'];
         const missingUniqueIndexes = requiredUniqueIndexes.filter(name => !appliedIndexNames.has(name));
