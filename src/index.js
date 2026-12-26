@@ -10024,6 +10024,38 @@ export default {
         return jsonError("Unable to change service status. Please try again.", 500);
       }
     }
+    // ADMIN-ONLY, READ-ONLY IA CAFE CONNECTION CHECK. Never creates orders or moves funds.
+    if (path === "/api/admin/iacafe/connection-status" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!env.IACAFE_API_KEY) return jsonError("IA Cafe API key is not configured in Cloudflare.", 503);
+        const response = await fetch("https://iacafe.com.ng/devapi/v1/whoami", {
+          method: "GET",
+          headers: {
+            "Authorization": `Bearer ${env.IACAFE_API_KEY}`,
+            "Accept": "application/json"
+          }
+        });
+        if (!response.ok) {
+          console.error("IA Cafe authentication check failed:", response.status);
+          return jsonError(response.status === 401 || response.status === 403
+            ? "IA Cafe rejected the API key. Check that the new key is active and correctly saved in Cloudflare."
+            : "IA Cafe could not verify the connection. Try again later.", 502);
+        }
+        return Response.json({
+          success: true,
+          supplier: "IA Cafe",
+          connection: "authenticated",
+          purchasesEnabled: false,
+          message: "IA Cafe API authentication verified. This check is read-only and does not create purchases or use supplier wallet funds."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME IA Cafe connection check error:", error);
+        return jsonError("Unable to verify the IA Cafe connection.", 502);
+      }
+    }
+
     // ADMIN-ONLY, READ-ONLY BILLAM CONNECTION CHECK. Never creates orders or moves funds.
     if (path === "/api/admin/billam/connection-status" && method === "GET") {
       try {
