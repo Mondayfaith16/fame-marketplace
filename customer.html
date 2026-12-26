@@ -1233,7 +1233,7 @@ function updateRechargePinSummary(){
   const format=delivery.value==="printable"?"Printable sheet":"Digital PIN list";
   if(price){
     const unit=Number(price.customer_price_kobo);
-    summary.textContent=networkName+" · ₦"+amount.toLocaleString("en-NG")+" denomination × "+count+" PIN(s) · "+format+" · FAME price "+formatNaira(unit)+" each · Total "+formatNaira(unit*count)+". Checkout remains locked until supplier purchase and payment fulfilment checks are complete.";
+    summary.textContent=networkName+" · ₦"+amount.toLocaleString("en-NG")+" denomination × "+count+" PIN(s) · "+format+" · FAME price "+formatNaira(unit)+" each · Total "+formatNaira(unit*count)+". Review your selection before secure checkout.";
   }else{
     summary.textContent=networkName+" · ₦"+amount.toLocaleString("en-NG")+" × "+count+" PIN(s) · "+format+". FAME has not approved a customer selling price for this selection yet.";
   }
