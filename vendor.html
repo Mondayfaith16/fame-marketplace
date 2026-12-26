@@ -249,6 +249,32 @@ main{padding-top:28px}
 .bank-welcome{display:flex;justify-content:space-between;align-items:center;padding:16px 2px;gap:12px}.bank-kicker{font-size:10px;letter-spacing:2px;color:#d4af37;font-weight:800}.bank-welcome h1{font-size:23px;margin:7px 0;color:#fff}.bank-welcome p{font-size:13px;margin:0;color:#bdb5c8}.bank-tools{display:flex;gap:7px}.bank-tools a{color:#fff;text-decoration:none;border:1px solid #49365d;border-radius:22px;padding:8px;font-size:11px}
 .bank-balance-card{background:linear-gradient(125deg,#21132f,#38204b);border:1px solid rgba(212,175,55,.45);border-radius:22px;padding:22px;margin:10px 0 12px}.bank-balance-top{display:flex;justify-content:space-between;color:#e4dce9;font-size:13px}.bank-status{color:#d4af37;font-size:11px}.bank-balance{font-size:32px;font-weight:800;margin:18px 0;color:#fff}.bank-balance-actions{display:flex;gap:10px}.bank-balance-actions a{background:#d4af37;color:#100b16;text-decoration:none;border-radius:24px;padding:10px 17px;font-weight:800;font-size:13px}.bank-balance-actions a+ a{background:transparent;border:1px solid #d4af37;color:#f3e5b4}.bank-balance-card p{font-size:11px;color:#c9bdcf;margin:16px 0 0}
 .bank-activity{display:flex;justify-content:space-between;background:#17121e;color:#eee;text-decoration:none;padding:17px;border-radius:14px;font-size:13px}.bank-activity strong{color:#d4af37}.bank-section-title{font-weight:800;color:#fff;margin:24px 2px 12px;font-size:16px}.bank-action-grid,.bank-service-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.bank-action-grid a{background:#17121e;border:1px solid #2b2034;border-radius:14px;min-height:100px;padding:10px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:#fff;text-decoration:none;text-align:center;font-size:11px}.bank-action-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#54208b;color:#f3e5b4;font-size:22px}.bank-service-grid{background:#17121e;padding:13px;border-radius:16px;gap:7px}.bank-service-grid a{min-height:75px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;color:#eee;text-decoration:none;font-size:11px}.bank-service-grid a span{font-size:22px;color:#d4af37}.bank-bottom-nav{position:fixed;z-index:50;bottom:0;left:0;right:0;display:flex;justify-content:space-around;background:#100c15;border-top:1px solid #392b45;padding:10px 3px calc(10px + env(safe-area-inset-bottom))}.bank-bottom-nav a{color:#bdb5c8;text-decoration:none;font-size:11px;padding:7px 4px}.bank-bottom-nav a.selected{color:#d4af37;font-weight:800}@media(max-width:390px){.bank-action-grid,.bank-service-grid{gap:5px}.bank-action-grid a,.bank-service-grid a{font-size:10px}.bank-balance{font-size:28px}}
+
+/* FAME transaction activity cards */
+.transactions-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.transactions-kicker{display:block;color:var(--gold);font-size:10px;font-weight:800;letter-spacing:1.8px;margin-bottom:8px}
+.transactions-heading h2{font-size:22px;margin:0 0 7px}
+.transactions-heading p{margin:0!important;font-size:13px}
+.transactions-refresh{min-width:94px}
+.transactions-count{margin:10px 0 14px;color:var(--muted);font-size:12px}
+.transactions-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.transaction-card{min-width:0;background:linear-gradient(145deg,#1c1722,#100d15);border:1px solid var(--border);border-radius:13px;padding:16px;overflow:hidden}
+.transaction-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.transaction-type{font-size:11px;font-weight:700;color:#d8c8ed;text-transform:uppercase;letter-spacing:.7px}
+.transaction-status{font-size:10px;font-weight:800;border-radius:30px;padding:6px 9px;background:#493a16;color:#f3d77a;white-space:nowrap}
+.transaction-status.success{background:#173b28;color:#8fe0aa}
+.transaction-status.pending{background:#493a16;color:#f3d77a}
+.transaction-status.failed{background:#482020;color:#ffaaaa}
+.transaction-description{font-size:15px;font-weight:700;color:#fff;margin:0 0 8px;overflow-wrap:anywhere}
+.transaction-amount{font-size:24px;font-weight:800;color:var(--gold);margin:0 0 15px;font-variant-numeric:tabular-nums}
+.transaction-details{display:grid;grid-template-columns:1fr;gap:8px;border-top:1px solid var(--border);padding-top:11px}
+.transaction-detail{display:flex;justify-content:space-between;gap:12px;font-size:11px;line-height:1.45}
+.transaction-detail span:first-child{color:var(--muted);flex:0 0 auto}
+.transaction-detail span:last-child{color:#eee8f4;text-align:right;overflow-wrap:anywhere;min-width:0}
+.transaction-reference{font-family:monospace;font-size:10px!important}
+.transactions-empty{grid-column:1/-1;border:1px dashed var(--border);border-radius:12px;padding:25px;text-align:center;color:var(--muted);font-size:13px}
+@media(max-width:650px){.transactions-list{grid-template-columns:1fr}.transactions-heading{align-items:center}.transactions-refresh{min-height:42px}.transaction-card{padding:15px}}
+
 </style>
 </head>
 <body>
@@ -360,11 +386,9 @@ main{padding-top:28px}
 </section>
 
 <section class="section panel" id="transactionsSection">
-<h2>My Transactions</h2>
-<p>Wallet activity and customer order payment records for your business.</p>
-<div id="vendorTransactionsMessage" class="message" role="status">Loading transactions...</div>
-<div class="table-wrap"><table><thead><tr><th>Type</th><th>Description</th><th>Amount</th><th>Status</th><th>Date</th><th>Reference</th></tr></thead><tbody id="vendorTransactionsRows"><tr><td colspan="6">Loading...</td></tr></tbody></table></div>
-<button class="dark-btn" type="button" onclick="loadVendorTransactions()">Refresh Transactions</button>
+<div class="transactions-heading"><div><span class="transactions-kicker">BUSINESS ACTIVITY</span><h2>My Transactions</h2><p>Track customer payments and wallet activity in one place.</p></div><button class="dark-btn transactions-refresh" type="button" onclick="loadVendorTransactions()">Refresh</button></div>
+<div id="vendorTransactionsMessage" class="message transactions-count" role="status">Loading transactions...</div>
+<div id="vendorTransactionsRows" class="transactions-list" aria-live="polite"><div class="transactions-empty">Loading your latest activity…</div></div>
 </section>
 
 <section class="section panel" id="commissionSection">
@@ -1451,21 +1475,34 @@ window.addEventListener("popstate", () => {
 
 function vendorCell(value){const td=document.createElement("td");td.textContent=String(value??"—");return td;}
 async function loadVendorTransactions(){
- const message=$("vendorTransactionsMessage"), rows=$("vendorTransactionsRows");
- if(!message||!rows)return;
- message.textContent="Loading transactions...";rows.replaceChildren();
+ const message=$("vendorTransactionsMessage"), list=$("vendorTransactionsRows");
+ if(!message||!list)return;
+ message.textContent="Loading transactions...";list.replaceChildren();
  try{
   const [wallet,ordersResult]=await Promise.all([apiRequest("/api/vendor/wallet"),apiRequest("/api/vendor/orders")]);
   const transactions=Array.isArray(wallet.transactions)?wallet.transactions:[];
   const orders=Array.isArray(ordersResult.orders)?ordersResult.orders:[];
   const entries=[
-   ...transactions.map(x=>({type:"Wallet",description:x.description||readableStatus(x.transaction_type),amount:Number(x.amount_kobo||0),status:readableStatus(x.status),date:x.created_at,reference:x.reference||"—"})),
+   ...transactions.map(x=>({type:"Wallet activity",description:x.description||readableStatus(x.transaction_type),amount:Number(x.amount_kobo||0),status:readableStatus(x.status),date:x.created_at,reference:x.reference||"—"})),
    ...orders.map(x=>({type:"Service order",description:x.service_name||"Customer order",amount:Number(x.total_amount_kobo||0),status:readableStatus(x.payment_status||x.status),date:x.created_at,reference:x.id||"—"}))
   ].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
-  if(!entries.length){rows.appendChild(Object.assign(document.createElement("tr"),{innerHTML:"<td colspan='6'>No transaction records yet.</td>"}));message.textContent="No transactions recorded.";return;}
-  entries.forEach(x=>{const tr=document.createElement("tr");[x.type,x.description,formatKobo(x.amount),x.status,formatDate(x.date),x.reference].forEach(v=>tr.appendChild(vendorCell(v)));rows.appendChild(tr);});
-  message.textContent=entries.length+" record(s) found.";
- }catch(e){message.textContent=e.message||"Unable to load transactions.";}
+  if(!entries.length){const empty=document.createElement("div");empty.className="transactions-empty";empty.textContent="No transactions yet. Customer orders and wallet activity will appear here.";list.appendChild(empty);message.textContent="No transactions recorded yet.";return;}
+  entries.forEach(x=>{
+   const card=document.createElement("article");card.className="transaction-card";
+   const top=document.createElement("div");top.className="transaction-card-top";
+   const type=document.createElement("span");type.className="transaction-type";type.textContent=x.type;
+   const status=document.createElement("span");status.className="transaction-status";
+   const raw=String(x.status||"").toLowerCase();
+   status.classList.add(/success|complete|paid/.test(raw)?"success":/fail|reject|cancel|refund/.test(raw)?"failed":"pending");
+   status.textContent=x.status||"Status unavailable";top.append(type,status);
+   const desc=document.createElement("h3");desc.className="transaction-description";desc.textContent=x.description;
+   const amount=document.createElement("p");amount.className="transaction-amount";amount.textContent=formatKobo(x.amount);
+   const details=document.createElement("div");details.className="transaction-details";
+   [["Date",formatDate(x.date)],["Reference",x.reference]].forEach(([label,value])=>{const row=document.createElement("div");row.className="transaction-detail";const l=document.createElement("span");l.textContent=label;const v=document.createElement("span");v.textContent=value||"—";if(label==="Reference")v.className="transaction-reference";row.append(l,v);details.appendChild(row);});
+   card.append(top,desc,amount,details);list.appendChild(card);
+  });
+  message.textContent=entries.length+" transaction record(s)";
+ }catch(e){message.textContent=e.message||"Unable to load transactions.";const empty=document.createElement("div");empty.className="transactions-empty";empty.textContent="Transactions could not be loaded. Please refresh and try again.";list.appendChild(empty);}
 }
 async function loadVendorCommissions(){
  const message=$("vendorCommissionsMessage"),rows=$("vendorCommissionsRows");
