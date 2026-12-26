@@ -3400,8 +3400,9 @@ export default {
           const isSuccess = eventStatus === "success" && (isRequery || eventName.endsWith(".success"));
           const isFailure = ["failed","refunded"].includes(eventStatus) &&
             (isRequery || eventName.endsWith(".failed"));
+          let billTransitionChanged = false;
           if(isSuccess) {
-            await env.DB.prepare(`
+            const billSuccessTransition = await env.DB.prepare(`
               UPDATE fame_direct_bill_orders
               SET status='successful',
                   supplier_transaction_id=COALESCE(NULLIF(?,''),supplier_transaction_id),
@@ -3410,18 +3411,20 @@ export default {
               WHERE supplier_request_ref=? AND status='processing' AND service_type=?
             `).bind(String(event.platform_reference||reference).slice(0,150),
               JSON.stringify(event.data||{}).slice(0,4000),reference,serviceType).run();
+            billTransitionChanged = Number(billSuccessTransition.meta?.changes || 0) === 1;
           } else if(isFailure) {
-            await env.DB.prepare(`
+            const billFailureTransition = await env.DB.prepare(`
               UPDATE fame_direct_bill_orders
               SET status='refund_required', failure_reason=?, updated_at=CURRENT_TIMESTAMP
               WHERE supplier_request_ref=? AND status='processing' AND service_type=?
             `).bind(String(event.details||"VTUAgent reports the bill purchase failed. Customer refund review is required.").slice(0,500),
               reference,serviceType).run();
+            billTransitionChanged = Number(billFailureTransition.meta?.changes || 0) === 1;
           }
           const updatedBill = await env.DB.prepare(
             "SELECT id,user_id,status FROM fame_direct_bill_orders WHERE supplier_request_ref=? AND service_type=? LIMIT 1"
           ).bind(reference,serviceType).first();
-          if(updatedBill?.status === "successful" || updatedBill?.status === "refund_required") {
+          if(billTransitionChanged && (updatedBill?.status === "successful" || updatedBill?.status === "refund_required")) {
             try {
               const succeeded = updatedBill.status === "successful";
               await createFameNotification(env,updatedBill.user_id,
@@ -3436,8 +3439,9 @@ export default {
           return new Response("OK",{status:200});
         }
         if(!["AIRTIME","DATA"].includes(productType)) return new Response("Ignored", {status:200});
+        let vtuTransitionChanged = false;
         if(eventStatus==="success" && (eventName.endsWith(".success") || eventName==="transaction.requery")) {
-          await env.DB.prepare(`
+          const vtuSuccessTransition = await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
             SET status='successful',
                 supplier_transaction_id=COALESCE(NULLIF(?,''),supplier_transaction_id),
@@ -3446,18 +3450,20 @@ export default {
             WHERE supplier_request_ref=? AND status='processing'
               AND UPPER(service_type)=?
           `).bind(String(event.platform_reference||'').slice(0,150),reference,productType).run();
+          vtuTransitionChanged = Number(vtuSuccessTransition.meta?.changes || 0) === 1;
         } else if(["failed","refunded"].includes(eventStatus) && (eventName.endsWith(".failed") || eventName==="transaction.requery")) {
-          await env.DB.prepare(`
+          const vtuFailureTransition = await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
             SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP
             WHERE supplier_request_ref=? AND status='processing'
               AND UPPER(service_type)=?
           `).bind(String(event.details||"Supplier purchase failed. Customer refund review is required.").slice(0,500),reference,productType).run();
+          vtuTransitionChanged = Number(vtuFailureTransition.meta?.changes || 0) === 1;
         }
         const updatedOrder = await env.DB.prepare(
           "SELECT id, user_id, status FROM fame_direct_vtu_orders WHERE supplier_request_ref = ? AND UPPER(service_type) = ? LIMIT 1"
         ).bind(reference, productType).first();
-        if (updatedOrder?.status === "successful" || updatedOrder?.status === "refund_required") {
+        if (vtuTransitionChanged && (updatedOrder?.status === "successful" || updatedOrder?.status === "refund_required")) {
           try {
             const notificationType = updatedOrder.status === "successful" ? "direct_vtu_delivered" : "direct_vtu_refund_required";
             const notificationTitle = updatedOrder.status === "successful" ? "Airtime/Data delivered" : "Airtime/Data purchase needs refund review";
