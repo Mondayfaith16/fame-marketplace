@@ -749,7 +749,6 @@ async function loadVendorWallet(){
   const d=await apiRequest("/api/vendor/wallet");
   $("vendorWalletAvailable").textContent=formatKobo(d.availableBalanceKobo);
   const bankBalance=$("fameBankBalance"); if(bankBalance) bankBalance.textContent=formatKobo(d.availableBalanceKobo);
-  const bankBalance=$("fameBankBalance"); if(bankBalance) bankBalance.textContent=formatKobo(d.availableBalanceKobo);
   $("vendorWalletPending").textContent=formatKobo(d.pendingEarningsKobo);
   $("vendorFundedBalance").textContent=formatKobo(d.fundedBalanceKobo);
   $("vendorPayoutStatus").textContent=d.payoutAccount?("Saved: "+d.payoutAccount.bankName+" — "+d.payoutAccount.accountName+". Account number is encrypted and hidden."):"No payout account saved yet.";
