@@ -2843,6 +2843,50 @@ export default {
           }
           return new Response("OK",{status:200});
         }
+        // VTUAgent also sends Cable TV and Electricity purchase events, plus
+        // transaction.requery events after a status lookup. Reconcile these
+        // against the original supplier reference without ever resubmitting.
+        if(["CABLE_TV","ELECTRICITY"].includes(productType)) {
+          const serviceType = productType === "ELECTRICITY" ? "electricity" : "cabletv";
+          const isRequery = eventName === "transaction.requery";
+          const isSuccess = eventStatus === "success" && (isRequery || eventName.endsWith(".success"));
+          const isFailure = ["failed","refunded"].includes(eventStatus) &&
+            (isRequery || eventName.endsWith(".failed"));
+          if(isSuccess) {
+            await env.DB.prepare(`
+              UPDATE fame_direct_bill_orders
+              SET status='successful',
+                  supplier_transaction_id=COALESCE(NULLIF(?,''),supplier_transaction_id),
+                  supplier_result=?, fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),
+                  updated_at=CURRENT_TIMESTAMP, failure_reason=NULL
+              WHERE supplier_request_ref=? AND status='processing' AND service_type=?
+            `).bind(String(event.platform_reference||reference).slice(0,150),
+              JSON.stringify(event.data||{}).slice(0,4000),reference,serviceType).run();
+          } else if(isFailure) {
+            await env.DB.prepare(`
+              UPDATE fame_direct_bill_orders
+              SET status='refund_required', failure_reason=?, updated_at=CURRENT_TIMESTAMP
+              WHERE supplier_request_ref=? AND status='processing' AND service_type=?
+            `).bind(String(event.details||"VTUAgent reports the bill purchase failed. Customer refund review is required.").slice(0,500),
+              reference,serviceType).run();
+          }
+          const updatedBill = await env.DB.prepare(
+            "SELECT id,user_id,status FROM fame_direct_bill_orders WHERE supplier_request_ref=? AND service_type=? LIMIT 1"
+          ).bind(reference,serviceType).first();
+          if(updatedBill?.status === "successful" || updatedBill?.status === "refund_required") {
+            try {
+              const succeeded = updatedBill.status === "successful";
+              await createFameNotification(env,updatedBill.user_id,
+                succeeded ? "direct_bill_delivered" : "direct_bill_refund_required",
+                succeeded ? "Electricity/Cable purchase completed" : "Electricity/Cable purchase needs refund review",
+                succeeded ? "Your FAME bill purchase has been completed successfully." : "The supplier could not complete your bill purchase. FAME support must review your refund.",
+                updatedBill.id);
+            } catch(notificationError) {
+              console.error("FAME bill webhook notification error:",notificationError);
+            }
+          }
+          return new Response("OK",{status:200});
+        }
         if(!["AIRTIME","DATA"].includes(productType)) return new Response("Ignored", {status:200});
         if(eventStatus==="success" && eventName.endsWith(".success")) {
           await env.DB.prepare(`
