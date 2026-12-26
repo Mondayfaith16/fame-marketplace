@@ -936,6 +936,9 @@ export default {
             headers: { Authorization: "Bearer " + env.BILLAM_API_KEY, Accept: "application/json" }
           });
           const plansResult = await plansResponse.json().catch(() => ({}));
+          if (!plansResponse.ok && (plansResponse.status === 429 || plansResponse.status >= 500)) {
+            return Response.json({ success: true, paymentStatus: "successful", orderStatus: "processing", message: "Billam plan pricing is temporarily unavailable. Your paid order remains processing; FAME will retry the supplier check safely." }, { status: 202, headers: privateHeaders() });
+          }
           const plan = (Array.isArray(plansResult?.plans) ? plansResult.plans : []).find(item =>
             normalizeNetwork(item.network) === network && Math.round(Number(item.denomination) * 100) === Number(order.denomination_naira) * 100
           );
@@ -1032,10 +1035,29 @@ export default {
         if (!env.BILLAM_API_KEY || !env.FAME_RECHARGE_PIN_ENCRYPTION_KEY) return jsonError("Secure Billam order recovery is not configured.", 503);
         if (!order.supplier_order_uid && order.status === "processing" && order.supplier_idempotency_key &&
             env.FAME_RECHARGE_PIN_PURCHASES_ENABLED === "true") {
-          // Replay only the exact original purchase with the persisted idempotency key.
-          // Billam returns the existing order if the first response was lost; no new purchase key is created.
+          // Recheck the supplier price before replaying the exact original idempotent request.
+          // Billam returns the existing order if a purchase already happened; this never creates a new key.
           const network = String(order.network_name || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
           if (!["MTN", "AIRTEL", "GLO", "9MOBILE"].includes(network)) return jsonError("The saved supplier network needs manual review.", 409);
+          const plansResponse = await fetch("https://billam.com.ng/api/reseller-recharge-pin-plans.php?network=" + encodeURIComponent(network), {
+            headers: { Authorization: "Bearer " + env.BILLAM_API_KEY, Accept: "application/json" }
+          });
+          const plansResult = await plansResponse.json().catch(() => ({}));
+          if (!plansResponse.ok && (plansResponse.status === 429 || plansResponse.status >= 500)) {
+            return Response.json({ success: true, orderStatus: "processing", message: "Billam pricing is temporarily unavailable. FAME will not retry the purchase until the supplier price can be checked." }, { status: 202, headers: privateHeaders() });
+          }
+          const plan = (Array.isArray(plansResult?.plans) ? plansResult.plans : []).find(item =>
+            String(item.network || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "") === network &&
+            Math.round(Number(item.denomination) * 100) === Number(order.denomination_naira) * 100
+          );
+          const currentUnitCostKobo = plan ? Math.round(Number(plan.unit_price) * 100) : NaN;
+          const expectedUnitCostKobo = Number(order.supplier_cost_kobo) / Number(order.quantity);
+          if (!plansResponse.ok || plansResult.success !== true || !Number.isSafeInteger(currentUnitCostKobo) ||
+              currentUnitCostKobo <= 0 || !Number.isInteger(expectedUnitCostKobo) || currentUnitCostKobo !== expectedUnitCostKobo) {
+            await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing'").bind("Billam Recharge PIN plan is unavailable or its supplier price changed during recovery. Customer refund review is required.", order.id, user.id).run();
+            try { await createFameNotification(env, user.id, "recharge_pin_refund_required", "Recharge PIN refund review required", "The supplier price changed or the plan is unavailable. FAME support must review your refund.", order.id); } catch (notificationError) { console.error("FAME Recharge PIN price recovery notification error:", notificationError); }
+            return Response.json({ success: true, orderStatus: "refund_required", message: "The supplier plan or price needs refund review." }, { headers: privateHeaders() });
+          }
           const replay = await fetch("https://billam.com.ng/api/reseller-recharge-pin-purchase.php", {
             method: "POST",
             headers: { Authorization: "Bearer " + env.BILLAM_API_KEY, "Content-Type": "application/json", Accept: "application/json" },
