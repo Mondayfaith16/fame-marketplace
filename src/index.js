@@ -2813,13 +2813,13 @@ export default {
         const eventName = String(event.event||"").toLowerCase();
         const eventStatus = String(event.status||"").toLowerCase();
         const productType = String(event.product_type||"").toUpperCase();
-        if((productType==="EDUCATION" || eventName.startsWith("education.purchase.")) && eventName.startsWith("education.purchase.")) {
+        if(productType==="EDUCATION" && (eventName.startsWith("education.purchase.") || eventName==="transaction.requery")) {
           await ensureEducationOrdersTable(env);
           const order = await env.DB.prepare("SELECT id, user_id, status, supplier_cost_kobo FROM fame_education_orders WHERE supplier_request_ref = ? LIMIT 1").bind(reference).first();
           if(!order || order.status !== "processing") return new Response("OK", {status:200});
-          if(eventStatus==="failed" && eventName.endsWith(".failed")) {
+          if(["failed","refunded"].includes(eventStatus) && (eventName.endsWith(".failed") || eventName==="transaction.requery")) {
             await env.DB.prepare("UPDATE fame_education_orders SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(String(event.details||"VTUAgent reports the Exam PIN purchase failed. Customer refund review is required.").slice(0,500),order.id).run();
-          } else if(eventStatus==="success" && eventName.endsWith(".success")) {
+          } else if(eventStatus==="success" && (eventName.endsWith(".success") || eventName==="transaction.requery")) {
             const amountKobo=Math.round(Number(event.amount)*100);
             const pins=Array.isArray(event.data?.pins)?event.data.pins:[];
             const validPins=pins.length>0 && pins.length<=10 && pins.every(pin=>pin && typeof pin.pin==="string" && pin.pin.trim().length>=4 && pin.pin.trim().length<=120 && (pin.serial_number===undefined || (typeof pin.serial_number==="string" && pin.serial_number.length<=120)));
