@@ -3528,8 +3528,9 @@ export default {
           console.error("FAME airtime/data status supplier reference mismatch:", order.id);
           return jsonError("The supplier returned a different order reference. Your purchase remains processing for review.", 502);
         }
+        let transition = null;
         if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful" && supplierResult.reference === order.supplier_request_ref) {
-          await env.DB.prepare(`
+          transition = await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
             SET status='successful',supplier_transaction_id=?,fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),
                 updated_at=CURRENT_TIMESTAMP,failure_reason=NULL
@@ -3539,14 +3540,14 @@ export default {
           console.error("FAME airtime/data status supplier reference missing or mismatched:",order.id);
           return jsonError("The supplier's success response could not be matched to this Airtime/Data order. It remains processing for review.",502);
         } else if (supplierResponse.status === 424 || ["failed", "refunded"].includes(String(supplierResult.status || "").toLowerCase())) {
-          await env.DB.prepare(`
+          transition = await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
             SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP
             WHERE id=? AND user_id=? AND status='processing'
           `).bind(String(supplierResult.message || "Supplier purchase failed. Customer refund review is required.").slice(0,500),order.id,user.id).run();
         }
         const latest=await env.DB.prepare("SELECT status,failure_reason FROM fame_direct_vtu_orders WHERE id=? AND user_id=?").bind(order.id,user.id).first();
-        if (latest?.status === "successful" || latest?.status === "refund_required") {
+        if (Number(transition?.meta?.changes || 0) === 1 && (latest?.status === "successful" || latest?.status === "refund_required")) {
           try {
             const notificationType = latest.status === "successful" ? "direct_vtu_delivered" : "direct_vtu_refund_required";
             const notificationTitle = latest.status === "successful" ? "Airtime/Data delivered" : "Airtime/Data purchase needs refund review";
@@ -8125,7 +8126,7 @@ export default {
             WHERE id = ? AND user_id = ? AND status = 'processing'
           `).bind(String(result.reference || order.supplier_request_ref).slice(0, 150), platformReference, encryptedPins, order.id, user.id).run();
           const latest = await env.DB.prepare("SELECT status FROM fame_education_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
-          if (latest?.status === "successful") {
+          if (latest?.status === "successful" && Number(update.meta?.changes || 0) === 1) {
             try {
               await createFameNotification(env, user.id, "education_pin_delivered",
                 "Exam PIN ready", "Your Exam PIN is ready in your FAME order history.", order.id);
@@ -8140,12 +8141,12 @@ export default {
           }, { headers: privateHeaders() });
         }
         if (response.status === 424 || ["failed", "refunded"].includes(String(result.status || "").toLowerCase())) {
-          await env.DB.prepare(`
+          const failureTransition = await env.DB.prepare(`
             UPDATE fame_education_orders
             SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP
             WHERE id = ? AND user_id = ? AND status = 'processing'
           `).bind(String(result.message || "VTUAgent reports the Exam PIN purchase failed. Customer refund review is required.").slice(0, 500), order.id, user.id).run();
-          try { await createFameNotification(env, user.id, "education_pin_refund_required", "Exam PIN purchase needs refund review", "The supplier could not complete your Exam PIN purchase. FAME support must review your refund.", order.id); }
+          if (Number(failureTransition.meta?.changes || 0) === 1) try { await createFameNotification(env, user.id, "education_pin_refund_required", "Exam PIN purchase needs refund review", "The supplier could not complete your Exam PIN purchase. FAME support must review your refund.", order.id); }
           catch (notificationError) { console.error("FAME Exam PIN failure notification error:", notificationError); }
           return Response.json({ success: true, orderStatus: "refund_required", message: "The supplier reports a failed purchase. FAME support must review your refund." }, { headers: privateHeaders() });
         }
@@ -8630,16 +8631,17 @@ export default {
           console.error("FAME bill status supplier reference mismatch:",order.id);
           return jsonError("The supplier returned a different order reference. The bill order remains processing for review.",502);
         }
+        let transition = null;
         if((response.ok||response.status===202) && result.status==="successful" && result.reference===order.supplier_request_ref){
-          await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='successful',supplier_transaction_id=?,supplier_result=?,fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP,failure_reason=NULL WHERE id=? AND status='processing'").bind(result.reference,JSON.stringify(result.data||{}).slice(0,4000),order.id).run();
+          transition = await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='successful',supplier_transaction_id=?,supplier_result=?,fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),updated_at=CURRENT_TIMESTAMP,failure_reason=NULL WHERE id=? AND status='processing'").bind(result.reference,JSON.stringify(result.data||{}).slice(0,4000),order.id).run();
         }else if((response.ok||response.status===202) && result.status==="successful"){
           console.error("FAME bill status supplier reference missing or mismatched:",order.id);
           return jsonError("The supplier's success response could not be matched to this bill order. It remains processing for review.",502);
         }else if(response.status===424 || ["failed","refunded"].includes(String(result.status||"").toLowerCase())){
-          await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(String(result.message||"Supplier bill purchase failed; refund review required.").slice(0,500),order.id).run();
+          transition = await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(String(result.message||"Supplier bill purchase failed; refund review required.").slice(0,500),order.id).run();
         }
         const latest=await env.DB.prepare("SELECT status,supplier_result,failure_reason FROM fame_direct_bill_orders WHERE id=?").bind(order.id).first();
-        if (latest?.status === "successful" || latest?.status === "refund_required") {
+        if (Number(transition?.meta?.changes || 0) === 1 && (latest?.status === "successful" || latest?.status === "refund_required")) {
           try { await createFameNotification(env, user.id, latest.status === "successful" ? "direct_bill_delivered" : "direct_bill_refund_required", latest.status === "successful" ? "Electricity/Cable purchase completed" : "Electricity/Cable purchase needs refund review", latest.status === "successful" ? "Your FAME bill purchase has been completed successfully." : "The supplier could not complete your bill purchase. FAME support must review your refund.", order.id); }
           catch (notificationError) { console.error("FAME direct bill status notification error:", notificationError); }
         }
