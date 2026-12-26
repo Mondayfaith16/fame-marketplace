@@ -1118,12 +1118,20 @@ export default {
         const expectedQuantity = Number(order.quantity);
         const completed = ["completed", "successful", "success"].includes(supplierStatus);
         const validPins = pins.length === expectedQuantity && pins.length > 0 && pins.length <= 60 && pins.every(pin =>
-          pin && typeof pin.pin === "string" && /^\d{8,30}$/.test(pin.pin.trim()) &&
+          pin && typeof pin.pin === "string" && /^\\d{8,30}$/.test(pin.pin.trim()) &&
           (pin.serial === undefined || (typeof pin.serial === "string" && pin.serial.length <= 120)) &&
           (pin.serial_number === undefined || (typeof pin.serial_number === "string" && pin.serial_number.length <= 120))
         );
         const returnedUid = String(supplierOrder?.order_uid || supplierResult?.order_uid || "");
-        if (completed && returnedUid === order.supplier_order_uid && validPins) {
+        const returnedNetwork = String(supplierOrder?.network || supplierResult?.network || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+        const returnedDenominationKobo = Math.round(Number(supplierOrder?.denomination ?? supplierResult?.denomination) * 100);
+        const returnedQuantity = Number(supplierOrder?.quantity ?? supplierResult?.quantity);
+        const returnedAmountKobo = Math.round(Number(supplierOrder?.amount ?? supplierResult?.amount) * 100);
+        const supplierDetailsMatch = returnedNetwork === String(order.network_name || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "") &&
+          returnedDenominationKobo === Number(order.denomination_naira) * 100 &&
+          returnedQuantity === expectedQuantity &&
+          Number.isSafeInteger(returnedAmountKobo) && returnedAmountKobo === Number(order.supplier_cost_kobo);
+        if (completed && supplierResult?.success === true && returnedUid === order.supplier_order_uid && supplierDetailsMatch && validPins) {
           const supplierTransactionId = String(supplierOrder?.transaction_id || supplierOrder?.reference || "").trim() || null;
           const encryptedPins = await encryptRechargePinPayload(env, order.id, {
             network: order.network_name,
