@@ -749,6 +749,10 @@ export default {
         const user = await getSessionUser(request, env);
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (env.FAME_RECHARGE_PIN_PURCHASES_ENABLED !== "true" ||
+            !env.FLW_SECRET_KEY || !env.BILLAM_API_KEY || !env.FAME_RECHARGE_PIN_ENCRYPTION_KEY) {
+          return jsonError("Recharge PIN checkout is not enabled yet. FAME is completing payment and secure supplier readiness first.", 503);
+        }
         const data = await request.json().catch(() => ({}));
         const networkName = String(data.network || "").trim();
         const denomination = Number(data.denomination);
