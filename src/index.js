@@ -7580,6 +7580,14 @@ export default {
             WHERE id = ? AND user_id = ? AND status = 'processing'
           `).bind(String(result.reference || order.supplier_request_ref).slice(0, 150), platformReference, encryptedPins, order.id, user.id).run();
           const latest = await env.DB.prepare("SELECT status FROM fame_education_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
+          if (latest?.status === "successful") {
+            try {
+              await createFameNotification(env, user.id, "education_pin_delivered",
+                "Exam PIN ready", "Your Exam PIN is ready in your FAME order history.", order.id);
+            } catch (notificationError) {
+              console.error("FAME Exam PIN status notification error:", notificationError);
+            }
+          }
           return Response.json({
             success: true,
             orderStatus: latest?.status || (Number(update.meta?.changes || 0) === 1 ? "successful" : "processing"),
