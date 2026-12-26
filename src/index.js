@@ -478,6 +478,30 @@ async function ensureRechargePinOrdersTable(env) {
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_recharge_pin_status_created ON fame_recharge_pin_orders(status, created_at)").run();
 }
 
+async function ensureRechargePinPricingTable(env) {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS fame_recharge_pin_prices (
+      id TEXT PRIMARY KEY,
+      network_id INTEGER NOT NULL,
+      network_name TEXT NOT NULL,
+      denomination_naira INTEGER NOT NULL,
+      supplier_cost_kobo INTEGER,
+      vendor_price_kobo INTEGER,
+      customer_price_kobo INTEGER,
+      is_active INTEGER NOT NULL DEFAULT 0 CHECK(is_active IN (0,1)),
+      supplier_name TEXT NOT NULL DEFAULT 'Billam',
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(network_id, denomination_naira),
+      CHECK(supplier_cost_kobo IS NULL OR supplier_cost_kobo > 0),
+      CHECK(vendor_price_kobo IS NULL OR vendor_price_kobo > 0),
+      CHECK(customer_price_kobo IS NULL OR customer_price_kobo > 0),
+      CHECK(vendor_price_kobo IS NULL OR supplier_cost_kobo IS NULL OR vendor_price_kobo >= supplier_cost_kobo),
+      CHECK(customer_price_kobo IS NULL OR vendor_price_kobo IS NULL OR customer_price_kobo >= vendor_price_kobo)
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_recharge_pin_prices_active ON fame_recharge_pin_prices(is_active, network_id, denomination_naira)").run();
+}
+
 async function ensureEducationOrdersTable(env) {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS fame_education_orders (
