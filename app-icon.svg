@@ -3,7 +3,7 @@
  <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b159e"/><stop offset=".55" stop-color="#3b0871"/><stop offset="1" stop-color="#18052f"/></linearGradient>
  <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".48" stop-color="#d4af37"/><stop offset="1" stop-color="#936b16"/></linearGradient>
 </defs>
-<rect width="512" height="512" rx="100" fill="#080808"/>
+<rect width="512" height="512" rx="100" fill="url(#purple)"/>
 <rect x="54" y="168" width="404" height="300" rx="58" fill="url(#purple)" stroke="url(#gold)" stroke-width="12"/>
 <svg x="145" y="8" width="222" height="176" viewBox="0 0 240 190"><defs>
  <linearGradient id="silver" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#76500b"/><stop offset=".18" stop-color="#fff0a8"/><stop offset=".38" stop-color="#b8871e"/><stop offset=".62" stop-color="#fff3bf"/><stop offset=".82" stop-color="#d4af37"/><stop offset="1" stop-color="#76500b"/></linearGradient>
