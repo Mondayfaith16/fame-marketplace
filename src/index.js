@@ -7705,7 +7705,7 @@ export default {
         const recharge = await env.DB.prepare(`
           SELECT id, 'Recharge PIN' AS service_type, pin_type || ' · ' || network_name AS product,
                  amount_kobo, supplier_cost_kobo, status, payment_reference,
-                 supplier_request_ref, supplier_transaction_id, failure_reason,
+                 supplier_request_ref, supplier_transaction_id, failure_reason, refund_reference,
                  pin_payload_encrypted, created_at, updated_at, paid_at,
                  fulfilled_at, pin_delivered_at,
                  CASE WHEN status='processing' AND julianday(updated_at) < julianday('now','-15 minutes') THEN 1 ELSE 0 END AS processing_too_long
