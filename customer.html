@@ -1286,10 +1286,11 @@ async function loadRechargePinNetworks(){
   select.replaceChildren(new Option("Choose mobile network",""));
   [["MTN","MTN"],["AIRTEL","Airtel"],["GLO","Glo"],["9MOBILE","9mobile"]].forEach(([value,label])=>select.add(new Option(label,value)));
   select.disabled=false;
+  let checkoutEnabled=false;
   try{
     const result=await apiRequest("/api/customer/recharge-pins/catalogue");
     rechargePinCustomerCatalogue=Array.isArray(result.catalogue)?result.catalogue:[];
-    const checkoutEnabled=result.checkoutEnabled===true;
+    checkoutEnabled=result.checkoutEnabled===true;
     const availableNetworks=new Set(rechargePinCustomerCatalogue.map(item=>String(item.network_name||"").trim().toUpperCase()));
     if(rechargePinCustomerCatalogue.length){
       const labels={MTN:"MTN",AIRTEL:"Airtel",GLO:"Glo","9MOBILE":"9mobile"};
