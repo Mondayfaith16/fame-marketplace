@@ -6662,6 +6662,7 @@ export default {
         const admin = await requireAdmin(request, env);
         if (!admin) return jsonError("Administrator access required.", 403);
 
+        await ensureRechargePinOrdersTable(env);
         const duplicateSourceSql = `
           SELECT flutterwave_transaction_id, id
           FROM wallet_funding_payments
@@ -6674,9 +6675,14 @@ export default {
           WHERE provider = 'flutterwave'
             AND flutterwave_transaction_id IS NOT NULL
             AND TRIM(flutterwave_transaction_id) <> ''
+          UNION ALL
+          SELECT flutterwave_transaction_id, id
+          FROM fame_recharge_pin_orders
+          WHERE flutterwave_transaction_id IS NOT NULL
+            AND TRIM(flutterwave_transaction_id) <> ''
         `;
 
-        const [duplicates, duplicateTotals, walletTotals, orderTotals, orderPaymentMismatches] = await Promise.all([
+        const [duplicates, duplicateTotals, walletTotals, orderTotals, rechargePinTotals, orderPaymentMismatches] = await Promise.all([
           env.DB.prepare(`
             SELECT flutterwave_transaction_id AS transaction_id,
                    COUNT(*) AS record_count,
@@ -6692,6 +6698,11 @@ export default {
               FROM customer_order_payments
               WHERE provider = 'flutterwave'
                 AND flutterwave_transaction_id IS NOT NULL
+                AND TRIM(flutterwave_transaction_id) <> ''
+              UNION ALL
+              SELECT flutterwave_transaction_id, 'fame_recharge_pin_orders' AS source, id AS record_id
+              FROM fame_recharge_pin_orders
+              WHERE flutterwave_transaction_id IS NOT NULL
                 AND TRIM(flutterwave_transaction_id) <> ''
             )
             GROUP BY flutterwave_transaction_id
@@ -6721,6 +6732,15 @@ export default {
                    SUM(CASE WHEN provider = 'flutterwave' AND status = 'successful'
                      AND (flutterwave_transaction_id IS NULL OR TRIM(flutterwave_transaction_id) = '') THEN 1 ELSE 0 END) AS successful_without_transaction_id
             FROM customer_order_payments
+          `).first(),
+          env.DB.prepare(`
+            SELECT COUNT(*) AS total,
+                   SUM(CASE WHEN status = 'successful' THEN 1 ELSE 0 END) AS successful,
+                   SUM(CASE WHEN status = 'successful'
+                     AND (flutterwave_transaction_id IS NULL OR TRIM(flutterwave_transaction_id) = '') THEN 1 ELSE 0 END) AS successful_without_transaction_id,
+                   SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END) AS processing,
+                   SUM(CASE WHEN status = 'refund_required' THEN 1 ELSE 0 END) AS refund_required
+            FROM fame_recharge_pin_orders
           `).first(),
           env.DB.prepare(`
             SELECT cp.id AS payment_id, cp.payment_reference, cp.customer_order_id AS order_id,
@@ -6866,7 +6886,7 @@ export default {
         `).all();
         const indexRows = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_wallet_funding_flutterwave_id_unique', 'idx_customer_order_flutterwave_id_unique')").all();
         const appliedIndexNames = new Set((indexRows.results || []).map(row => row.name));
-        const requiredUniqueIndexes = ['idx_wallet_funding_flutterwave_id_unique', 'idx_customer_order_flutterwave_id_unique'];
+        const requiredUniqueIndexes = ['idx_wallet_funding_flutterwave_id_unique', 'idx_customer_order_flutterwave_id_unique', 'idx_fame_recharge_pin_flutterwave_id'];
         const missingUniqueIndexes = requiredUniqueIndexes.filter(name => !appliedIndexNames.has(name));
 
         return Response.json({
@@ -6878,6 +6898,7 @@ export default {
           duplicateResultsLimit: 100,
           walletFundingPayments: walletTotals || {},
           marketplacePayments: orderTotals || {},
+          rechargePinPayments: rechargePinTotals || {},
           uniqueIndexesNotApplied: missingUniqueIndexes.length > 0,
           appliedUniqueIndexes: requiredUniqueIndexes.filter(name => appliedIndexNames.has(name)),
           missingUniqueIndexes,
