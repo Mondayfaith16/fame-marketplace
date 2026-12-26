@@ -1,4 +1,4 @@
-const CACHE_NAME = "fame-app-shell-v17";
+const CACHE_NAME = "fame-app-shell-v18";
 const APP_SHELL = ["/", "/manifest.json", "/app-icon.svg", "/favicon.svg", "/fame-og-black-crown-2.jpg", "/fame-app-icon-bold.webp", "/fame-og-black-crown-2.jpg", "/file_00000000e7648210aab9a6b38d605fe2.png", "/fame-theme.css", "/fame-theme.js"];
 
 self.addEventListener("install", event => {
