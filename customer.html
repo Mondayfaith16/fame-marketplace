@@ -2294,7 +2294,33 @@ function printOrderReceipt(order) {
   const rows = Object.entries(details).map(([label, value]) =>
     "<tr><th>" + escapeHTML(label) + "</th><td>" + escapeHTML(value) + "</td></tr>"
   ).join("");
-  receiptWindow.document.write("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>FAME Receipt</title><style>body{font-family:Arial,sans-serif;color:#21152d;padding:28px;max-width:680px;margin:auto}header{text-align:center;border-bottom:2px solid #54208b;padding-bottom:18px}h1{color:#54208b;margin-bottom:4px}p{color:#555}table{width:100%;border-collapse:collapse;margin:24px 0}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #ddd}th{width:38%;color:#555}footer{text-align:center;color:#666;font-size:12px;margin-top:28px}@media print{body{padding:0}.no-print{display:none}}</style></head><body><header><h1>FAME</h1><strong>Excellence Without Limits</strong><p>Official order payment receipt</p></header><table>" + rows + "</table><footer>Thank you for using FAME.<br>Keep this receipt for your records.</footer><p class='no-print' style='text-align:center'><button onclick='window.print()'>Print / Save as PDF</button></p></body></html>");
+  receiptWindow.document.write("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>FAME Receipt</title><style>body{font-family:Arial,sans-serif;color:#21152d;padding:28px;max-width:680px;margin:auto}header{text-align:center;border-bottom:2px solid #54208b;padding-bottom:18px}h1{color:#54208b;margin-bottom:4px}p{color:#555}table{width:100%;border-collapse:collapse;margin:24px 0}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #ddd}th{width:38%;color:#555}footer{text-align:center;color:#666;font-size:12px;margin-top:28px}@media print{body{padding:0}.no-print{display:none}}</style></head><body><header><h1>FAME</h1><strong>Excellence Without Limits</strong><p>Official order payment receipt</p></header><table>" + rows + "</table><footer>Thank you for using FAME.<br>Keep this receipt for your records.</footer><p class='no-print' style='text-align:center'><button onclick='window.print()'>Print / Save as PDF</button></p>
+<script>
+/* Independent dashboard page router: keeps menu navigation working even if a dashboard initializer fails. */
+(function fameCustomerPageRouter(){
+  function render(){
+    var routes={bank:"bankHomeSection",overview:"overviewSection",wallet:"walletSection","financial-hub":"financialHubSection",cashback:"cashbackSection",referrals:"referralsSection",services:"servicesSection",marketplace:"marketplaceSection",electricity:"electricitySection","cable-tv":"cableTvSection","exam-pins":"examPinsSection","recharge-pins":"rechargePinsSection","gift-cards":"giftCardsSection","airtime-to-cash":"airtimeToCashSection","pos-agents":"posAgentsSection",travel:"travelSection",airtime:"fameDataPricesSection","data-prices":"famePricingSection",orders:"ordersSection",transactions:"transactionsSection",notifications:"notificationsSection",support:"supportSection"};
+    var page=new URLSearchParams(window.location.search).get("page")||"bank";
+    var target=routes[page]||routes.overview;
+    document.querySelectorAll("main section[id]").forEach(function(section){
+      var active=section.id===target;
+      section.hidden=!active;
+      if(active){section.style.removeProperty("display");}
+      else{section.style.setProperty("display","none","important");}
+    });
+    document.querySelectorAll("#customerNav a[href*='?page=']").forEach(function(link){
+      var active=link.getAttribute("href")==="?page="+page;
+      link.classList.toggle("active",active);
+      if(active)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
+    });
+  }
+  render();
+  window.addEventListener("pageshow",render);
+  window.addEventListener("popstate",render);
+})();
+</script>
+
+</body></html>");
   receiptWindow.document.close();
   receiptWindow.focus();
 }
