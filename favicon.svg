@@ -1,22 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-<defs>
- <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b159e"/><stop offset=".55" stop-color="#3b0871"/><stop offset="1" stop-color="#18052f"/></linearGradient>
- <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".48" stop-color="#d4af37"/><stop offset="1" stop-color="#936b16"/></linearGradient>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>
+<linearGradient id="metal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#050608"/><stop offset=".16" stop-color="#7f8992"/><stop offset=".32" stop-color="#171b20"/><stop offset=".52" stop-color="#e2e7ec"/><stop offset=".72" stop-color="#343a42"/><stop offset=".9" stop-color="#050608"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#fff6c9"/><stop offset=".35" stop-color="#f4cf54"/><stop offset=".7" stop-color="#a87512"/><stop offset="1" stop-color="#ffe88a"/></linearGradient>
+<linearGradient id="purple" x1="0" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#8c28ed"/><stop offset=".28" stop-color="#6414b9"/><stop offset=".62" stop-color="#39076e"/><stop offset="1" stop-color="#170329"/></linearGradient>
+<radialGradient id="shine" cx="30%" cy="8%" r="90%"><stop offset="0" stop-color="#d7a5ff" stop-opacity=".55"/><stop offset=".42" stop-color="#8b36d8" stop-opacity=".14"/><stop offset="1" stop-color="#08020f" stop-opacity=".15"/></radialGradient>
 </defs>
-<rect width="512" height="512" rx="100" fill="#080808"/>
-<rect x="54" y="168" width="404" height="300" rx="58" fill="url(#purple)" stroke="url(#gold)" stroke-width="12"/>
-<svg x="145" y="8" width="222" height="176" viewBox="0 0 240 190"><defs>
- <linearGradient id="silver" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#76500b"/><stop offset=".18" stop-color="#fff0a8"/><stop offset=".38" stop-color="#b8871e"/><stop offset=".62" stop-color="#fff3bf"/><stop offset=".82" stop-color="#d4af37"/><stop offset="1" stop-color="#76500b"/></linearGradient>
- <linearGradient id="gold" x1="0" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".35" stop-color="#d4af37"/><stop offset=".7" stop-color="#8f6715"/><stop offset="1" stop-color="#f5d66c"/></linearGradient>
- <linearGradient id="base" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".35" stop-color="#d4af37"/><stop offset=".65" stop-color="#8f6715"/><stop offset="1" stop-color="#f5d66c"/></linearGradient>
-</defs>
-<path d="M28 51 L78 84 L120 12 L162 84 L212 51 L190 145 Q120 161 50 145 Z" fill="url(#silver)" stroke="url(#gold)" stroke-width="5" stroke-linejoin="round"/>
-<path d="M40 62 L80 91 L120 23 L160 91 L200 62" fill="none" stroke="#f3d36b" stroke-width="3" opacity=".9"/>
-<path d="M50 145 Q120 160 190 145 L187 158 Q120 175 53 158 Z" fill="url(#base)" stroke="url(#gold)" stroke-width="3"/>
-<path d="M58 164 Q120 178 182 164 L180 174 Q120 188 60 174 Z" fill="url(#silver)" stroke="url(#gold)" stroke-width="3"/>
-<g fill="url(#gold)" stroke="#6e4d0d" stroke-width="2"><circle cx="28" cy="49" r="12"/><circle cx="120" cy="12" r="13"/><circle cx="212" cy="49" r="12"/></g>
-<g fill="#fff3bf" opacity=".65"><circle cx="24" cy="45" r="3"/><circle cx="116" cy="7" r="3"/><circle cx="208" cy="45" r="3"/></g></svg>
-<path d="M112 235 Q256 185 400 235" fill="none" stroke="url(#gold)" stroke-width="5" opacity=".8"/>
-<text x="256" y="350" text-anchor="middle" font-family="Georgia,serif" font-size="112" font-weight="bold" letter-spacing="3" fill="url(#gold)">FAME</text>
-<text x="256" y="414" text-anchor="middle" font-family="Arial,sans-serif" font-size="21" font-weight="bold" letter-spacing="1.5" fill="#fff">EXCELLENCE WITHOUT LIMITS</text>
-</svg>
+<rect width="512" height="512" rx="92" fill="#080808"/>
+<rect x="48" y="170" width="416" height="300" rx="58" fill="url(#purple)" stroke="url(#gold)" stroke-width="12"/>
+<rect x="55" y="177" width="402" height="286" rx="50" fill="url(#shine)"/>
+<path d="M112 235 Q256 185 400 235" fill="none" stroke="url(#gold)" stroke-width="6" opacity=".95"/>
+<path d="M143 153 L194 87 L256 22 L318 87 L369 153 L349 184 Q256 201 163 184 Z" fill="url(#metal)" stroke="url(#gold)" stroke-width="8" stroke-linejoin="round"/>
+<path d="M143 153 L194 87 L256 22 L318 87 L369 153" fill="none" stroke="url(#gold)" stroke-width="7" stroke-linejoin="round"/>
+<path d="M157 155 L198 112 L256 46 L314 112 L355 155" fill="none" stroke="#f4f5f7" stroke-opacity=".65" stroke-width="3"/>
+<path d="M163 184 Q256 202 349 184 L344 201 Q256 221 168 201 Z" fill="#08090b" stroke="url(#gold)" stroke-width="6"/>
+<g fill="url(#gold)" stroke="#6e4d0d" stroke-width="3"><circle cx="143" cy="151" r="13"/><circle cx="256" cy="22" r="15"/><circle cx="369" cy="151" r="13"/></g>
+<g fill="#fff5d0" opacity=".8"><circle cx="139" cy="146" r="4"/><circle cx="251" cy="16" r="4"/><circle cx="365" cy="146" r="4"/></g>
+<text x="256" y="355" text-anchor="middle" font-family="Georgia,serif" font-size="112" font-weight="bold" letter-spacing="3" fill="url(#gold)">FAME</text>
+<text x="256" y="414" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="bold" letter-spacing="1.2" fill="#fff">EXCELLENCE WITHOUT LIMITS</text></svg>
