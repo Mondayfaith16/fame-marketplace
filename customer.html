@@ -1125,7 +1125,7 @@ async function loadRechargePinOrders(){
       const title=document.createElement("h4");
       title.textContent=(order.network_name||"Network")+" "+(order.pin_type==="data"?"Data":"Airtime")+" PIN";
       const details=document.createElement("p");
-      details.textContent="₦"+Number(order.denomination_naira||0).toLocaleString("en-NG")+" denomination · "+Number(order.quantity||0)+" PIN(s) · "+(order.delivery_format==="printable"?"Printable sheet":"Digital list");
+      details.textContent="₦"+Number(order.denomination_naira||0).toLocaleString("en-NG")+" denomination · "+Number(order.quantity||0)+" PIN(s) · "+(order.delivery_format==="printable"?"Printable sheet":"Digital list")+(Number(order.amount_kobo)>0?" · Order total "+formatNaira(order.amount_kobo):"");
       const status=document.createElement("p");
       const rechargePinStatusLabels={
         pending_setup:"Request saved — supplier setup pending",
