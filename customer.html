@@ -385,15 +385,15 @@ main>section{margin-bottom:28px}
 
   <section class="panel" id="rechargePinsSection">
     <h2>Recharge PIN Printing</h2>
-    <p>Prepare a request for printed or downloadable airtime recharge PINs.</p>
+    <p>Choose a supported network, card denomination and quantity for digital or printable recharge cards.</p>
     <label for="rechargePinNetwork">Mobile network</label>
     <select id="rechargePinNetwork">
       <option value="">Loading supported networks...</option>
     </select>
     <label for="rechargePinDenomination">PIN denomination (₦)</label>
-    <input id="rechargePinDenomination" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="Enter denomination">
-    <label for="rechargePinQuantity">Number of PINs (maximum 50)</label>
-    <input id="rechargePinQuantity" type="number" min="1" max="50" step="1" inputmode="numeric" placeholder="Enter quantity">
+    <select id="rechargePinDenomination"><option value="">Choose denomination</option><option value="100">₦100</option><option value="200">₦200</option><option value="500">₦500</option><option value="1000">₦1,000</option></select>
+    <label for="rechargePinQuantity">Number of PINs (maximum 60)</label>
+    <input id="rechargePinQuantity" type="number" min="1" max="60" step="1" inputmode="numeric" placeholder="Enter quantity">
     <label for="rechargePinDelivery">PIN delivery format</label>
     <select id="rechargePinDelivery">
       <option value="digital">Digital PIN list</option>
@@ -1213,19 +1213,20 @@ function updateRechargePinSummary(){
     return;
   }
   const amount=Number(denomination.value),count=Number(quantity.value);
-  if(!Number.isSafeInteger(amount)||amount<1||amount>100000||!Number.isSafeInteger(count)||count<1||count>50){
-    summary.textContent="Enter a valid denomination and a quantity from 1 to 50.";
+  if(![100,200,500,1000].includes(amount)||!Number.isSafeInteger(count)||count<1||count>60){
+    summary.textContent="Choose ₦100, ₦200, ₦500 or ₦1,000 and a quantity from 1 to 60.";
     return;
   }
-  summary.textContent=(network.selectedOptions?.[0]?.textContent||"Network")+" · ₦"+amount.toLocaleString("en-NG")+" × "+count+" PIN(s) · "+(delivery.value==="printable"?"Printable sheet":"Digital PIN list")+". Supplier denomination and final price still require verification.";
+  summary.textContent=(network.selectedOptions?.[0]?.textContent||"Network")+" · ₦"+amount.toLocaleString("en-NG")+" × "+count+" PIN(s) · "+(delivery.value==="printable"?"Printable sheet":"Digital PIN list")+". Billam supports this denomination. FAME selling price and checkout are still being prepared.";
 }
 async function loadRechargePinNetworks(){
   const select=document.getElementById("rechargePinNetwork");
   const message=document.getElementById("rechargePinMessage");
   if(!select||!message)return;
-  select.replaceChildren(new Option("Temporarily unavailable",""));
-  select.disabled=true;
-  message.textContent="Recharge PIN service is temporarily unavailable while FAME connects a free supplier. No payment or PIN order can be placed.";
+  select.replaceChildren(new Option("Choose mobile network",""));
+  [["MTN","MTN"],["AIRTEL","Airtel"],["GLO","Glo"],["9MOBILE","9mobile"]].forEach(([value,label])=>select.add(new Option(label,value)));
+  select.disabled=false;
+  message.textContent="Billam's read-only catalogue confirms these four networks and denominations. FAME checkout remains disabled until customer pricing, purchase permission and fulfilment checks are complete.";
 }
 
 function updateExamPinSelectionSummary(){
