@@ -682,7 +682,7 @@ export default {
       }
     }
 
-    // RECHARGE PIN STATUS: supplier integration has been removed. Existing orders remain unchanged.
+    // RECHARGE PIN STATUS RECOVERY. Queries only the already-created Billam order; never submits a new purchase.
     if (path === "/api/customer/recharge-pins/status" && method === "POST") {
       try {
         const user = await getSessionUser(request, env);
@@ -692,13 +692,79 @@ export default {
         const orderId = String(data.orderId || "").trim();
         if (!orderId || orderId.length > 100) return jsonError("A valid recharge PIN order is required.");
         await ensureRechargePinOrdersTable(env);
-        const order = await env.DB.prepare("SELECT id, status FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ? LIMIT 1").bind(orderId, user.id).first();
+        const order = await env.DB.prepare(`
+          SELECT id, status, supplier_order_uid, supplier_cost_kobo, quantity, network_name,
+                 denomination_naira, supplier_transaction_id, pin_payload_encrypted
+          FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ? LIMIT 1
+        `).bind(orderId, user.id).first();
         if (!order) return jsonError("Recharge PIN order not found.", 404);
-        if (order.status === "processing") return jsonError("Recharge PIN supplier service is currently unavailable. Your order remains unchanged; contact FAME support for review.", 503);
-        return Response.json({ success: true, orderStatus: order.status, message: "This order does not need supplier status reconciliation." }, { headers: privateHeaders() });
+        if (order.status === "successful" && order.pin_payload_encrypted) {
+          return Response.json({ success: true, orderStatus: "successful", message: "Your Recharge PINs are ready to view." }, { headers: privateHeaders() });
+        }
+        if (["refund_required", "refunded"].includes(order.status)) {
+          return Response.json({ success: true, orderStatus: order.status, message: "This order is with FAME refund review." }, { headers: privateHeaders() });
+        }
+        if (!order.supplier_order_uid) {
+          return Response.json({ success: true, orderStatus: order.status, message: "No Billam order reference has been recorded. No supplier purchase was attempted." }, { headers: privateHeaders() });
+        }
+        if (!env.BILLAM_API_KEY || !env.FAME_RECHARGE_PIN_ENCRYPTION_KEY) return jsonError("Secure Billam order recovery is not configured.", 503);
+        const supplierResponse = await fetch("https://billam.com.ng/api/reseller-recharge-pin-order.php?order_uid=" + encodeURIComponent(order.supplier_order_uid), {
+          method: "GET", headers: { Authorization: "Bearer " + env.BILLAM_API_KEY, Accept: "application/json" }
+        });
+        const supplierResult = await supplierResponse.json().catch(() => ({}));
+        if (supplierResponse.status === 202 || supplierResult?.status === "pending" || supplierResult?.order?.status === "pending") {
+          return Response.json({ success: true, orderStatus: "processing", message: "Billam is still confirming this order. FAME will not submit another purchase." }, { status: 202, headers: privateHeaders() });
+        }
+        const supplierOrder = supplierResult?.order || supplierResult?.data?.order || supplierResult?.data || supplierResult;
+        const supplierStatus = String(supplierOrder?.status || supplierResult?.status || "").toLowerCase();
+        if (!supplierResponse.ok || supplierResult?.success !== true) {
+          console.error("FAME Billam Recharge PIN recovery response:", supplierResponse.status, supplierResult?.error || supplierResult?.message);
+          return jsonError("Billam could not confirm this order yet. Your FAME order remains unchanged.", 502);
+        }
+        if (["failed", "released", "refunded"].includes(supplierStatus)) {
+          await env.DB.prepare(`
+            UPDATE fame_recharge_pin_orders SET status = 'refund_required', failure_reason = ?,
+              updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing'
+          `).bind("Billam reports this Recharge PIN order was not fulfilled. Customer refund review is required.", order.id, user.id).run();
+          try { await createFameNotification(env, user.id, "recharge_pin_refund_required", "Recharge PIN refund review required", "Billam could not fulfil your Recharge PIN order. FAME support must review your refund.", order.id); }
+          catch (notificationError) { console.error("FAME Recharge PIN recovery notification error:", notificationError); }
+          return Response.json({ success: true, orderStatus: "refund_required", message: "Billam reports non-fulfilment. FAME refund review is required." }, { headers: privateHeaders() });
+        }
+        const pins = Array.isArray(supplierOrder?.pins) ? supplierOrder.pins : Array.isArray(supplierResult?.pins) ? supplierResult.pins : [];
+        const expectedQuantity = Number(order.quantity);
+        const completed = ["completed", "successful", "success"].includes(supplierStatus);
+        const validPins = pins.length === expectedQuantity && pins.length > 0 && pins.length <= 60 && pins.every(pin =>
+          pin && typeof pin.pin === "string" && /^\\d{8,30}$/.test(pin.pin.trim()) &&
+          (pin.serial === undefined || (typeof pin.serial === "string" && pin.serial.length <= 120)) &&
+          (pin.serial_number === undefined || (typeof pin.serial_number === "string" && pin.serial_number.length <= 120))
+        );
+        const returnedUid = String(supplierOrder?.order_uid || supplierResult?.order_uid || "");
+        if (completed && returnedUid === order.supplier_order_uid && validPins) {
+          const encryptedPins = await encryptRechargePinPayload(env, order.id, {
+            network: order.network_name,
+            denomination: Number(order.denomination_naira),
+            pins: pins.map(pin => ({ pin: pin.pin.trim(), serial: String(pin.serial || pin.serial_number || "") }))
+          });
+          const update = await env.DB.prepare(`
+            UPDATE fame_recharge_pin_orders SET status = 'successful', pin_payload_encrypted = ?,
+              supplier_transaction_id = COALESCE(supplier_transaction_id, ?),
+              fulfilled_at = COALESCE(fulfilled_at, CURRENT_TIMESTAMP), failure_reason = NULL,
+              updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing'
+          `).bind(encryptedPins, returnedUid, order.id, user.id).run();
+          if (Number(update.meta?.changes || 0) === 1) {
+            try { await createFameNotification(env, user.id, "recharge_pin_fulfilled", "Recharge PINs ready", "Your Recharge PINs are ready in your FAME order history.", order.id); }
+            catch (notificationError) { console.error("FAME Recharge PIN recovery notification error:", notificationError); }
+          }
+          return Response.json({ success: true, orderStatus: "successful", message: "Your Recharge PINs are ready to view securely." }, { headers: privateHeaders() });
+        }
+        if (["completed", "successful", "success"].includes(supplierStatus)) {
+          console.error("FAME Billam completed Recharge PIN order failed payload validation:", order.id);
+          return jsonError("Billam reports completion, but its PIN details did not pass FAME security checks. The order remains processing for review.", 502);
+        }
+        return Response.json({ success: true, orderStatus: "processing", message: "Billam has not returned a final result. FAME will not submit another purchase." }, { status: 202, headers: privateHeaders() });
       } catch (error) {
-        console.error("FAME recharge PIN status check error:", error);
-        return jsonError("Unable to check this recharge PIN order right now.", 500);
+        console.error("FAME recharge PIN status recovery error:", error);
+        return jsonError("Unable to recover this Recharge PIN order right now.", 500);
       }
     }
 
