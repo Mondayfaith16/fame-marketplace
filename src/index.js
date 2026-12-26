@@ -2749,7 +2749,7 @@ export default {
                 // Keep processing until the original request reference can be reconciled.
               } else if (supplierResponse.status === 202 || supplierResult.status === "pending") {
                 // Leave processing; the status endpoint below safely reconciles this reference.
-              } else if (supplierResponse.status === 424 || supplierResult.status === "failed" || supplierResponse.status === 400 || supplierResponse.status === 401) {
+              } else if (supplierResponse.status === 424 || ["failed", "refunded"].includes(String(supplierResult.status || "").toLowerCase()) || supplierResponse.status === 400 || supplierResponse.status === 401) {
                 await env.DB.prepare(`
                   UPDATE fame_direct_vtu_orders
                   SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP
@@ -7594,7 +7594,7 @@ export default {
             message: latest?.status === "successful" ? "Your Exam PIN is ready in your order history." : "Your Exam PIN result is being secured."
           }, { headers: privateHeaders() });
         }
-        if (response.status === 424 || result.status === "failed") {
+        if (response.status === 424 || ["failed", "refunded"].includes(String(result.status || "").toLowerCase())) {
           await env.DB.prepare(`
             UPDATE fame_education_orders
             SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP
