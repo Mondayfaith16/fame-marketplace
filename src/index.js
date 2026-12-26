@@ -2993,7 +2993,7 @@ export default {
         } else if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful") {
           console.error("FAME airtime/data status supplier reference missing or mismatched:",order.id);
           return jsonError("The supplier's success response could not be matched to this Airtime/Data order. It remains processing for review.",502);
-        } else if (supplierResponse.status === 424 || supplierResult.status === "failed") {
+        } else if (supplierResponse.status === 424 || ["failed", "refunded"].includes(String(supplierResult.status || "").toLowerCase())) {
           await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
             SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP
@@ -7492,7 +7492,7 @@ export default {
             `).bind(order.supplier_request_ref, String(supplierResult.platform_reference || "").slice(0, 150), encryptedPins, order.id, user.id).run();
           } else if (supplierResponse.status === 202 || supplierResult.status === "pending") {
             // Leave processing; the customer status endpoint safely reconciles the same request_ref.
-          } else if (supplierResponse.status === 424 || supplierResult.status === "failed" || supplierResponse.status === 400 || supplierResponse.status === 401 || supplierResponse.status >= 500) {
+          } else if (supplierResponse.status === 424 || ["failed", "refunded"].includes(String(supplierResult.status || "").toLowerCase()) || supplierResponse.status === 400 || supplierResponse.status === 401 || supplierResponse.status >= 500) {
             await env.DB.prepare("UPDATE fame_education_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing'").bind(String(supplierResult.message || "Supplier could not complete the Exam PIN purchase. Customer refund review is required.").slice(0, 500), order.id).run();
           }
         } catch (supplierError) {
@@ -8090,7 +8090,7 @@ export default {
         }else if((response.ok||response.status===202) && result.status==="successful"){
           console.error("FAME bill status supplier reference missing or mismatched:",order.id);
           return jsonError("The supplier's success response could not be matched to this bill order. It remains processing for review.",502);
-        }else if(response.status===424 || result.status==="failed"){
+        }else if(response.status===424 || ["failed","refunded"].includes(String(result.status||"").toLowerCase())){
           await env.DB.prepare("UPDATE fame_direct_bill_orders SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='processing'").bind(String(result.message||"Supplier bill purchase failed; refund review required.").slice(0,500),order.id).run();
         }
         const latest=await env.DB.prepare("SELECT status,supplier_result,failure_reason FROM fame_direct_bill_orders WHERE id=?").bind(order.id).first();
