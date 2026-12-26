@@ -2056,7 +2056,7 @@ export default {
         for (const network of networks) for (const amount of amounts) seed.push(env.DB.prepare("INSERT OR IGNORE INTO fame_airtime_prices (network,amount_naira,supplier_cost_kobo,is_active) VALUES (?,?,?,1)").bind(network,amount,amount*100));
         await env.DB.batch(seed);
         const rows=await env.DB.prepare("SELECT network,amount_naira,supplier_cost_kobo,vendor_price_kobo,customer_price_kobo,is_active,updated_at FROM fame_airtime_prices WHERE is_active=1 ORDER BY CASE network WHEN 'mtn' THEN 1 WHEN 'airtel' THEN 2 WHEN 'glo' THEN 3 ELSE 4 END,amount_naira").all();
-        return Response.json({success:true,prices:user.account_type==="customer"?rows.results.map(({network,amount_naira,customer_price_kobo})=>({network,amount_naira,customer_price_kobo})):rows.results},{headers:privateHeaders()});
+        return Response.json({success:true,prices:rows.results},{headers:privateHeaders()});
       } catch(error) { console.error("FAME airtime pricing load:",error); return jsonError("Unable to load airtime prices.",500); }
     }
     if (path === "/api/admin/vtuagent/airtime-pricing/save" && method === "POST") {
