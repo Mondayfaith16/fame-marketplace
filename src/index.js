@@ -1116,13 +1116,17 @@ export default {
           return jsonError("Billam could not confirm this order yet. Your FAME order remains unchanged.", 502);
         }
         if (["failed", "released", "refunded"].includes(supplierStatus)) {
-          await env.DB.prepare(`
+          const failedUpdate = await env.DB.prepare(`
             UPDATE fame_recharge_pin_orders SET status = 'refund_required', failure_reason = ?,
               updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing'
           `).bind("Billam reports this Recharge PIN order was not fulfilled. Customer refund review is required.", order.id, user.id).run();
-          try { await createFameNotification(env, user.id, "recharge_pin_refund_required", "Recharge PIN refund review required", "Billam could not fulfil your Recharge PIN order. FAME support must review your refund.", order.id); }
-          catch (notificationError) { console.error("FAME Recharge PIN recovery notification error:", notificationError); }
-          return Response.json({ success: true, orderStatus: "refund_required", message: "Billam reports non-fulfilment. FAME refund review is required." }, { headers: privateHeaders() });
+          if (Number(failedUpdate.meta?.changes || 0) === 1) {
+            try { await createFameNotification(env, user.id, "recharge_pin_refund_required", "Recharge PIN refund review required", "Billam could not fulfil your Recharge PIN order. FAME support must review your refund.", order.id); }
+            catch (notificationError) { console.error("FAME Recharge PIN recovery notification error:", notificationError); }
+            return Response.json({ success: true, orderStatus: "refund_required", message: "Billam reports non-fulfilment. FAME refund review is required." }, { headers: privateHeaders() });
+          }
+          const latestFailureState = await env.DB.prepare("SELECT status FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ? LIMIT 1").bind(order.id, user.id).first();
+          return Response.json({ success: true, orderStatus: latestFailureState?.status || "processing", message: "The order changed during recovery. FAME has kept the latest saved status." }, { status: 202, headers: privateHeaders() });
         }
         const pins = Array.isArray(supplierOrder?.pins) ? supplierOrder.pins : Array.isArray(supplierResult?.pins) ? supplierResult.pins : [];
         const expectedQuantity = Number(order.quantity);
@@ -1157,8 +1161,13 @@ export default {
           if (Number(update.meta?.changes || 0) === 1) {
             try { await createFameNotification(env, user.id, "recharge_pin_fulfilled", "Recharge PINs ready", "Your Recharge PINs are ready in your FAME order history.", order.id); }
             catch (notificationError) { console.error("FAME Recharge PIN recovery notification error:", notificationError); }
+            return Response.json({ success: true, orderStatus: "successful", message: "Your Recharge PINs are ready to view securely." }, { headers: privateHeaders() });
           }
-          return Response.json({ success: true, orderStatus: "successful", message: "Your Recharge PINs are ready to view securely." }, { headers: privateHeaders() });
+          const latestFulfilmentState = await env.DB.prepare("SELECT status, pin_payload_encrypted FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ? LIMIT 1").bind(order.id, user.id).first();
+          if (latestFulfilmentState?.status === "successful" && latestFulfilmentState?.pin_payload_encrypted) {
+            return Response.json({ success: true, orderStatus: "successful", message: "Your Recharge PINs are ready to view securely." }, { headers: privateHeaders() });
+          }
+          return Response.json({ success: true, orderStatus: latestFulfilmentState?.status || "processing", message: "The order changed during recovery. FAME has kept the latest saved status." }, { status: 202, headers: privateHeaders() });
         }
         if (["completed", "successful", "success"].includes(supplierStatus)) {
           console.error("FAME Billam completed Recharge PIN order failed payload validation:", order.id);
