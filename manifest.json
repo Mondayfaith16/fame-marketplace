@@ -10,9 +10,9 @@
   "theme_color": "#54208B",
   "icons": [
     {
-      "src": "/fame-og-black-crown-2.jpg?v=14",
-      "sizes": "1200x630",
-      "type": "image/jpeg",
+      "src": "/fame-app-icon-bold.webp?v=15",
+      "sizes": "512x512",
+      "type": "image/webp",
       "purpose": "any"
     }
   ],
