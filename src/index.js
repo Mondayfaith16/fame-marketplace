@@ -2504,13 +2504,19 @@ export default {
         // Customer and vendor pages display only their own relevant price; returning
         // both avoids hiding prices if a dashboard session is opened through a
         // shared account/session context and also supports vendor price comparison.
-        const plans = (result.results || []).map(plan => ({
-          plan_id: plan.plan_id,
-          network: plan.network,
-          plan_name: plan.plan_name,
-          vendor_price_kobo: plan.vendor_price_kobo,
-          customer_price_kobo: plan.customer_price_kobo
-        }));
+        const plans = (result.results || []).map(plan => {
+          const vendorPrice = plan.vendor_price_kobo;
+          const customerPrice = plan.customer_price_kobo;
+          return {
+            plan_id: plan.plan_id,
+            network: plan.network,
+            plan_name: plan.plan_name,
+            vendor_price_kobo: vendorPrice == null ? null : Number(vendorPrice),
+            customer_price_kobo: customerPrice == null ? null : Number(customerPrice),
+            vendorPriceKobo: vendorPrice == null ? null : Number(vendorPrice),
+            customerPriceKobo: customerPrice == null ? null : Number(customerPrice)
+          };
+        });
         return Response.json({
           success: true,
           total: plans.length,
