@@ -2124,8 +2124,9 @@ function renderFameDataCatalog(plans,message,container){
     const size=document.createElement("div");size.className="fame-data-plan-size";const match=String(plan.plan_name||"").match(/^\s*(\d+(?:\.\d+)?\s?(?:MB|GB|TB))/i);size.textContent=match?match[1].replace(/\s+/g,""):"Data";card.appendChild(size);
     const name=document.createElement("div");name.className="fame-data-plan-name";name.textContent=plan.plan_name||"Data bundle";card.appendChild(name);
     const price=document.createElement("div");price.className="fame-data-plan-price";
-    const amount=plan.customer_price_kobo;
-    price.textContent=amount==null?"FAME price being prepared":"Customer price: ₦"+(Number(amount)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
+    const rawAmount=plan.customer_price_kobo ?? plan.customerPriceKobo;
+    const amount=rawAmount===null||rawAmount===undefined||rawAmount===""?null:Number(rawAmount);
+    price.textContent=amount===null||!Number.isFinite(amount)?"FAME price being prepared":"Customer price: ₦"+(amount/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
     card.appendChild(price);
     const note=document.createElement('div');note.className='fame-data-group-count';note.textContent='Purchases coming soon';card.appendChild(note);
     grid.appendChild(card);
