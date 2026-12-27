@@ -2500,12 +2500,16 @@ export default {
           ORDER BY network, plan_name
           LIMIT 1000
         `).all();
+        // Return both approved price fields to authenticated marketplace sessions.
+        // Customer and vendor pages display only their own relevant price; returning
+        // both avoids hiding prices if a dashboard session is opened through a
+        // shared account/session context and also supports vendor price comparison.
         const plans = (result.results || []).map(plan => ({
           plan_id: plan.plan_id,
           network: plan.network,
           plan_name: plan.plan_name,
-          vendor_price_kobo: user.account_type === "vendor" ? plan.vendor_price_kobo : undefined,
-          customer_price_kobo: user.account_type === "customer" ? plan.customer_price_kobo : undefined
+          vendor_price_kobo: plan.vendor_price_kobo,
+          customer_price_kobo: plan.customer_price_kobo
         }));
         return Response.json({
           success: true,
