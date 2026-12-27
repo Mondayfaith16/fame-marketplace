@@ -2113,7 +2113,7 @@ export default {
           }
         }
         const result = await env.DB.prepare("SELECT plan_id,network,plan_name,CASE WHEN vendor_price_kobo IS NOT NULL AND vendor_price_kobo >= supplier_price_kobo THEN vendor_price_kobo ELSE NULL END AS vendor_price_kobo,CASE WHEN vendor_price_kobo IS NOT NULL AND customer_price_kobo IS NOT NULL AND vendor_price_kobo >= supplier_price_kobo AND customer_price_kobo >= vendor_price_kobo THEN customer_price_kobo ELSE NULL END AS customer_price_kobo FROM fame_data_plan_prices WHERE is_active=1 ORDER BY network, plan_name").all();
-        return Response.json({ success:true, plans:user.account_type==="customer"?result.results.map(({plan_id,network,plan_name,customer_price_kobo})=>({plan_id,network,plan_name,customer_price_kobo})):result.results }, { headers:privateHeaders() });
+        return Response.json({ success:true, total:result.results.length, plans:result.results }, { headers:privateHeaders() });
       } catch (error) { console.error("FAME public data price list error:", error); return jsonError("Unable to load FAME data prices.", 500); }
     }
 
