@@ -341,7 +341,8 @@ main{padding-top:28px}
 <a href="?page=travel">FAME Travel</a>
 <a href="?page=airtime-to-cash">Airtime-to-Cash</a>
 <a href="?page=pos-agents">POS & Agent Services</a>
-<a href="?page=data-prices">Data</a>
+<a href="?page=data">Data</a>
+<a href="?page=data-prices">FAME Pricing</a>
 <a href="?page=data-prices">FAME Pricing</a>
 <a href="?page=orders">My Orders</a>
 <a href="?page=transactions">Transactions</a>
@@ -360,7 +361,7 @@ main{padding-top:28px}
 <div class="bank-balance-card"><div class="bank-balance-top"><span>Available vendor balance</span><span class="bank-status">● Vendor Wallet</span></div><div class="bank-balance" id="fameBankBalance">Loading...</div><div class="bank-balance-actions"><a href="?page=wallet">Wallet</a><a href="?page=transactions">Transactions</a></div><p>Available earnings after completed orders and withdrawal reservations. Pending earnings are excluded.</p></div>
 <a class="bank-activity" href="?page=commissions"><span>Vendor earnings and commissions</span><strong>View details ›</strong></a>
 <div class="bank-section-title">Quick actions</div><div class="bank-action-grid"><a href="?page=wallet"><span class="bank-action-icon">⇄</span><b>Withdraw</b></a><a href="?page=orders"><span class="bank-action-icon">▤</span><b>My Orders</b></a><a href="?page=commissions"><span class="bank-action-icon">◈</span><b>Commissions</b></a><a href="?page=profile"><span class="bank-action-icon">♙</span><b>Business Profile</b></a></div>
-<div class="bank-section-title">Business services</div><div class="bank-service-grid"><a href="?page=services"><span>▦</span>Sell Services</a><a href="?page=data-prices"><span>▣</span>Data</a><a href="?page=orders"><span>▤</span>Orders</a><a href="?page=transactions"><span>⇄</span>Transactions</a><a href="?page=referrals"><span>♧</span>Invite</a><a href="?page=api"><span>⌘</span>FAME API</a><a href="?page=support"><span>◉</span>Support</a><a href="?page=services"><span>＋</span>More</a></div>
+<div class="bank-section-title">Business services</div><div class="bank-service-grid"><a href="?page=services"><span>▦</span>Sell Services</a><a href="?page=data"><span>▣</span>Data</a><a href="?page=orders"><span>▤</span>Orders</a><a href="?page=transactions"><span>⇄</span>Transactions</a><a href="?page=referrals"><span>♧</span>Invite</a><a href="?page=api"><span>⌘</span>FAME API</a><a href="?page=support"><span>◉</span>Support</a><a href="?page=services"><span>＋</span>More</a></div>
 <a class="bank-promo" href="?page=referrals" style="display:flex;align-items:center;justify-content:space-between;gap:14px;margin:18px 0;padding:18px;border:1px solid #6a4a83;border-radius:14px;background:linear-gradient(120deg,#241333,#111);color:#fff;text-decoration:none"><div><b style="display:block;color:#e2c66d;font-size:17px">Refer &amp; Earn</b><p style="margin:6px 0 0;color:#e7deed;font-size:13px;line-height:1.5">Invite customers and vendors to FAME and earn eligible referral rewards.</p></div><strong style="color:#e2c66d;white-space:nowrap">GO ›</strong></a>
 <div class="bank-bottom-nav"><a class="selected" href="?page=bank">Home</a><a href="?page=orders">Orders</a><a href="?page=commissions">Earnings</a><a href="?page=services">Services</a><a href="?page=profile">Profile</a></div></section>
 <section id="overviewSection" hidden>
@@ -604,6 +605,17 @@ main{padding-top:28px}
 <button class="gold-btn" type="button" disabled aria-disabled="true">POS & Agent Workspace — Coming Soon</button>
 </section>
 
+<section class="section panel" id="vendorDataSection" hidden>
+<h2>Data Services</h2>
+<p>Explore the data bundles available through FAME and review the approved vendor buying prices.</p>
+<div class="fame-pricing-hero">
+  <div class="fame-pricing-kicker">FAME · DATA SERVICES</div>
+  <h2>Browse data bundles</h2>
+  <p>Find MTN, Airtel, Glo and 9mobile plans by bundle size, type and duration.</p>
+  <a class="gold-btn" href="?page=data-prices" style="display:inline-block;text-decoration:none;margin-top:10px">View Data Catalogue &amp; Prices</a>
+</div>
+<p>FAME Pricing is the separate reference page for approved service prices. Open the data catalogue to compare vendor and customer prices.</p>
+</section>
 <section class="section panel" id="fameDataPricesSection" hidden>
 <div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · VENDOR CATALOGUE</div><h2>Explore data bundles and your FAME buying prices</h2><p>Choose a network, filter by bundle type or search by data size and duration. Your displayed vendor prices remain separate from customer selling prices.</p><span class="fame-pricing-live">Prices load from FAME's approved price list</span></div>
 <h2>Available Data Bundles</h2>
@@ -1569,7 +1581,7 @@ const pages = {
  overview:"overviewSection", services:"servicesSection", electricity:"electricitySection",
  "cable-tv":"cableTvSection", "exam-pins":"vendorExamPinsSection",
  "recharge-pins":"vendorRechargePinsSection", "gift-cards":"vendorGiftCardsSection",
- travel:"vendorTravelSection", "airtime-to-cash":"vendorAirtimeCashSection", "pos-agents":"vendorPosAgentsSection", "data-prices":"fameDataPricesSection",
+ travel:"vendorTravelSection", "airtime-to-cash":"vendorAirtimeCashSection", "pos-agents":"vendorPosAgentsSection", "data":"vendorDataSection", "data-prices":"fameDataPricesSection",
  orders:"ordersSection", transactions:"transactionsSection", wallet:"walletSection",
  commissions:"commissionSection", referrals:"referralsSection", profile:"profileSection", api:"apiSection", notifications:"notificationsSection", support:"supportSection"
 };
@@ -1689,7 +1701,7 @@ initializeDashboard();
 
 <script>
 (function(){
-  var pageMap = {"bank":"bankHomeSection","overview":"overviewSection","services":"servicesSection","electricity":"electricitySection","cable-tv":"cableTvSection","exam-pins":"vendorExamPinsSection","recharge-pins":"vendorRechargePinsSection","gift-cards":"vendorGiftCardsSection","travel":"vendorTravelSection","airtime-to-cash":"vendorAirtimeCashSection","pos-agents":"vendorPosAgentsSection","data-prices":"fameDataPricesSection","orders":"ordersSection","transactions":"transactionsSection","wallet":"walletSection","commissions":"commissionSection","referrals":"referralsSection","profile":"profileSection","api":"apiSection","notifications":"notificationsSection","support":"supportSection"};
+  var pageMap = {"bank":"bankHomeSection","overview":"overviewSection","services":"servicesSection","electricity":"electricitySection","cable-tv":"cableTvSection","exam-pins":"vendorExamPinsSection","recharge-pins":"vendorRechargePinsSection","gift-cards":"vendorGiftCardsSection","travel":"vendorTravelSection","airtime-to-cash":"vendorAirtimeCashSection","pos-agents":"vendorPosAgentsSection","data":"vendorDataSection","data-prices":"fameDataPricesSection","orders":"ordersSection","transactions":"transactionsSection","wallet":"walletSection","commissions":"commissionSection","referrals":"referralsSection","profile":"profileSection","api":"apiSection","notifications":"notificationsSection","support":"supportSection"};
   var nav = document.getElementById("dashboardNav");
   var menuButton = document.getElementById("menuToggleBtn");
   var page = new URLSearchParams(window.location.search).get("page") || "bank";
