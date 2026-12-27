@@ -2091,27 +2091,21 @@ export default {
         if (!admin) return jsonError("Administrator access required.", 403);
         if (!env.VTUAGENT_API_KEY) return jsonError("VTUAgent API key is not configured.", 503);
         await env.DB.prepare(`CREATE TABLE IF NOT EXISTS fame_data_plan_prices (plan_id TEXT PRIMARY KEY, network TEXT NOT NULL, plan_name TEXT NOT NULL, supplier_price_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER, customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
-        // Bootstrap plan names and supplier costs on first view if the scheduled monitor has not populated the catalogue yet.
-        // This does not set FAME selling prices and never calls a purchase endpoint.
-        const activeCount = await env.DB.prepare("SELECT COUNT(*) AS total FROM fame_data_plan_prices WHERE is_active=1").first();
-        if (Number(activeCount?.total || 0) === 0 && env.VTUAGENT_API_KEY) {
-          try {
-            const upstream = await fetch("https://api.vtuagent.com/v1/data/plans", {
-              headers:{ Authorization:"Bearer " + env.VTUAGENT_API_KEY, Accept:"application/json" }
-            });
-            const payload = await upstream.json().catch(()=>({}));
-            if (upstream.ok && payload?.status === "success" && Array.isArray(payload?.data)) {
-              const plans = payload.data.filter(p=>p && p.is_active===true && typeof p.plan_id==="string" && p.plan_id)
-                .map(p=>({planId:p.plan_id,network:String(p.network||"").trim().toLowerCase().replace(/^9[\\s-]*mobile$/,"etisalat"),planName:String(p.plan_name||"").trim(),cost:Math.round(Number(p.price)*100)}))
-                .filter(p=>p.network && p.planName && Number.isSafeInteger(p.cost) && p.cost>0);
-              if (plans.length) {
-                await env.DB.batch(plans.map(p=>env.DB.prepare("INSERT INTO fame_data_plan_prices (plan_id,network,plan_name,supplier_price_kobo,is_active) VALUES (?,?,?,?,1) ON CONFLICT(plan_id) DO UPDATE SET network=excluded.network,plan_name=excluded.plan_name,supplier_price_kobo=excluded.supplier_price_kobo,is_active=1,updated_at=CURRENT_TIMESTAMP").bind(p.planId,p.network,p.planName,p.cost)));
-              }
-            }
-          } catch (catalogueError) {
-            console.error("FAME first-view data catalogue sync failed:", catalogueError);
-          }
+        // Refresh supplier costs on every admin refresh. This repairs stale zero-cost catalogue rows.
+        // Upserts update supplier cost and plan metadata only; existing FAME vendor/customer prices are preserved.
+        const upstream = await fetch("https://api.vtuagent.com/v1/data/plans", {
+          headers:{ Authorization:"Bearer " + env.VTUAGENT_API_KEY, Accept:"application/json" }
+        });
+        const payload = await upstream.json().catch(()=>({}));
+        if (!upstream.ok || payload?.status !== "success" || !Array.isArray(payload?.data)) {
+          console.error("FAME admin supplier refresh failed:", upstream.status);
+          return jsonError("VTUAgent did not return a valid data catalogue. Existing FAME prices were left unchanged.", 502);
         }
+        const plans = payload.data.filter(p=>p && p.is_active===true && typeof p.plan_id==="string" && p.plan_id)
+          .map(p=>({planId:p.plan_id,network:String(p.network||"").trim().toLowerCase().replace(/^9[\\s-]*mobile$/,"etisalat"),planName:String(p.plan_name||"").trim(),cost:Math.round(Number(p.price)*100)}))
+          .filter(p=>p.network && p.planName && Number.isSafeInteger(p.cost) && p.cost>0);
+        if (!plans.length) return jsonError("VTUAgent returned no plans with valid supplier prices. Existing FAME prices were left unchanged.", 502);
+        await env.DB.batch(plans.map(p=>env.DB.prepare("INSERT INTO fame_data_plan_prices (plan_id,network,plan_name,supplier_price_kobo,is_active) VALUES (?,?,?,?,1) ON CONFLICT(plan_id) DO UPDATE SET network=excluded.network,plan_name=excluded.plan_name,supplier_price_kobo=excluded.supplier_price_kobo,is_active=1,updated_at=CURRENT_TIMESTAMP").bind(p.planId,p.network,p.planName,p.cost)));
         const result = await env.DB.prepare("SELECT plan_id,network,plan_name,supplier_price_kobo,CASE WHEN vendor_price_kobo IS NOT NULL AND vendor_price_kobo >= supplier_price_kobo THEN vendor_price_kobo ELSE NULL END AS vendor_price_kobo,CASE WHEN vendor_price_kobo IS NOT NULL AND customer_price_kobo IS NOT NULL AND vendor_price_kobo >= supplier_price_kobo AND customer_price_kobo >= vendor_price_kobo THEN customer_price_kobo ELSE NULL END AS customer_price_kobo FROM fame_data_plan_prices WHERE is_active=1 ORDER BY network, plan_name").all();
         return Response.json({ success:true, total:result.results.length, plans:result.results }, { headers:privateHeaders() });
       } catch (error) { console.error("FAME public data price list error:", error); return jsonError("Unable to load FAME data prices.", 500); }
