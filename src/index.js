@@ -3601,6 +3601,46 @@ export default {
       }
     }
 
+    // READ-ONLY CHECK OF THE WEBHOOK URL CURRENTLY SAVED AT VTUAGENT.
+    if (path === "/api/admin/vtuagent/webhook/status" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!env.VTUAGENT_API_KEY) return jsonError("VTUAgent API key is not configured.", 503);
+        const response = await fetch("https://api.vtuagent.com/v1/webhook/get", {
+          method: "GET",
+          headers: {
+            "Authorization": "Bearer " + env.VTUAGENT_API_KEY,
+            "Accept": "application/json"
+          }
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !["success", "successful"].includes(String(result.status || "").toLowerCase())) {
+          console.error("VTUAgent webhook status check failed:", result?.message || response.status);
+          return jsonError("VTUAgent could not confirm the saved webhook URL. No settings were changed.", 502);
+        }
+        const savedUrl = String(
+          result.webhook_url || result.data?.webhook_url || result.data?.url || ""
+        ).trim();
+        const expectedUrl = url.origin + "/api/webhooks/vtuagent";
+        return Response.json({
+          success: true,
+          configured: Boolean(savedUrl),
+          matchesFame: Boolean(savedUrl && savedUrl.replace(/\\/$/, "") === expectedUrl.replace(/\\/$/, "")),
+          savedUrl: savedUrl || null,
+          expectedUrl,
+          message: savedUrl
+            ? (savedUrl.replace(/\\/$/, "") === expectedUrl.replace(/\\/$/, "")
+                ? "The saved VTUAgent webhook URL matches FAME."
+                : "VTUAgent has a saved webhook URL, but it does not match FAME.")
+            : "VTUAgent did not return a saved webhook URL."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME VTUAgent webhook status check error:", error);
+        return jsonError("Unable to check the saved supplier webhook URL. No settings were changed.", 502);
+      }
+    }
+
     // ADMIN REGISTERS THE SIGNED VTUAGENT WEBHOOK URL
     if (path === "/api/admin/vtuagent/webhook/register" && method === "POST") {
       try {
