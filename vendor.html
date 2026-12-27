@@ -277,6 +277,27 @@ main{padding-top:28px}
 
 /* FAME data catalogue inspired by clear network and bundle browsing */
 .fame-data-catalog{margin-top:14px}
+
+.fame-pricing-hero{background:linear-gradient(125deg,#211331 0%,#100d15 72%);border:1px solid #49365d;border-radius:18px;padding:18px;margin:14px 0 20px}
+.fame-pricing-kicker{color:#d4af37;font-size:10px;font-weight:800;letter-spacing:1.7px;text-transform:uppercase;margin-bottom:8px}
+.fame-pricing-hero h2{font-size:22px;line-height:1.2;margin:0 0 8px;color:#fff}
+.fame-pricing-hero p{margin:0;color:#d0c5d9;font-size:13px;line-height:1.55}
+.fame-pricing-live{display:inline-flex;align-items:center;gap:7px;margin-top:13px;padding:7px 10px;border-radius:20px;background:#17251e;color:#bde8c8;font-size:11px;font-weight:700}
+.fame-pricing-live:before{content:"";width:7px;height:7px;border-radius:50%;background:#63c783}
+.fame-pricing-tools{margin:12px 0}
+.fame-pricing-resultline{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 0;color:#eee;font-size:13px;font-weight:700}
+.fame-pricing-resultline span:last-child{color:#b9adbf;font-size:11px;font-weight:500}
+.fame-data-plan{background:linear-gradient(155deg,#1d1725,#121016);border:1px solid #49365d;border-radius:15px;padding:14px;min-width:0;box-shadow:0 5px 16px #0003}
+.fame-data-plan-size{font-size:23px;letter-spacing:-.5px}
+.fame-data-plan-price{display:block;margin-top:3px;font-size:17px}
+.fame-data-plan-name{min-height:38px}
+.fame-data-group h3{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding-bottom:9px;border-bottom:1px solid #35283e}
+.fame-data-group-count{background:#251a30;border-radius:20px;padding:4px 8px}
+.fame-network-tabs{margin-top:10px}
+.fame-type-tabs{margin-top:4px}
+.fame-data-search{margin:12px 0}
+@media(max-width:390px){.fame-data-plan{padding:11px}.fame-data-plan-size{font-size:20px}.fame-data-plan-price{font-size:15px}}
+
 .fame-network-tabs,.fame-type-tabs{display:flex;gap:8px;overflow-x:auto;padding:5px 1px 10px;scrollbar-width:thin}
 .fame-network-tabs button,.fame-type-tabs button{flex:0 0 auto;border:1px solid #49365d;border-radius:22px;background:#17121e;color:#e9e1ef;padding:10px 14px;font:inherit;font-size:12px;font-weight:700}
 .fame-network-tabs button.active,.fame-type-tabs button.active{background:#54208b;border-color:#d4af37;color:#fff}
@@ -583,17 +604,18 @@ main{padding-top:28px}
 </section>
 
 <section class="section panel" id="fameDataPricesSection" hidden>
+<div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · VENDOR CATALOGUE</div><h2>Explore data bundles and your FAME buying prices</h2><p>Choose a network, filter by bundle type or search by data size and duration. Your displayed vendor prices remain separate from customer selling prices.</p><span class="fame-pricing-live">Prices load from FAME's approved price list</span></div>
 <h2>FAME Data Price List</h2>
-<p>See your FAME buying price and the recommended customer selling price. You can set your own resale price when offering data to your customers.</p>
+<p>Compare the FAME vendor buying price with the approved customer price where available. Your own resale pricing can be set separately.</p>
 <div class="fame-data-catalog"><div id="fameDataCatalogControls"></div></div>
       <div id="fameDataPricesMessage" class="message" role="status">Loading FAME data prices...</div>
 <div id="fameDataPrices" class="fame-price-grid"></div>
 <h2>FAME Airtime Price List</h2>
-<p>See your vendor buying price and recommended customer selling price for each airtime amount.</p>
+<p>Compare your FAME vendor buying price with the approved customer selling price for each airtime amount.</p>
 <div id="fameAirtimePricesMessage" class="message" role="status">Loading airtime prices...</div>
 <div id="fameAirtimePrices" class="fame-price-grid"></div>
 <h2>Cable TV Price List</h2>
-<p>See the FAME vendor price and recommended customer selling price for each bouquet.</p>
+<p>Compare your FAME vendor price with the approved customer selling price for each bouquet.</p>
 <div id="fameCablePricesMessage" class="message" role="status">Loading cable TV prices...</div>
 <div id="fameCablePrices" class="fame-price-grid"></div>
 </section>
@@ -1156,6 +1178,7 @@ function renderFameDataCatalog(plans,message,container){
  const networkTabs=document.createElement("div");networkTabs.className="fame-network-tabs";
  const typeTabs=document.createElement("div");typeTabs.className="fame-type-tabs";
  const search=document.createElement("input");search.className="fame-data-search";search.type="search";search.placeholder="Search plans, e.g. 1GB or weekly";search.setAttribute("aria-label","Search data plans");
+ controls.classList.add("fame-pricing-tools");
  controls.append(networkTabs,search,typeTabs);
  const results=document.createElement("div");results.className="fame-data-results";container.replaceChildren();container.appendChild(results);
  function tab(label,count,active,handler){
@@ -1171,8 +1194,12 @@ function renderFameDataCatalog(plans,message,container){
   categories.filter(cat=>byNetwork.some(p=>fameDataPlanCategory(p)===cat)).forEach(cat=>typeTabs.appendChild(tab(cat,byNetwork.filter(p=>fameDataPlanCategory(p)===cat).length,state.category===cat,()=>{state.category=cat;draw()})));
   results.replaceChildren();
   const query=state.search.trim().toLowerCase();
-  const filtered=byNetwork.filter(p=>(state.category==="All types"||fameDataPlanCategory(p)===state.category)&&(!query||(String(p.plan_name||"")+" "+String(p.network||"")).toLowerCase().includes(query)));
-  message.textContent=filtered.length+" "+(state.network==="all"?"FAME":state.network.toUpperCase())+" plans"+(state.category==="All types"?"":" · "+state.category);
+  const filtered=byNetwork.filter(p=>(state.category==="All types"||fameDataPlanCategory(p)===state.category)&&(!query||(String(p.plan_name||"")+" "+String(p.network||"")+" "+String(p.plan_type||"")+" "+String(p.category||"")).toLowerCase().includes(query)));
+  message.className="notice fame-pricing-resultline";
+  message.replaceChildren();
+  const resultLabel=document.createElement("span");resultLabel.textContent=filtered.length+" "+(state.network==="all"?"FAME":state.network.toUpperCase())+" plans";
+  const resultDetail=document.createElement("span");resultDetail.textContent="Vendor buying prices"+(state.category==="All types"?"":" · "+state.category);
+  message.append(resultLabel,resultDetail);
   if(!filtered.length){const empty=document.createElement("div");empty.className="fame-data-empty";empty.textContent="No plans match this selection.";results.appendChild(empty);return}
   const grouped={};filtered.forEach(p=>{const cat=fameDataPlanCategory(p);(grouped[cat]||(grouped[cat]=[])).push(p)});
   categories.filter(cat=>grouped[cat]).forEach(cat=>{
