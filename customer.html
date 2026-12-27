@@ -3132,23 +3132,33 @@ window.addEventListener("popstate", () => {
 
 
 async function initializeDashboard() {
-  await verifyReturnedPayment();
-  await verifyReturnedWalletFunding();
-  await loadWallet();
-  await loadMarketplace();
-  await loadFameDataPrices();
-  await loadFameAirtimePrices();
-  await loadDirectVtuOrders();
-  await loadDirectBillOrders();
-  await loadCustomerEducationPackages();
-  await loadExamPinOrders();
-await loadRechargePinOrders();
+  // Price lists must not wait behind payment verification, wallet or marketplace
+  // requests. Start all three immediately so a slow unrelated request cannot
+  // leave the FAME Pricing screen showing "Loading" indefinitely.
+  const priceCatalogueLoads = Promise.allSettled([
+    loadFameDataPrices(),
+    loadFameAirtimePrices(),
+    loadFameCablePrices()
+  ]);
+
+  const startupLoads = [
+    verifyReturnedPayment(),
+    verifyReturnedWalletFunding(),
+    loadWallet(),
+    loadMarketplace(),
+    loadDirectVtuOrders(),
+    loadDirectBillOrders(),
+    loadCustomerEducationPackages(),
+    loadExamPinOrders(),
+    loadRechargePinOrders(),
+    loadElectricityProviders(),
+    loadOrders(),
+    loadCashback(),
+    loadSupportTickets()
+  ];
+  await Promise.allSettled(startupLoads);
+  await priceCatalogueLoads;
   loadRechargePinNetworks();
-  await loadFameCablePrices();
-  await loadElectricityProviders();
-  await loadOrders();
-  await loadCashback();
-  await loadSupportTickets();
 }
 
 initializeDashboard();
