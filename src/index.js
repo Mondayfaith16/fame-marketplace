@@ -704,9 +704,20 @@ export default {
   },
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (env.DB) await ensureFamePlatformFoundations(env);
     const path = url.pathname;
     const method = request.method;
+    // Referral and banking foundation tables are initialized only for the
+    // routes that use them. Do not put unrelated customer pricing, login,
+    // dashboard, or static-asset requests behind this multi-table setup.
+    const needsReferralOrBankingFoundation =
+      path.includes("/referrals") ||
+      path.includes("/payout-account") ||
+      path.includes("/banking") ||
+      path === "/api/banks/ng" ||
+      path === "/api/admin/withdrawals/bank-details";
+    if (env.DB && needsReferralOrBankingFoundation) {
+      await ensureFamePlatformFoundations(env);
+    }
 
     const protectedPages = {
       "/customer.html": "customer",
