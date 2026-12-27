@@ -2103,6 +2103,12 @@ export default {
       try {
         const user=await getSessionUser(request,env);
         if (!user||!["customer","vendor"].includes(user.account_type)) return jsonError("Please sign in to view FAME airtime prices.",403);
+        // Ensure the public Airtime catalogue can initialize itself even if
+        // the admin pricing screen has not been opened yet.
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS fame_airtime_prices (network TEXT NOT NULL, amount_naira INTEGER NOT NULL, supplier_cost_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER, customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(network, amount_naira))").run();
+        const networks = ["mtn","airtel","glo","etisalat"], amounts = [50,100,200,500,1000,2000,5000,10000,20000,50000,100000], seed=[];
+        for (const network of networks) for (const amount of amounts) seed.push(env.DB.prepare("INSERT OR IGNORE INTO fame_airtime_prices (network,amount_naira,supplier_cost_kobo,is_active) VALUES (?,?,?,1)").bind(network,amount,amount*100));
+        await env.DB.batch(seed);
         const rows=await env.DB.prepare("SELECT network,amount_naira,vendor_price_kobo,customer_price_kobo FROM fame_airtime_prices WHERE is_active=1 ORDER BY CASE network WHEN 'mtn' THEN 1 WHEN 'airtel' THEN 2 WHEN 'glo' THEN 3 ELSE 4 END,amount_naira").all();
         return Response.json({success:true,prices:rows.results},{headers:privateHeaders()});
       } catch(error) { console.error("FAME marketplace airtime prices:",error); return jsonError("Unable to load FAME airtime prices.",500); }
