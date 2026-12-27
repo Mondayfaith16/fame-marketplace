@@ -364,6 +364,8 @@ th,td{padding:14px 12px;line-height:1.5}
       <div class="notice">Review customer Airtime and Data orders and supplier delivery results. Supplier costs and API credentials are not shown here. A refund is only marked complete after the actual transfer is made and its reference is entered.</div>
       <div class="toolbar"><input placeholder="Search Airtime & Data orders..." oninput="filterTable('directVtuTable',this.value)"><button onclick="loadDirectVtuOrders()">Refresh Orders</button></div>
       <div class="toolbar"><button onclick="registerVtuAgentWebhook()">Register Supplier Delivery Notifications</button><button type="button" onclick="runDirectVtuIntegrityCheck()">Run Supplier Delivery Check</button></div>
+      <div class="toolbar"><button type="button" onclick="checkVtuAgentWebhook()">Check Saved VTUAgent Webhook</button></div>
+      <p id="vtuAgentWebhookStatus" class="muted" role="status">Webhook URL has not been checked. This check is read-only and will not replace it.</p>
       <p id="directVtuIntegrityMessage" class="muted">The supplier check is read-only. It flags paid orders awaiting fulfilment, long-running supplier processing and record mismatches.</p>
       <div class="table-wrap"><table id="directVtuIntegrityTable"><thead><tr><th>Order</th><th>Service</th><th>Status</th><th>Amount</th><th>Supplier Reference</th><th>Issues</th></tr></thead><tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody></table></div>
       <div class="table-wrap"><table id="directVtuTable"><thead><tr><th>Order</th><th>Customer</th><th>Service</th><th>Recipient</th><th>Paid Amount</th><th>Status</th><th>Supplier Reference</th><th>Failure / Refund</th><th>Action</th></tr></thead><tbody></tbody></table></div>
@@ -1567,6 +1569,24 @@ async function runDirectBillIntegrityCheck(){
   }catch(e){
     if(message)message.textContent=e.message||"Unable to run the bill supplier delivery check.";
     setRows("directBillIntegrityTable",'<tr><td colspan="6">Check could not be completed.</td></tr>');
+  }
+}
+
+async function checkVtuAgentWebhook(){
+  const message=$("vtuAgentWebhookStatus");
+  if(message)message.textContent="Checking the webhook URL saved at VTUAgent...";
+  try{
+    const d=await api("/api/admin/vtuagent/webhook/status");
+    const saved=d.savedUrl||"No URL returned by VTUAgent";
+    if(message){
+      message.textContent=(d.message||"Webhook status checked.")+" Saved URL: "+saved;
+      message.className=d.matchesFame?"notice success":"notice";
+    }
+  }catch(e){
+    if(message){
+      message.textContent=(e.message||"Unable to check the saved webhook.")+" No settings were changed.";
+      message.className="notice error";
+    }
   }
 }
 
