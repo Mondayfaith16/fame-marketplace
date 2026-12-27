@@ -2487,18 +2487,10 @@ export default {
         if (!user || !["customer", "vendor"].includes(user.account_type)) {
           return jsonError("Customer or vendor access required.", 403);
         }
-        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS fame_data_plan_prices (
-          plan_id TEXT PRIMARY KEY,
-          network TEXT NOT NULL,
-          plan_name TEXT NOT NULL,
-          supplier_price_kobo INTEGER NOT NULL,
-          vendor_price_kobo INTEGER,
-          customer_price_kobo INTEGER,
-          is_active INTEGER NOT NULL DEFAULT 1,
-          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )`).run();
-        // This customer/vendor endpoint is read-only. Supplier catalogue refresh
-        // belongs to the admin pricing screen; never block customer views on VTUAgent.
+        // This is a strictly read-only path. The table is created by the
+        // admin catalogue/save workflows; never run DDL while customers or
+        // vendors are waiting for their approved prices.
+        // Supplier catalogue refresh belongs only to the admin pricing screen.
         const result = await env.DB.prepare(`
           SELECT plan_id, network, plan_name,
             vendor_price_kobo,
