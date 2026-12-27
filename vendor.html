@@ -1556,23 +1556,9 @@ if(vendorPage==="referrals")loadVendorReferrals();
 window.addEventListener("popstate", () => {
   showVendorPage(new URLSearchParams(location.search).get("page") || "bank");
 });
-// Keep all dashboard navigation inside the current page and reveal the selected section.
-document.addEventListener("click", function(event) {
-  const link = event.target.closest('a[href^="?page="]');
-  if (!link) return;
-  const url = new URL(link.getAttribute("href"), window.location.href);
-  const page = url.searchParams.get("page");
-  if (!page) return;
-  event.preventDefault();
-  const next = window.location.pathname + "?page=" + encodeURIComponent(page);
-  if (window.location.search !== "?page=" + encodeURIComponent(page)) history.pushState({page}, "", next);
-  try {
-    showVendorPage(page);
-    closeDashboardMenu();
-  } catch (error) {
-    window.location.href = next;
-  }
-});
+// Let the browser follow the dashboard links normally. The page parameter is
+// read during startup by showCustomerPage/showVendorPage, avoiding fragile SPA interception.
+
 
 
 
