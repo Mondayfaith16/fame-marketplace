@@ -339,10 +339,10 @@ main{padding-top:28px}
 <a href="?page=recharge-pins">Recharge PIN Printing</a>
 <a href="?page=gift-cards">Gift Cards</a>
 <a href="?page=travel">FAME Travel</a>
+<a href="?page=airtime">Airtime</a>
 <a href="?page=airtime-to-cash">Airtime-to-Cash</a>
 <a href="?page=pos-agents">POS & Agent Services</a>
 <a href="?page=data">Data</a>
-<a href="?page=data-prices">FAME Pricing</a>
 <a href="?page=data-prices">FAME Pricing</a>
 <a href="?page=orders">My Orders</a>
 <a href="?page=transactions">Transactions</a>
@@ -1581,7 +1581,7 @@ const pages = {
  overview:"overviewSection", services:"servicesSection", electricity:"electricitySection",
  "cable-tv":"cableTvSection", "exam-pins":"vendorExamPinsSection",
  "recharge-pins":"vendorRechargePinsSection", "gift-cards":"vendorGiftCardsSection",
- travel:"vendorTravelSection", "airtime-to-cash":"vendorAirtimeCashSection", "pos-agents":"vendorPosAgentsSection", "data":"vendorDataSection", "data-prices":"fameDataPricesSection",
+ travel:"vendorTravelSection", "airtime-to-cash":"vendorAirtimeCashSection", "airtime":"fameDataPricesSection", "pos-agents":"vendorPosAgentsSection", "data":"vendorDataSection", "data-prices":"fameDataPricesSection",
  orders:"ordersSection", transactions:"transactionsSection", wallet:"walletSection",
  commissions:"commissionSection", referrals:"referralsSection", profile:"profileSection", api:"apiSection", notifications:"notificationsSection", support:"supportSection"
 };
@@ -1701,7 +1701,7 @@ initializeDashboard();
 
 <script>
 (function(){
-  var pageMap = {"bank":"bankHomeSection","overview":"overviewSection","services":"servicesSection","electricity":"electricitySection","cable-tv":"cableTvSection","exam-pins":"vendorExamPinsSection","recharge-pins":"vendorRechargePinsSection","gift-cards":"vendorGiftCardsSection","travel":"vendorTravelSection","airtime-to-cash":"vendorAirtimeCashSection","pos-agents":"vendorPosAgentsSection","data":"vendorDataSection","data-prices":"fameDataPricesSection","orders":"ordersSection","transactions":"transactionsSection","wallet":"walletSection","commissions":"commissionSection","referrals":"referralsSection","profile":"profileSection","api":"apiSection","notifications":"notificationsSection","support":"supportSection"};
+  var pageMap = {"bank":"bankHomeSection","overview":"overviewSection","services":"servicesSection","electricity":"electricitySection","cable-tv":"cableTvSection","exam-pins":"vendorExamPinsSection","recharge-pins":"vendorRechargePinsSection","gift-cards":"vendorGiftCardsSection","travel":"vendorTravelSection","airtime-to-cash":"vendorAirtimeCashSection","airtime":"fameDataPricesSection","pos-agents":"vendorPosAgentsSection","data":"vendorDataSection","data-prices":"fameDataPricesSection","orders":"ordersSection","transactions":"transactionsSection","wallet":"walletSection","commissions":"commissionSection","referrals":"referralsSection","profile":"profileSection","api":"apiSection","notifications":"notificationsSection","support":"supportSection"};
   var nav = document.getElementById("dashboardNav");
   var menuButton = document.getElementById("menuToggleBtn");
   var page = new URLSearchParams(window.location.search).get("page") || "bank";
