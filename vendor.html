@@ -1228,14 +1228,14 @@ async function verifyCableTv(){
 
 async function loadFameCablePrices(){
  const message=$("fameCablePricesMessage"),container=$("fameCablePrices");
- message.textContent="Loading FAME cable TV prices...";container.replaceChildren();
+ message.textContent="Loading FAME cable TV prices...";container.replaceChildren();container.style.cssText="display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;padding:14px!important;background:#292929!important;border:1px solid #343434!important;border-radius:20px!important;";
  try{
   const data=await apiRequest("/api/marketplace/cable-prices"),packages=Array.isArray(data.packages)?data.packages:[];
   if(!packages.length){message.textContent="FAME cable TV prices are being prepared. Please check again soon.";return}
   message.textContent=packages.length+" cable TV packages available. Supplier wholesale prices are hidden.";
   packages.forEach(item=>{
    const vendor=Number(item.vendor_price_kobo||0),customer=Number(item.customer_price_kobo||0);
-   const card=document.createElement("article");card.className="fame-price-card";
+   const card=document.createElement("article");card.className="fame-price-card";card.style.cssText="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-width:0!important;min-height:170px!important;margin:0!important;padding:12px 6px!important;text-align:center!important;background:#171717!important;border:1px solid #242424!important;border-radius:13px!important;box-sizing:border-box!important;overflow-wrap:anywhere!important;";
    const provider=document.createElement("div");provider.className="fame-price-network";provider.textContent=String(item.provider||"").toUpperCase();
    const name=document.createElement("div");name.className="fame-price-size fame-cable-name";name.textContent=item.package_name||"Cable TV package";
    const type=document.createElement("div");type.className="fame-price-name";type.textContent="Cable TV subscription";
@@ -1289,7 +1289,7 @@ async function loadFameAirtimeCatalog(){
  }catch(error){message.textContent=error.message||"Unable to load FAME airtime prices."}
 }
 async function loadFameAirtimePrices(){
- const message=$("fameAirtimePricesMessage"),container=$("fameAirtimePrices");message.textContent="Loading FAME airtime prices...";container.replaceChildren();
+ const message=$("fameAirtimePricesMessage"),container=$("fameAirtimePrices");message.textContent="Loading FAME airtime prices...";container.replaceChildren();container.style.cssText="display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;padding:14px!important;background:#292929!important;border:1px solid #343434!important;border-radius:20px!important;";
  try{
   const data=await apiRequest("/api/marketplace/airtime-prices"),prices=Array.isArray(data.prices)?data.prices:[];
   if(!prices.length){message.textContent="FAME airtime prices are being prepared. Please check again soon.";return}
@@ -1297,7 +1297,7 @@ async function loadFameAirtimePrices(){
   prices.forEach(item=>{
    const vendor=Number(item.vendor_price_kobo||0),customer=Number(item.customer_price_kobo||0);
    const network=String(item.network||"").toLowerCase()==="etisalat"?"9MOBILE":String(item.network||"").toUpperCase();
-   const card=document.createElement("article");card.className="fame-price-card";
+   const card=document.createElement("article");card.className="fame-price-card";card.style.cssText="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-width:0!important;min-height:170px!important;margin:0!important;padding:12px 6px!important;text-align:center!important;background:#171717!important;border:1px solid #242424!important;border-radius:13px!important;box-sizing:border-box!important;overflow-wrap:anywhere!important;";
    const net=document.createElement("div");net.className="fame-price-network";net.textContent=network;
    const amount=document.createElement("div");amount.className="fame-price-size";amount.textContent="₦"+Number(item.amount_naira).toLocaleString("en-NG");
    const name=document.createElement("div");name.className="fame-price-name";name.textContent="Airtime top-up";
