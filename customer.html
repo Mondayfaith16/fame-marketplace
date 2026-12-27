@@ -3136,6 +3136,14 @@ function showCustomerPage(page) {
     orders:"ordersSection", transactions:"transactionsSection", notifications:"notificationsSection", support:"supportSection"
   };
   const target = pages[page] || pages.overview;
+  // Load the price catalogue when the customer actually opens FAME Pricing.
+  // This avoids relying on dashboard-startup requests that may finish while
+  // the pricing panel is still hidden.
+  if (page === "data-prices") {
+    loadFameDataPrices();
+    loadFameAirtimePrices();
+    loadFameCablePrices();
+  }
   if (page === "notifications") loadCustomerNotifications();
   if (page === "transactions") loadTransactions();
   document.querySelectorAll("section[id]").forEach(section => {
@@ -3173,15 +3181,6 @@ window.addEventListener("popstate", () => {
 
 
 async function initializeDashboard() {
-  // Price lists must not wait behind payment verification, wallet or marketplace
-  // requests. Start all three immediately so a slow unrelated request cannot
-  // leave the FAME Pricing screen showing "Loading" indefinitely.
-  const priceCatalogueLoads = Promise.allSettled([
-    loadFameDataPrices(),
-    loadFameAirtimePrices(),
-    loadFameCablePrices()
-  ]);
-
   const startupLoads = [
     verifyReturnedPayment(),
     verifyReturnedWalletFunding(),
@@ -3198,7 +3197,6 @@ async function initializeDashboard() {
     loadSupportTickets()
   ];
   await Promise.allSettled(startupLoads);
-  await priceCatalogueLoads;
   loadRechargePinNetworks();
 }
 
