@@ -1713,6 +1713,15 @@ initializeDashboard();
   }
 })();
 </script>
+<script>
+// FAME pricing safety net: run after dashboard scripts and DOM are ready.
+window.addEventListener("load", function(){
+  if (new URLSearchParams(window.location.search).get("page") !== "data-prices") return;
+  if (typeof loadFameDataPrices === "function") loadFameDataPrices();
+  if (typeof loadFameAirtimePrices === "function") loadFameAirtimePrices();
+  if (typeof loadFameCablePrices === "function") loadFameCablePrices();
+}, { once: true });
+</script>
 <script src="/fame-theme.js" defer></script>
 
 
