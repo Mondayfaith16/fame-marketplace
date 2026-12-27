@@ -1641,7 +1641,8 @@ initializeDashboard();
   var targetId = pageMap[page] || pageMap.overview || pageMap.bank;
   document.querySelectorAll("section[id]").forEach(function(section){
     var visible = section.id === targetId;
-    if(page === "overview" && (section.id === "overviewStatsSection" || section.id === "overviewManagementSection")) visible = true;\n    section.hidden = !visible;
+    if(page === "overview" && (section.id === "overviewStatsSection" || section.id === "overviewManagementSection")) visible = true;
+    section.hidden = !visible;
     section.style.setProperty("display", visible ? "block" : "none", "important");
   });
   if(nav && menuButton){
