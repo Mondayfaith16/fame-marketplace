@@ -1271,10 +1271,10 @@ async function loadFameAirtimeCatalog(){
    message.className="notice fame-pricing-resultline";message.textContent=filtered.length+" airtime options";
    container.replaceChildren();
    if(!filtered.length){const empty=document.createElement("div");empty.className="fame-data-empty";empty.textContent="No airtime options match your search.";container.appendChild(empty);return}
-   const grid=document.createElement("div");grid.className="fame-data-plan-grid";
+   const grid=document.createElement("div");grid.className="fame-data-plan-grid";grid.style.cssText="display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;min-width:0!important;align-items:stretch!important;";
    filtered.forEach(item=>{
     const vendor=Number(item.vendor_price_kobo||0),customer=Number(item.customer_price_kobo||0);
-    const card=document.createElement("article");card.className="fame-data-plan";
+    const card=document.createElement("article");card.className="fame-data-plan";card.style.cssText="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;text-align:center!important;background:#171717!important;border:1px solid #242424!important;border-radius:13px!important;padding:13px 6px!important;min-width:0!important;min-height:170px!important;margin:0!important;box-sizing:border-box!important;overflow-wrap:anywhere!important;box-shadow:none!important;";
     const net=document.createElement("div");net.className="fame-data-plan-network";net.textContent=networkName(item.network).toUpperCase();
     const amount=document.createElement("div");amount.className="fame-data-plan-size";amount.textContent="₦"+Number(item.amount_naira).toLocaleString("en-NG");
     const name=document.createElement("div");name.className="fame-data-plan-name";name.textContent="Airtime top-up";
@@ -1334,7 +1334,7 @@ function renderFameDataCatalog(plans,message,container){
  const search=document.createElement("input");search.className="fame-data-search";search.type="search";search.placeholder="Search plans, e.g. 1GB or weekly";search.setAttribute("aria-label","Search data plans");
  controls.classList.add("fame-pricing-tools");
  controls.append(networkTabs,search,typeTabs);
- const results=document.createElement("div");results.className="fame-data-results";container.replaceChildren();container.appendChild(results);
+ const results=document.createElement("div");results.className="fame-data-results";container.replaceChildren();container.style.cssText="display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;padding:14px!important;background:#292929!important;border:1px solid #343434!important;border-radius:20px!important;box-sizing:border-box!important;overflow:hidden!important;";results.style.cssText="display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;";container.appendChild(results);
  function tab(label,count,active,handler){
   const b=document.createElement("button");b.type="button";b.className=active?"active":"";b.setAttribute("aria-pressed",active?"true":"false");b.textContent=label;
   if(count!==null){const small=document.createElement("small");small.textContent=String(count);b.appendChild(small)}
