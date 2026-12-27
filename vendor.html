@@ -1632,6 +1632,31 @@ loadVendorApiKeys()
 initializeDashboard();
 </script>
 
+<script>
+(function(){
+  var pageMap = {"bank":"bankHomeSection","overview":"overviewSection","services":"servicesSection","electricity":"electricitySection","cable-tv":"cableTvSection","exam-pins":"vendorExamPinsSection","recharge-pins":"vendorRechargePinsSection","gift-cards":"vendorGiftCardsSection","travel":"vendorTravelSection","airtime-to-cash":"vendorAirtimeCashSection","pos-agents":"vendorPosAgentsSection","data-prices":"fameDataPricesSection","orders":"ordersSection","transactions":"transactionsSection","wallet":"walletSection","commissions":"commissionSection","referrals":"referralsSection","profile":"profileSection","api":"apiSection","notifications":"notificationsSection","support":"supportSection"};
+  var nav = document.getElementById("dashboardNav");
+  var menuButton = document.getElementById("menuToggleBtn");
+  var page = new URLSearchParams(window.location.search).get("page") || "bank";
+  var targetId = pageMap[page] || pageMap.overview || pageMap.bank;
+  document.querySelectorAll("section[id]").forEach(function(section){
+    var visible = section.id === targetId;
+    if(page === "overview" && (section.id === "overviewStatsSection" || section.id === "overviewManagementSection")) visible = true;\n    section.hidden = !visible;
+    section.style.setProperty("display", visible ? "block" : "none", "important");
+  });
+  if(nav && menuButton){
+    menuButton.removeAttribute("onclick");
+    menuButton.addEventListener("click", function(){
+      var open = nav.classList.toggle("open");
+      menuButton.setAttribute("aria-expanded", String(open));
+      menuButton.textContent = open ? "Close Menu" : "Menu";
+    });
+    nav.querySelectorAll('a[href^="?page="]').forEach(function(link){
+      link.addEventListener("click", function(){ nav.classList.remove("open"); });
+    });
+  }
+})();
+</script>
 <script src="/fame-theme.js" defer></script>
 
 
