@@ -2178,7 +2178,7 @@ async function loadFameAirtimeCatalog(){
     const net=document.createElement("div");net.className="fame-data-plan-network";net.textContent=networkName(item.network).toUpperCase();
     const amount=document.createElement("div");amount.className="fame-data-plan-size";amount.textContent="₦"+Number(item.amount_naira).toLocaleString("en-NG");
     const name=document.createElement("div");name.className="fame-data-plan-name";name.textContent="Airtime top-up";
-    const price=document.createElement("div");price.className="fame-data-plan-price";price.style.cssText="color:#42d6a4!important;font-weight:800!important;font-size:15px!important;";price.textContent="FAME price: ₦"+(Number(item.customer_price_kobo||0)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
+    const price=document.createElement("div");price.className="fame-data-plan-price";price.style.cssText="color:#42d6a4!important;font-weight:800!important;font-size:15px!important;";const customerPrice=item.customer_price_kobo===null||item.customer_price_kobo===undefined||item.customer_price_kobo===""?null:Number(item.customer_price_kobo);price.textContent=customerPrice===null||!Number.isFinite(customerPrice)?"FAME price being prepared":"FAME price: ₦"+(customerPrice/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
     card.append(net,amount,name,price);
     grid.appendChild(card);
    });
