@@ -2162,16 +2162,36 @@ export default {
         if (vendor < Number(current.supplier_price_kobo)) {
           return jsonError("Vendor price cannot be below the current VTUAgent supplier cost.", 409);
         }
-        await env.DB.prepare(
+        const updateResult = await env.DB.prepare(
           "UPDATE fame_data_plan_prices SET vendor_price_kobo = ?, customer_price_kobo = ?, updated_at = CURRENT_TIMESTAMP WHERE plan_id = ? AND is_active = 1"
         ).bind(vendor, customer, planId).run();
-        await auditInsert(env, admin.id, "data_plan_price_updated", "data_plan", planId, {
-          vendorPriceKobo: vendor,
-          customerPriceKobo: customer
-        }).run();
+        if (Number(updateResult?.meta?.changes || 0) < 1) {
+          return jsonError("The selected data plan was not updated. Refresh the supplier plans and try again.", 409);
+        }
+        // Confirm the values persisted before reporting success to the admin.
+        const saved = await env.DB.prepare(
+          "SELECT vendor_price_kobo, customer_price_kobo FROM fame_data_plan_prices WHERE plan_id = ? AND is_active = 1 LIMIT 1"
+        ).bind(planId).first();
+        if (!saved || Number(saved.vendor_price_kobo) !== vendor || Number(saved.customer_price_kobo) !== customer) {
+          return jsonError("FAME could not confirm that both prices were saved. Please retry this plan.", 500);
+        }
+        // Audit logging must not turn a successful, verified price save into a false failure.
+        try {
+          await auditInsert(env, admin.id, "data_plan_price_updated", "data_plan", planId, {
+            vendorPriceKobo: vendor,
+            customerPriceKobo: customer
+          }).run();
+        } catch (auditError) {
+          console.error("FAME data price audit log failed after verified save:", auditError);
+        }
         return Response.json({
           success: true,
-          message: "FAME data prices saved. Supplier cost was not changed."
+          message: "FAME data prices saved and verified. Supplier cost was not changed.",
+          saved: {
+            planId,
+            vendorPriceKobo: Number(saved.vendor_price_kobo),
+            customerPriceKobo: Number(saved.customer_price_kobo)
+          }
         }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME data pricing save:", error);
