@@ -2186,13 +2186,13 @@ async function loadFameAirtimeCatalog(){
 }
 async function loadFameAirtimePrices(){
   const message=document.getElementById("fameAirtimePricesMessage"),container=document.getElementById("fameAirtimePrices");
-  message.textContent="Loading FAME airtime prices...";container.replaceChildren();
+  message.textContent="Loading FAME airtime prices...";container.replaceChildren();container.style.cssText="display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;padding:14px!important;background:#292929!important;border:1px solid #343434!important;border-radius:20px!important;";
   try{
     const result=await apiRequest("/api/marketplace/airtime-prices"),prices=Array.isArray(result.prices)?result.prices:[];
     if(!prices.length){message.textContent="FAME airtime prices are being prepared. Please check again soon.";return}
     message.textContent=prices.length+" airtime options available.";
     prices.forEach(item=>{
-      const card=document.createElement("article");card.className="fame-price-card";
+      const card=document.createElement("article");card.className="fame-price-card";card.style.cssText="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-width:0!important;min-height:170px!important;margin:0!important;padding:12px 6px!important;text-align:center!important;background:#171717!important;border:1px solid #242424!important;border-radius:13px!important;box-sizing:border-box!important;overflow-wrap:anywhere!important;";
       const network=document.createElement("div");network.className="fame-price-network";network.textContent=String(item.network||"").toUpperCase()==="ETISALAT"?"9MOBILE":String(item.network||"").toUpperCase();
       const amount=document.createElement("div");amount.className="fame-price-size";amount.textContent="₦"+Number(item.amount_naira).toLocaleString("en-NG");
       const name=document.createElement("div");name.className="fame-price-name";name.textContent="Airtime top-up";
@@ -2205,14 +2205,14 @@ async function loadFameAirtimePrices(){
 async function loadFameCablePrices(){
   const message=document.getElementById("fameCablePricesMessage");
   const container=document.getElementById("fameCablePrices");
-  message.textContent="Loading FAME cable TV prices...";container.replaceChildren();
+  message.textContent="Loading FAME cable TV prices...";container.replaceChildren();container.style.cssText="display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;padding:14px!important;background:#292929!important;border:1px solid #343434!important;border-radius:20px!important;";
   try{
     const result=await apiRequest("/api/marketplace/cable-prices");
     const packages=Array.isArray(result.packages)?result.packages:[];
     if(!packages.length){message.textContent="FAME cable TV prices are being prepared. Please check again soon.";return}
     message.textContent=packages.length+" cable TV packages available. Purchases will be enabled after automatic fulfilment is ready.";
     packages.forEach(item=>{
-      const card=document.createElement("article");card.className="fame-price-card";
+      const card=document.createElement("article");card.className="fame-price-card";card.style.cssText="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-width:0!important;min-height:170px!important;margin:0!important;padding:12px 6px!important;text-align:center!important;background:#171717!important;border:1px solid #242424!important;border-radius:13px!important;box-sizing:border-box!important;overflow-wrap:anywhere!important;";
       const provider=document.createElement("div");provider.className="fame-price-network";provider.textContent=String(item.provider||"").toUpperCase();
       const name=document.createElement("div");name.className="fame-price-size fame-cable-name";name.textContent=item.package_name||"Cable TV package";
       const type=document.createElement("div");type.className="fame-price-name";type.textContent="Cable TV subscription";
