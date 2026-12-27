@@ -3670,11 +3670,11 @@ export default {
         return Response.json({
           success: true,
           configured: Boolean(savedUrl),
-          matchesFame: Boolean(savedUrl && savedUrl.replace(/\\/$/, "") === expectedUrl.replace(/\\/$/, "")),
+          matchesFame: Boolean(savedUrl && savedUrl.replace(/\/$/, "") === expectedUrl.replace(/\/$/, "")),
           savedUrl: savedUrl || null,
           expectedUrl,
           message: savedUrl
-            ? (savedUrl.replace(/\\/$/, "") === expectedUrl.replace(/\\/$/, "")
+            ? (savedUrl.replace(/\/$/, "") === expectedUrl.replace(/\\/$/, "")
                 ? "The saved VTUAgent webhook URL matches FAME."
                 : "VTUAgent has a saved webhook URL, but it does not match FAME.")
             : "VTUAgent did not return a saved webhook URL."
