@@ -3111,6 +3111,24 @@ showCustomerPage(customerPage);
 window.addEventListener("popstate", () => {
   showCustomerPage(new URLSearchParams(location.search).get("page") || "overview");
 });
+// Keep all dashboard navigation inside the current page and reveal the selected section.
+document.addEventListener("click", function(event) {
+  const link = event.target.closest('a[href^="?page="]');
+  if (!link) return;
+  const url = new URL(link.getAttribute("href"), window.location.href);
+  const page = url.searchParams.get("page");
+  if (!page) return;
+  event.preventDefault();
+  const next = window.location.pathname + "?page=" + encodeURIComponent(page);
+  if (window.location.search !== "?page=" + encodeURIComponent(page)) history.pushState({page}, "", next);
+  try {
+    showCustomerPage(page);
+    closeCustomerMenu();
+  } catch (error) {
+    window.location.href = next;
+  }
+});
+
 
 
 
