@@ -1195,6 +1195,7 @@ async function apiRequest(url, options = {}) {
   const response = await fetch(url, {
     credentials:"same-origin",
     cache:"no-store",
+    signal: AbortSignal.timeout(20000),
     ...options,
     headers:{
       "Content-Type":"application/json",
