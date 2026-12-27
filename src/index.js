@@ -2103,7 +2103,7 @@ export default {
       try {
         const user=await getSessionUser(request,env);
         if (!user||!["customer","vendor"].includes(user.account_type)) return jsonError("Please sign in to view FAME airtime prices.",403);
-        const rows=await env.DB.prepare("SELECT network,amount_naira,vendor_price_kobo,customer_price_kobo FROM fame_airtime_prices WHERE is_active=1 AND vendor_price_kobo IS NOT NULL AND customer_price_kobo IS NOT NULL ORDER BY CASE network WHEN 'mtn' THEN 1 WHEN 'airtel' THEN 2 WHEN 'glo' THEN 3 ELSE 4 END,amount_naira").all();
+        const rows=await env.DB.prepare("SELECT network,amount_naira,vendor_price_kobo,customer_price_kobo FROM fame_airtime_prices WHERE is_active=1 ORDER BY CASE network WHEN 'mtn' THEN 1 WHEN 'airtel' THEN 2 WHEN 'glo' THEN 3 ELSE 4 END,amount_naira").all();
         return Response.json({success:true,prices:rows.results},{headers:privateHeaders()});
       } catch(error) { console.error("FAME marketplace airtime prices:",error); return jsonError("Unable to load FAME airtime prices.",500); }
     }
