@@ -6375,6 +6375,25 @@ export default {
         return jsonError("Unable to load platform statistics.", 500);
       }
     }
+    // ADMINISTRATOR DIRECTORY — READ ONLY UNTIL PLATFORM OWNER IS SAFELY IDENTIFIED
+    if (path === "/api/admin/administrators" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        const result = await env.DB.prepare(`
+          SELECT id, full_name, email, phone, country, status, created_at
+          FROM users
+          WHERE account_type = 'admin'
+          ORDER BY created_at ASC
+          LIMIT 100
+        `).all();
+        return Response.json({ success: true, total: result.results.length, administrators: result.results },
+          { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME administrator directory error:", error);
+        return jsonError("Unable to retrieve administrator accounts.", 500);
+      }
+    }
+
     // ADMIN CUSTOMERS
     if (path === "/api/admin/customers" && method === "GET") {
       try {
