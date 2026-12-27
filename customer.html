@@ -3142,6 +3142,31 @@ await loadRechargePinOrders();
 initializeDashboard();
 </script>
 
+<script>
+(function(){
+  var pageMap = {"bank":"bankHomeSection","overview":"overviewSection","wallet":"walletSection","financial-hub":"financialHubSection","cashback":"cashbackSection","referrals":"referralsSection","services":"servicesSection","marketplace":"marketplaceSection","electricity":"electricitySection","cable-tv":"cableTvSection","exam-pins":"examPinsSection","recharge-pins":"rechargePinsSection","gift-cards":"giftCardsSection","airtime-to-cash":"airtimeToCashSection","pos-agents":"posAgentsSection","travel":"travelSection","airtime":"fameDataPricesSection","data-prices":"famePricingSection","orders":"ordersSection","transactions":"transactionsSection","notifications":"notificationsSection","support":"supportSection"};
+  var nav = document.getElementById("customerNav");
+  var menuButton = document.getElementById("menuToggle");
+  var page = new URLSearchParams(window.location.search).get("page") || "bank";
+  var targetId = pageMap[page] || pageMap.overview || pageMap.bank;
+  document.querySelectorAll("section[id]").forEach(function(section){
+    var visible = section.id === targetId;
+    section.hidden = !visible;
+    section.style.setProperty("display", visible ? "block" : "none", "important");
+  });
+  if(nav && menuButton){
+    menuButton.removeAttribute("onclick");
+    menuButton.addEventListener("click", function(){
+      var open = nav.classList.toggle("open");
+      menuButton.setAttribute("aria-expanded", String(open));
+      menuButton.textContent = open ? "Close Menu" : "Menu";
+    });
+    nav.querySelectorAll('a[href^="?page="]').forEach(function(link){
+      link.addEventListener("click", function(){ nav.classList.remove("open"); });
+    });
+  }
+})();
+</script>
 <script src="/fame-theme.js" defer></script>
 
 
