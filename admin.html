@@ -172,6 +172,7 @@ th,td{padding:14px 12px;line-height:1.5}
     <button data-section="tickets">Support Tickets</button>
     <button data-section="audit">Audit Logs</button>
     <button data-section="billamCatalogue">Billam Catalogue</button>
+    <button data-section="adminManagement">Admin Management</button>
     <button data-section="settings">Settings</button>
   </nav>
 
@@ -774,6 +775,21 @@ th,td{padding:14px 12px;line-height:1.5}
     </div>
   </section>
 
+  <section id="adminManagement" class="section">
+    <div class="panel">
+      <h2>Administrator Accounts</h2>
+      <p class="muted">Read-only directory of FAME administrator accounts. Account activation controls and new administrator creation remain locked until the original Platform Owner is securely identified and protected.</p>
+      <div class="toolbar"><button type="button" onclick="loadAdministrators()">Refresh Administrator List</button></div>
+      <p id="administratorDirectoryMessage" class="muted" role="status">Open this page and refresh to retrieve administrator accounts.</p>
+      <div class="table-wrap">
+        <table id="administratorDirectoryTable">
+          <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Country</th><th>Status</th><th>Created</th><th>Account Protection</th></tr></thead>
+          <tbody><tr><td colspan="7">Not checked yet.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <section id="settings" class="section">
     <div class="panel">
       <h2>Platform Settings</h2>
@@ -923,6 +939,7 @@ function nav(section, updateUrl=true){
     platformWallet:loadPlatformWallet,
     tickets:loadTickets,
     audit:loadAuditLogs,
+    adminManagement:loadAdministrators,
     settings:()=>{databaseTest();loadPaymentConfig();}
   };
   if(loaders[section]) loaders[section]();
@@ -943,6 +960,23 @@ window.addEventListener("popstate", () => {
   const pageButton = document.querySelector('#navigation button[data-section="' + CSS.escape(page) + '"]');
   if (pageButton) nav(page, false);
 });
+
+async function loadAdministrators(){
+  const message=$("administratorDirectoryMessage");
+  if(message) message.textContent="Loading administrator accounts...";
+  try{
+    const data=await api("/api/admin/administrators");
+    const rows=(data.administrators||[]).map(admin=>`
+      <tr><td>${esc(admin.full_name)}</td><td>${esc(admin.email)}</td><td>${esc(admin.phone)}</td>
+      <td>${esc(admin.country)}</td><td>${statusBadge(admin.status)}</td><td>${date(admin.created_at)}</td>
+      <td>${Number(data.total)===1?"Only administrator currently listed":"Owner protection pending"}</td></tr>`).join("");
+    setRows("administratorDirectoryTable",rows);
+    if(message) message.textContent=`Loaded ${Number(data.total||0)} administrator account(s). This page is read-only; no account status was changed.`;
+  }catch(error){
+    if(message) message.textContent=error.message||"Unable to load administrator accounts.";
+    setRows("administratorDirectoryTable",'<tr><td colspan="7">Administrator list could not be loaded.</td></tr>');
+  }
+}
 
 async function loadReferrals(){
   const message=$("referralAdminMessage");
