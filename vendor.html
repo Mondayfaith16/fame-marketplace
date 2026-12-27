@@ -385,6 +385,19 @@ main{padding-top:28px}
  #fameDataPrices .fame-data-plan-price,#fameAirtimeCatalog .fame-data-plan-price{font-size:12px!important}
 }
 
+
+/* OPay-inspired cards for the FAME Airtime and service price lists. */
+#fameAirtimePrices.fame-price-grid,#fameCablePrices.fame-price-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;min-width:0!important;background:#292929!important;border:1px solid #343434!important;border-radius:20px!important;padding:14px!important;box-sizing:border-box!important;overflow:hidden!important}
+#fameAirtimePrices .fame-price-card,#fameCablePrices .fame-price-card{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-width:0!important;min-height:180px!important;margin:0!important;padding:14px 7px!important;text-align:center!important;background:#171717!important;border:1px solid #242424!important;border-radius:13px!important;box-sizing:border-box!important;overflow-wrap:anywhere!important}
+.fame-price-network{font-size:10px!important;letter-spacing:.8px!important;color:#aaa!important;font-weight:700!important;margin-bottom:8px!important}
+.fame-price-size{font-size:19px!important;line-height:1.2!important;color:#f5f5f5!important;font-weight:800!important;overflow-wrap:anywhere!important}
+.fame-price-name{font-size:12px!important;line-height:1.35!important;color:#c8c8c8!important;margin:8px 0!important}
+.fame-price-value{font-size:14px!important;line-height:1.35!important;color:#36c99a!important;font-weight:800!important;overflow-wrap:anywhere!important}
+.fame-price-secondary{font-size:11px!important;line-height:1.35!important;color:#dedede!important;margin-top:6px!important;overflow-wrap:anywhere!important}
+.fame-price-note{font-size:10px!important;line-height:1.3!important;color:#aaa!important;margin-top:6px!important;overflow-wrap:anywhere!important}
+.fame-cable-name{font-size:15px!important}
+@media(max-width:380px){#fameAirtimePrices.fame-price-grid,#fameCablePrices.fame-price-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important;padding:10px!important}#fameAirtimePrices .fame-price-card,#fameCablePrices .fame-price-card{min-height:170px!important;padding:12px 4px!important}.fame-price-size{font-size:16px!important}.fame-price-value{font-size:12px!important}.fame-price-name,.fame-price-secondary{font-size:10px!important}}
+
 </style>
 </head>
 <body>
@@ -1217,18 +1230,19 @@ async function loadFameCablePrices(){
  const message=$("fameCablePricesMessage"),container=$("fameCablePrices");
  message.textContent="Loading FAME cable TV prices...";container.replaceChildren();
  try{
-  const data=await apiRequest("/api/marketplace/cable-prices");
-  const packages=Array.isArray(data.packages)?data.packages:[];
+  const data=await apiRequest("/api/marketplace/cable-prices"),packages=Array.isArray(data.packages)?data.packages:[];
   if(!packages.length){message.textContent="FAME cable TV prices are being prepared. Please check again soon.";return}
   message.textContent=packages.length+" cable TV packages available. Supplier wholesale prices are hidden.";
   packages.forEach(item=>{
    const vendor=Number(item.vendor_price_kobo||0),customer=Number(item.customer_price_kobo||0);
-   const card=document.createElement("div");card.className="product-card";
-   const title=document.createElement("h3");title.textContent=String(item.provider||"").toUpperCase()+" · "+(item.package_name||"Package");card.appendChild(title);
-   const buy=document.createElement("p");buy.textContent="Your FAME vendor price: "+formatKobo(vendor);card.appendChild(buy);
-   const sell=document.createElement("p");sell.textContent="Recommended customer price: "+formatKobo(customer);card.appendChild(sell);
-   const spread=document.createElement("p");spread.textContent="Potential difference: "+formatKobo(Math.max(0,customer-vendor))+" per sale, before your own costs.";card.appendChild(spread);
-   container.appendChild(card);
+   const card=document.createElement("article");card.className="fame-price-card";
+   const provider=document.createElement("div");provider.className="fame-price-network";provider.textContent=String(item.provider||"").toUpperCase();
+   const name=document.createElement("div");name.className="fame-price-size fame-cable-name";name.textContent=item.package_name||"Cable TV package";
+   const type=document.createElement("div");type.className="fame-price-name";type.textContent="Cable TV subscription";
+   const buy=document.createElement("div");buy.className="fame-price-value";buy.textContent="Your FAME price: "+formatKobo(vendor);
+   const sell=document.createElement("div");sell.className="fame-price-secondary";sell.textContent="Customer price: "+formatKobo(customer);
+   const spread=document.createElement("div");spread.className="fame-price-note";spread.textContent="Difference: "+formatKobo(Math.max(0,customer-vendor));
+   card.append(provider,name,type,buy,sell,spread);container.appendChild(card);
   });
  }catch(error){message.textContent=error.message||"Unable to load FAME cable TV prices."}
 }
@@ -1283,11 +1297,14 @@ async function loadFameAirtimePrices(){
   prices.forEach(item=>{
    const vendor=Number(item.vendor_price_kobo||0),customer=Number(item.customer_price_kobo||0);
    const network=String(item.network||"").toLowerCase()==="etisalat"?"9MOBILE":String(item.network||"").toUpperCase();
-   const card=document.createElement("div");card.className="product-card";
-   const title=document.createElement("h3");title.textContent=network+" · ₦"+Number(item.amount_naira).toLocaleString("en-NG")+" Airtime";card.appendChild(title);
-   const buy=document.createElement("p");buy.textContent="Your FAME vendor price: "+formatKobo(vendor);card.appendChild(buy);
-   const sell=document.createElement("p");sell.textContent="Recommended customer price: "+formatKobo(customer);card.appendChild(sell);
-   const spread=document.createElement("p");spread.textContent="Potential difference: "+formatKobo(Math.max(0,customer-vendor))+" per sale, before your own costs.";card.appendChild(spread);container.appendChild(card);
+   const card=document.createElement("article");card.className="fame-price-card";
+   const net=document.createElement("div");net.className="fame-price-network";net.textContent=network;
+   const amount=document.createElement("div");amount.className="fame-price-size";amount.textContent="₦"+Number(item.amount_naira).toLocaleString("en-NG");
+   const name=document.createElement("div");name.className="fame-price-name";name.textContent="Airtime top-up";
+   const buy=document.createElement("div");buy.className="fame-price-value";buy.textContent="Your FAME price: "+formatKobo(vendor);
+   const sell=document.createElement("div");sell.className="fame-price-secondary";sell.textContent="Customer price: "+formatKobo(customer);
+   const spread=document.createElement("div");spread.className="fame-price-note";spread.textContent="Difference: "+formatKobo(Math.max(0,customer-vendor));
+   card.append(net,amount,name,buy,sell,spread);container.appendChild(card);
   });
  }catch(error){message.textContent=error.message||"Unable to load FAME airtime prices."}
 }
