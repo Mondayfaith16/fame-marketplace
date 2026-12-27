@@ -1574,6 +1574,7 @@ const pages = {
  commissions:"commissionSection", referrals:"referralsSection", profile:"profileSection", api:"apiSection", notifications:"notificationsSection", support:"supportSection"
 };
 const target = pages[page] || pages.overview;
+if(page==="data-prices")loadFameDataPrices();
 if(page==="notifications")loadVendorNotifications();
 if(page==="support")loadVendorSupportTickets();
 if(page==="referrals")loadVendorReferrals();
