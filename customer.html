@@ -242,28 +242,28 @@ main>section{margin-bottom:28px}
 </header>
 
 <nav class="dashboard-nav" id="customerNav" aria-label="Customer dashboard navigation">
-  <a href="?page=bank">FAME Bank</a>
-  <a href="?page=overview">Marketplace Dashboard</a>
-  <a href="?page=wallet">My Wallet</a>
-  <a href="?page=financial-hub">FAME Financial Hub</a>
-  <a href="?page=cashback">My Cashback</a>
-  <a href="?page=referrals">Refer & Earn</a>
-  <a href="?page=services">Explore Services</a>
-  <a href="?page=marketplace">Available Services</a>
-  <a href="?page=electricity">Electricity Meter Check</a>
-  <a href="?page=cable-tv">Cable TV Verification</a>
-  <a href="?page=exam-pins">Exam PINs</a>
-  <a href="?page=recharge-pins">Recharge PIN Printing</a>
-  <a href="?page=gift-cards">Gift Cards</a>
-  <a href="?page=airtime-to-cash">Airtime-to-Cash</a>
-  <a href="?page=pos-agents">POS & Agent Services</a>
-  <a href="?page=travel">FAME Travel</a>
-  <a href="?page=airtime">Airtime</a>
-  <a href="?page=data-prices">FAME Pricing</a>
-  <a href="?page=orders">My Orders</a>
-  <a href="?page=transactions">Transactions</a>
-  <a href="?page=notifications">Notifications</a>
-  <a href="?page=support">Support</a>
+  <a href="?page=bank" onclick="return fameNavigateCustomer('bank')">FAME Bank</a>
+  <a href="?page=overview" onclick="return fameNavigateCustomer('overview')">Marketplace Dashboard</a>
+  <a href="?page=wallet" onclick="return fameNavigateCustomer('wallet')">My Wallet</a>
+  <a href="?page=financial-hub" onclick="return fameNavigateCustomer('financial-hub')">FAME Financial Hub</a>
+  <a href="?page=cashback" onclick="return fameNavigateCustomer('cashback')">My Cashback</a>
+  <a href="?page=referrals" onclick="return fameNavigateCustomer('referrals')">Refer & Earn</a>
+  <a href="?page=services" onclick="return fameNavigateCustomer('services')">Explore Services</a>
+  <a href="?page=marketplace" onclick="return fameNavigateCustomer('marketplace')">Available Services</a>
+  <a href="?page=electricity" onclick="return fameNavigateCustomer('electricity')">Electricity Meter Check</a>
+  <a href="?page=cable-tv" onclick="return fameNavigateCustomer('cable-tv')">Cable TV Verification</a>
+  <a href="?page=exam-pins" onclick="return fameNavigateCustomer('exam-pins')">Exam PINs</a>
+  <a href="?page=recharge-pins" onclick="return fameNavigateCustomer('recharge-pins')">Recharge PIN Printing</a>
+  <a href="?page=gift-cards" onclick="return fameNavigateCustomer('gift-cards')">Gift Cards</a>
+  <a href="?page=airtime-to-cash" onclick="return fameNavigateCustomer('airtime-to-cash')">Airtime-to-Cash</a>
+  <a href="?page=pos-agents" onclick="return fameNavigateCustomer('pos-agents')">POS & Agent Services</a>
+  <a href="?page=travel" onclick="return fameNavigateCustomer('travel')">FAME Travel</a>
+  <a href="?page=airtime" onclick="return fameNavigateCustomer('airtime')">Airtime</a>
+  <a href="?page=data-prices" onclick="return fameNavigateCustomer('data-prices')">FAME Pricing</a>
+  <a href="?page=orders" onclick="return fameNavigateCustomer('orders')">My Orders</a>
+  <a href="?page=transactions" onclick="return fameNavigateCustomer('transactions')">Transactions</a>
+  <a href="?page=notifications" onclick="return fameNavigateCustomer('notifications')">Notifications</a>
+  <a href="?page=support" onclick="return fameNavigateCustomer('support')">Support</a>
 </nav>
 
 <main>
@@ -1066,6 +1066,18 @@ function closeCustomerMenu() {
   button.setAttribute("aria-expanded", "false");
   button.textContent = "Menu";
 }
+
+function fameNavigateCustomer(page) {
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set("page", page);
+    history.pushState({page}, "", url.pathname + url.search);
+    showCustomerPage(page);
+    closeCustomerMenu();
+  } catch (error) { window.location.href = "?page=" + encodeURIComponent(page); }
+  return false;
+}
+
 
 const marketplace = document.getElementById("marketplace");
 const marketplaceMessage = document.getElementById("marketplaceMessage");
