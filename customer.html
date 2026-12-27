@@ -237,7 +237,7 @@ main>section{margin-bottom:28px}
   </div>
   <div class="header-actions">
     <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="customerNav" onclick="toggleCustomerMenu()">Menu</button>
-    <button class="signout" id="signOutButton">Sign Out</button>
+    <button class="signout" id="signOutButton" type="button" onclick="signOutCustomer()">Sign Out</button>
   </div>
 </header>
 
@@ -2982,21 +2982,32 @@ async function verifyReturnedPayment() {
   }
 }
 
-document.getElementById("signOutButton").addEventListener("click", async function() {
-  const button = this;
+async function signOutCustomer() {
+  const button = document.getElementById("signOutButton");
+  if (!button || button.disabled) return;
   button.disabled = true;
   button.textContent = "Signing Out...";
 
   try {
-    await fetch("/api/logout", {
-      method:"POST",
-      credentials:"same-origin",
-      cache:"no-store"
+    const response = await fetch("/api/logout", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
     });
-  } finally {
-    window.location.href = "/login.html";
+    let result = {};
+    try { result = await response.json(); } catch (_) {}
+    if (!response.ok || result.success !== true) {
+      throw new Error(result.message || "FAME could not end your session. Please try again.");
+    }
+    window.location.replace("/login.html?logged_out=1");
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = "Sign Out";
+    alert(error.message || "Unable to sign out. Please check your connection and try again.");
   }
-});
+}
 
 function supportStatusLabel(status) {
   const labels = {
