@@ -735,6 +735,7 @@ async function apiRequest(url,options={}){
 const response=await fetch(url,{
 credentials:"same-origin",
 cache:"no-store",
+signal:AbortSignal.timeout(20000),
 ...options,
 headers:{"Content-Type":"application/json",...(options.headers||{})}
 });
@@ -1652,14 +1653,17 @@ async function loadVendorCommissions(){
 }
 
 async function initializeDashboard(){
+  // Start the three price catalogues immediately; profile/bank requests must not block them.
+  const priceLoads = Promise.allSettled([
+    loadFameAirtimePrices(),
+    loadFameDataPrices(),
+    loadFameCablePrices()
+  ]);
 await loadProfile();
 await loadNigerianBanks();
 await Promise.all([
 loadSummary(),
 loadProducts(),
-  loadFameAirtimePrices(),
-  loadFameDataPrices(),
-  loadFameCablePrices(),
   loadElectricityProviders(),
 loadOrders(),
 loadVendorWallet(),
@@ -1667,6 +1671,7 @@ loadVendorTransactions(),
 loadVendorCommissions(),
 loadVendorApiKeys()
 ]);
+await priceLoads;
 }
 
 initializeDashboard();
