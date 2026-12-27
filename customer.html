@@ -2274,9 +2274,9 @@ function renderFameDataCatalog(plans,message,container){
    const section=document.createElement("section");section.className="fame-data-group";
    const heading=document.createElement("h3");heading.textContent=(state.network==="all"?"":state.network.toUpperCase()+" ")+cat;
    const count=document.createElement("span");count.className="fame-data-group-count";count.textContent=grouped[cat].length+" plans";heading.appendChild(count);
-   const grid=document.createElement("div");grid.className="fame-data-plan-grid";
+   const grid=document.createElement("div");grid.className="fame-data-plan-grid";grid.style.cssText="display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;min-width:0!important;align-items:stretch!important;";
    grouped[cat].forEach(plan=>{
-    const card=document.createElement("article");card.className="fame-data-plan";
+    const card=document.createElement("article");card.className="fame-data-plan";card.style.cssText="display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;gap:6px!important;min-width:0!important;min-height:116px!important;padding:10px 6px!important;box-sizing:border-box!important;background:#171717!important;border:1px solid #393939!important;border-radius:14px!important;color:#fff!important;text-align:center!important;overflow-wrap:anywhere!important;";
     const net=document.createElement("div");net.className="fame-data-plan-network";net.textContent=fameDataNetworkName(plan.network).toUpperCase();card.appendChild(net);
     const size=document.createElement("div");size.className="fame-data-plan-size";const match=String(plan.plan_name||"").match(/^\s*(\d+(?:\.\d+)?\s?(?:MB|GB|TB))/i);size.textContent=match?match[1].replace(/\s+/g,""):"Data";card.appendChild(size);
     const name=document.createElement("div");name.className="fame-data-plan-name";name.textContent=plan.plan_name||"Data bundle";card.appendChild(name);
