@@ -740,7 +740,7 @@ main>section{margin-bottom:28px}
     <p class="notice">Enquiries are sent to FAME for review only. This does not search live availability, reserve a ticket or room, or collect payment. Do not enter passport numbers or payment details here.</p><h3>My Travel Enquiries</h3><div id="travelRequestsMessage" class="notice" role="status">Loading your travel enquiries...</div><div id="travelRequestsList" class="marketplace"></div>
   </section>
 
-  <section class="panel" id="fameDataPricesSection" hidden>
+  <section class="panel" id="airtimeSection" hidden>
     
     <div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · AIRTIME</div><h2>Choose your airtime top-up</h2><p>Filter by network or search for an airtime amount. Approved customer prices are shown below.</p></div>
     <div id="fameAirtimeCatalogControls"></div><div id="fameAirtimeCatalogMessage" class="notice" role="status">Loading airtime prices...</div><div id="fameAirtimeCatalog" class="marketplace fame-airtime-catalog-results"></div>
@@ -3292,7 +3292,7 @@ function showCustomerPage(page) {
     bank:"bankHomeSection", overview:"overviewSection", wallet:"walletSection", "financial-hub":"financialHubSection", cashback:"cashbackSection", referrals:"referralsSection",
     services:"servicesSection", marketplace:"marketplaceSection", electricity:"electricitySection",
     "cable-tv":"cableTvSection", "exam-pins":"examPinsSection", "recharge-pins":"rechargePinsSection",
-    "gift-cards":"giftCardsSection", "airtime-to-cash":"airtimeToCashSection", "pos-agents":"posAgentsSection", travel:"travelSection", data:"dataSection", airtime:"fameDataPricesSection", "data-prices":"famePricingSection",
+    "gift-cards":"giftCardsSection", "airtime-to-cash":"airtimeToCashSection", "pos-agents":"posAgentsSection", travel:"travelSection", data:"dataSection", airtime:"airtimeSection", "data-prices":"famePricingSection",
     orders:"ordersSection", transactions:"transactionsSection", notifications:"notificationsSection", support:"supportSection"
   };
   const target = pages[page] || pages.overview;
