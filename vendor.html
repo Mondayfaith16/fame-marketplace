@@ -1249,7 +1249,9 @@ async function loadFameCablePrices(){
 async function loadFameAirtimeCatalog(){
  const controls=$("fameAirtimeCatalogControls"),message=$("fameAirtimeCatalogMessage"),container=$("fameAirtimeCatalog");
  if(!controls||!message||!container)return;
- controls.replaceChildren();container.replaceChildren();message.textContent="Loading airtime prices...";
+ controls.replaceChildren();container.replaceChildren();
+ container.style.cssText="display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;padding:14px!important;background:#292929!important;border:1px solid #343434!important;border-radius:20px!important;overflow:hidden!important;";
+ message.textContent="Loading airtime prices...";
  try{
   const data=await apiRequest("/api/marketplace/airtime-prices"),prices=Array.isArray(data.prices)?data.prices:[];
   if(!prices.length){message.textContent="FAME airtime prices are being prepared. Please check again soon.";return}
@@ -1271,17 +1273,17 @@ async function loadFameAirtimeCatalog(){
    message.className="notice fame-pricing-resultline";message.textContent=filtered.length+" airtime options";
    container.replaceChildren();
    if(!filtered.length){const empty=document.createElement("div");empty.className="fame-data-empty";empty.textContent="No airtime options match your search.";container.appendChild(empty);return}
-   const grid=document.createElement("div");grid.className="fame-data-plan-grid";grid.style.cssText="display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;min-width:0!important;align-items:stretch!important;";grid.style.cssText="display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;min-width:0!important;";grid.style.cssText="display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;min-width:0!important;align-items:stretch!important;";
+   const grid=document.createElement("div");grid.className="fame-data-plan-grid";grid.style.cssText="display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;min-width:0!important;align-items:stretch!important;";
    filtered.forEach(item=>{
-    const vendor=Number(item.vendor_price_kobo||0),customer=Number(item.customer_price_kobo||0);
-    const card=document.createElement("article");card.className="fame-data-plan";card.style.cssText="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:7px!important;text-align:center!important;background:#171717!important;color:#f4f1f7!important;border:1px solid #242424!important;border-radius:13px!important;padding:13px 6px!important;min-width:0!important;min-height:170px!important;margin:0!important;box-sizing:border-box!important;overflow-wrap:anywhere!important;box-shadow:none!important;";card.style.cssText="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;text-align:center!important;background:#171717!important;border:1px solid #242424!important;border-radius:13px!important;padding:13px 6px!important;min-width:0!important;min-height:170px!important;margin:0!important;box-sizing:border-box!important;overflow-wrap:anywhere!important;box-shadow:none!important;";card.style.cssText="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;text-align:center!important;background:#171717!important;border:1px solid #242424!important;border-radius:13px!important;padding:13px 6px!important;min-width:0!important;min-height:170px!important;margin:0!important;box-sizing:border-box!important;overflow-wrap:anywhere!important;box-shadow:none!important;";
+    const card=document.createElement("article");card.className="fame-data-plan";card.style.cssText="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:9px!important;text-align:center!important;background:#171717!important;color:#f4f1f7!important;border:1px solid #242424!important;border-radius:18px!important;padding:15px 7px!important;min-width:0!important;min-height:190px!important;margin:0!important;box-sizing:border-box!important;overflow-wrap:anywhere!important;box-shadow:none!important;";
     const net=document.createElement("div");net.className="fame-data-plan-network";net.textContent=networkName(item.network).toUpperCase();
     const amount=document.createElement("div");amount.className="fame-data-plan-size";amount.textContent="₦"+Number(item.amount_naira).toLocaleString("en-NG");
     const name=document.createElement("div");name.className="fame-data-plan-name";name.textContent="Airtime top-up";
-    const buy=document.createElement("div");buy.className="fame-data-plan-price";buy.textContent="Vendor: "+formatKobo(vendor);
-    const sell=document.createElement("p");sell.textContent="Customer: "+formatKobo(customer);
-    const spread=document.createElement("p");spread.textContent="Difference: "+formatKobo(Math.max(0,customer-vendor));
-    card.append(net,amount,name,buy,sell,spread);grid.appendChild(card);
+    const buy=document.createElement("div");buy.className="fame-data-plan-price";buy.style.cssText="color:#42d6a4!important;font-weight:800!important;";buy.textContent="Your FAME price: "+formatKobo(Number(item.vendor_price_kobo||0));
+    const sell=document.createElement("div");sell.className="fame-data-plan-price";sell.style.cssText="color:#bca4d8!important;font-size:12px!important;";sell.textContent="Customer price: "+formatKobo(Number(item.customer_price_kobo||0));
+    const spread=document.createElement("div");spread.className="fame-data-plan-name";spread.textContent="Difference: "+formatKobo(Math.max(0,Number(item.customer_price_kobo||0)-Number(item.vendor_price_kobo||0)));
+    card.append(net,amount,name,buy,sell,spread);
+    grid.appendChild(card);
    });
    container.appendChild(grid);
   }
