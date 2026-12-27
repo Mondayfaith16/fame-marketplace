@@ -653,6 +653,10 @@ main{padding-top:28px}
 
 <div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · VENDOR AIRTIME</div><h2>Browse airtime denominations</h2><p>Filter by network or search for an amount. Compare your FAME vendor buying price with the approved customer price.</p></div>
 <div id="fameAirtimeCatalogControls"></div><div id="fameAirtimeCatalogMessage" class="message" role="status">Loading airtime prices...</div><div id="fameAirtimeCatalog" class="marketplace fame-airtime-catalog-results"></div>
+</section>
+<section class="section panel" id="famePricingSection" hidden>
+<h2>FAME Pricing</h2>
+<p>Browse approved vendor buying prices and customer selling prices for airtime and cable TV. Data bundles remain on the separate Data page.</p>
 <div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · VENDOR SERVICE PRICES</div><h2>Airtime and cable TV prices</h2><p>View approved vendor buying prices and customer selling prices. Data bundles are listed separately on the Data page.</p></div>
 <h2>FAME Airtime Price List</h2>
 <p>Compare your FAME vendor buying price with the approved customer selling price for each airtime amount.</p>
@@ -662,7 +666,9 @@ main{padding-top:28px}
 <p>Compare your FAME vendor price with the approved customer selling price for each bouquet.</p>
 <div id="fameCablePricesMessage" class="message" role="status">Loading cable TV prices...</div>
 <div id="fameCablePrices" class="fame-price-grid"></div>
+
 </section>
+
 <section class="section panel" id="profileSection" hidden>
 <h2>Business Profile</h2>
 <p>Manage the information associated with your vendor account.</p>
@@ -1654,13 +1660,14 @@ const pages = {
  overview:"overviewSection", services:"servicesSection", electricity:"electricitySection",
  "cable-tv":"cableTvSection", "exam-pins":"vendorExamPinsSection",
  "recharge-pins":"vendorRechargePinsSection", "gift-cards":"vendorGiftCardsSection",
- travel:"vendorTravelSection", "airtime-to-cash":"vendorAirtimeCashSection", "airtime":"fameDataPricesSection", "pos-agents":"vendorPosAgentsSection", "data":"vendorDataSection", "data-prices":"fameDataPricesSection",
+ travel:"vendorTravelSection", "airtime-to-cash":"vendorAirtimeCashSection", "airtime":"fameDataPricesSection", "pos-agents":"vendorPosAgentsSection", "data":"vendorDataSection", "data-prices":"famePricingSection",
  orders:"ordersSection", transactions:"transactionsSection", wallet:"walletSection",
  commissions:"commissionSection", referrals:"referralsSection", profile:"profileSection", api:"apiSection", notifications:"notificationsSection", support:"supportSection"
 };
 const target = pages[page] || pages.overview;
 if(page==="data")loadFameDataPrices();
 if(page==="airtime")loadFameAirtimeCatalog();
+if(page==="data-prices"){loadFameAirtimePrices();loadFameCablePrices();}
 if(page==="notifications")loadVendorNotifications();
 if(page==="support")loadVendorSupportTickets();
 if(page==="referrals")loadVendorReferrals();
