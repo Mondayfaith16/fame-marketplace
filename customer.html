@@ -3144,7 +3144,7 @@ function showCustomerPage(page) {
     bank:"bankHomeSection", overview:"overviewSection", wallet:"walletSection", "financial-hub":"financialHubSection", cashback:"cashbackSection", referrals:"referralsSection",
     services:"servicesSection", marketplace:"marketplaceSection", electricity:"electricitySection",
     "cable-tv":"cableTvSection", "exam-pins":"examPinsSection", "recharge-pins":"rechargePinsSection",
-    "gift-cards":"giftCardsSection", "airtime-to-cash":"airtimeToCashSection", "pos-agents":"posAgentsSection", travel:"travelSection", data:"dataSection", airtime:"dataSection", "data-prices":"famePricingSection",
+    "gift-cards":"giftCardsSection", "airtime-to-cash":"airtimeToCashSection", "pos-agents":"posAgentsSection", travel:"travelSection", data:"dataSection", airtime:"fameDataPricesSection", "data-prices":"famePricingSection",
     orders:"ordersSection", transactions:"transactionsSection", notifications:"notificationsSection", support:"supportSection"
   };
   const target = pages[page] || pages.overview;
@@ -3217,7 +3217,7 @@ initializeDashboard();
 
 <script>
 (function(){
-  var pageMap = {"bank":"bankHomeSection","overview":"overviewSection","wallet":"walletSection","financial-hub":"financialHubSection","cashback":"cashbackSection","referrals":"referralsSection","services":"servicesSection","marketplace":"marketplaceSection","electricity":"electricitySection","cable-tv":"cableTvSection","exam-pins":"examPinsSection","recharge-pins":"rechargePinsSection","gift-cards":"giftCardsSection","airtime-to-cash":"airtimeToCashSection","pos-agents":"posAgentsSection","travel":"travelSection","data":"dataSection","airtime":"dataSection","data-prices":"famePricingSection","orders":"ordersSection","transactions":"transactionsSection","notifications":"notificationsSection","support":"supportSection"};
+  var pageMap = {"bank":"bankHomeSection","overview":"overviewSection","wallet":"walletSection","financial-hub":"financialHubSection","cashback":"cashbackSection","referrals":"referralsSection","services":"servicesSection","marketplace":"marketplaceSection","electricity":"electricitySection","cable-tv":"cableTvSection","exam-pins":"examPinsSection","recharge-pins":"rechargePinsSection","gift-cards":"giftCardsSection","airtime-to-cash":"airtimeToCashSection","pos-agents":"posAgentsSection","travel":"travelSection","data":"dataSection","airtime":"fameDataPricesSection","data-prices":"famePricingSection","orders":"ordersSection","transactions":"transactionsSection","notifications":"notificationsSection","support":"supportSection"};
   var nav = document.getElementById("customerNav");
   var menuButton = document.getElementById("menuToggle");
   var page = new URLSearchParams(window.location.search).get("page") || "bank";
