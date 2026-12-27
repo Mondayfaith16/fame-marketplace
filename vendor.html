@@ -1868,12 +1868,14 @@ initializeDashboard();
 })();
 </script>
 <script>
-// FAME pricing safety net: run after dashboard scripts and DOM are ready.
+// FAME catalogue safety net: keep the Data catalogue on its own page.
 window.addEventListener("load", function(){
-  if (new URLSearchParams(window.location.search).get("page") !== "data-prices") return;
-  if (typeof loadFameDataPrices === "function") loadFameDataPrices();
-  if (typeof loadFameAirtimePrices === "function") loadFameAirtimePrices();
-  if (typeof loadFameCablePrices === "function") loadFameCablePrices();
+  const page = new URLSearchParams(window.location.search).get("page");
+  if (page === "data" && typeof loadFameDataPrices === "function") loadFameDataPrices();
+  if (page === "data-prices") {
+    if (typeof loadFameAirtimePrices === "function") loadFameAirtimePrices();
+    if (typeof loadFameCablePrices === "function") loadFameCablePrices();
+  }
 }, { once: true });
 </script>
 <script src="/fame-theme.js" defer></script>
