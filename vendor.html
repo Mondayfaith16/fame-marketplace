@@ -615,14 +615,17 @@ main{padding-top:28px}
   <a class="gold-btn" href="?page=data-prices" style="display:inline-block;text-decoration:none;margin-top:10px">View Data Catalogue &amp; Prices</a>
 </div>
 <p>FAME Pricing is the separate reference page for approved service prices. Open the data catalogue to compare vendor and customer prices.</p>
-</section>
-<section class="section panel" id="fameDataPricesSection" hidden>
-<div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · VENDOR CATALOGUE</div><h2>Explore data bundles and your FAME buying prices</h2><p>Choose a network, filter by bundle type or search by data size and duration. Your displayed vendor prices remain separate from customer selling prices.</p><span class="fame-pricing-live">Prices load from FAME's approved price list</span></div>
+
+<div class="fame-pricing-live">Prices load from FAME approved vendor prices.</div>
 <h2>Available Data Bundles</h2>
 <p>Compare the FAME vendor buying price with the approved customer price where available. Your own resale pricing can be set separately.</p>
 <div class="fame-data-catalog"><div id="fameDataCatalogControls"></div></div>
       <div id="fameDataPricesMessage" class="message" role="status">Loading FAME data prices...</div>
 <div id="fameDataPrices" class="fame-price-grid"></div>
+
+</section>
+<section class="section panel" id="fameDataPricesSection" hidden>
+<div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · VENDOR SERVICE PRICES</div><h2>Airtime and cable TV prices</h2><p>View approved vendor buying prices and customer selling prices. Data bundles are listed separately on the Data page.</p></div>
 <h2>FAME Airtime Price List</h2>
 <p>Compare your FAME vendor buying price with the approved customer selling price for each airtime amount.</p>
 <div id="fameAirtimePricesMessage" class="message" role="status">Loading airtime prices...</div>
@@ -1586,7 +1589,7 @@ const pages = {
  commissions:"commissionSection", referrals:"referralsSection", profile:"profileSection", api:"apiSection", notifications:"notificationsSection", support:"supportSection"
 };
 const target = pages[page] || pages.overview;
-if(page==="data-prices")loadFameDataPrices();
+if(page==="data")loadFameDataPrices();
 if(page==="notifications")loadVendorNotifications();
 if(page==="support")loadVendorSupportTickets();
 if(page==="referrals")loadVendorReferrals();
