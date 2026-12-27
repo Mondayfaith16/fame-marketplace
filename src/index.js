@@ -2111,6 +2111,50 @@ export default {
       } catch (error) { console.error("FAME public data price list error:", error); return jsonError("Unable to load FAME data prices.", 500); }
     }
 
+    if (path === "/api/admin/vtuagent/data-pricing/save" && method === "POST") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json().catch(() => ({}));
+        const planId = String(data.planId || "").trim();
+        const vendor = Number(data.vendorPriceKobo);
+        const customer = Number(data.customerPriceKobo);
+        if (!planId || planId.length > 160 ||
+            !Number.isSafeInteger(vendor) || !Number.isSafeInteger(customer) ||
+            vendor <= 0 || customer < vendor) {
+          return jsonError("Enter valid data prices. Customer price must be at least the vendor price.", 400);
+        }
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS fame_data_plan_prices (
+          plan_id TEXT PRIMARY KEY, network TEXT NOT NULL, plan_name TEXT NOT NULL,
+          supplier_price_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER,
+          customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1,
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )`).run();
+        const current = await env.DB.prepare(
+          "SELECT supplier_price_kobo FROM fame_data_plan_prices WHERE plan_id = ? AND is_active = 1 LIMIT 1"
+        ).bind(planId).first();
+        if (!current) return jsonError("Data plan not found. Refresh the supplier plans and try again.", 404);
+        if (vendor < Number(current.supplier_price_kobo)) {
+          return jsonError("Vendor price cannot be below the current VTUAgent supplier cost.", 409);
+        }
+        await env.DB.prepare(
+          "UPDATE fame_data_plan_prices SET vendor_price_kobo = ?, customer_price_kobo = ?, updated_at = CURRENT_TIMESTAMP WHERE plan_id = ? AND is_active = 1"
+        ).bind(vendor, customer, planId).run();
+        await auditInsert(env, admin.id, "data_plan_price_updated", "data_plan", planId, {
+          vendorPriceKobo: vendor,
+          customerPriceKobo: customer
+        }).run();
+        return Response.json({
+          success: true,
+          message: "FAME data prices saved. Supplier cost was not changed."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME data pricing save:", error);
+        return jsonError("Unable to save data prices.", 500);
+      }
+    }
+
     // FAME ELECTRICITY + CABLE TV: VTUAGENT READ/VERIFY INTEGRATION.
     // No purchase endpoints are exposed here; supplier wallet is not funded.
     if (path === "/api/admin/vtuagent/cable-pricing" && method === "GET") {
