@@ -623,6 +623,9 @@ main{padding-top:28px}
 
 </section>
 <section class="section panel" id="fameDataPricesSection" hidden>
+
+<div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · VENDOR AIRTIME</div><h2>Browse airtime denominations</h2><p>Filter by network or search for an amount. Compare your FAME vendor buying price with the approved customer price.</p></div>
+<div id="fameAirtimeCatalogControls"></div><div id="fameAirtimeCatalogMessage" class="message" role="status">Loading airtime prices...</div><div id="fameAirtimeCatalog" class="marketplace"></div>
 <div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · VENDOR SERVICE PRICES</div><h2>Airtime and cable TV prices</h2><p>View approved vendor buying prices and customer selling prices. Data bundles are listed separately on the Data page.</p></div>
 <h2>FAME Airtime Price List</h2>
 <p>Compare your FAME vendor buying price with the approved customer selling price for each airtime amount.</p>
@@ -1152,6 +1155,48 @@ async function loadFameCablePrices(){
   });
  }catch(error){message.textContent=error.message||"Unable to load FAME cable TV prices."}
 }
+async function loadFameAirtimeCatalog(){
+ const controls=$("fameAirtimeCatalogControls"),message=$("fameAirtimeCatalogMessage"),container=$("fameAirtimeCatalog");
+ if(!controls||!message||!container)return;
+ controls.replaceChildren();container.replaceChildren();message.textContent="Loading airtime prices...";
+ try{
+  const data=await apiRequest("/api/marketplace/airtime-prices"),prices=Array.isArray(data.prices)?data.prices:[];
+  if(!prices.length){message.textContent="FAME airtime prices are being prepared. Please check again soon.";return}
+  const networkName=v=>{const n=String(v||"").toLowerCase();return n==="etisalat"||n==="9mobile"?"9mobile":n};
+  const networks=["mtn","airtel","glo","9mobile"].filter(n=>prices.some(p=>networkName(p.network)===n));
+  const state={network:"all",search:""};
+  controls.className="fame-pricing-tools";
+  const tabs=document.createElement("div");tabs.className="fame-network-tabs";
+  const search=document.createElement("input");search.className="fame-data-search";search.type="search";search.placeholder="Search airtime, e.g. ₦500 or MTN";search.setAttribute("aria-label","Search airtime prices");
+  controls.append(tabs,search);
+  function draw(){
+   tabs.replaceChildren();
+   [["all","All",prices.length],...networks.map(n=>[n,n.toUpperCase(),prices.filter(p=>networkName(p.network)===n).length])].forEach(([key,label,count])=>{
+    const b=document.createElement("button");b.type="button";b.className=state.network===key?"active":"";b.setAttribute("aria-pressed",state.network===key?"true":"false");b.textContent=label;
+    const small=document.createElement("small");small.textContent=String(count);b.appendChild(small);b.addEventListener("click",()=>{state.network=key;draw()});tabs.appendChild(b);
+   });
+   const q=state.search.trim().toLowerCase();
+   const filtered=prices.filter(p=>(state.network==="all"||networkName(p.network)===state.network)&&(!q||(String(p.network||"")+" "+String(p.amount_naira||"")).toLowerCase().includes(q)));
+   message.className="notice fame-pricing-resultline";message.textContent=filtered.length+" airtime options";
+   container.replaceChildren();
+   if(!filtered.length){const empty=document.createElement("div");empty.className="fame-data-empty";empty.textContent="No airtime options match your search.";container.appendChild(empty);return}
+   const grid=document.createElement("div");grid.className="fame-data-plan-grid";
+   filtered.forEach(item=>{
+    const vendor=Number(item.vendor_price_kobo||0),customer=Number(item.customer_price_kobo||0);
+    const card=document.createElement("article");card.className="fame-data-plan";
+    const net=document.createElement("div");net.className="fame-data-plan-network";net.textContent=networkName(item.network).toUpperCase();
+    const amount=document.createElement("div");amount.className="fame-data-plan-size";amount.textContent="₦"+Number(item.amount_naira).toLocaleString("en-NG");
+    const name=document.createElement("div");name.className="fame-data-plan-name";name.textContent="Airtime top-up";
+    const buy=document.createElement("div");buy.className="fame-data-plan-price";buy.textContent="Vendor: "+formatKobo(vendor);
+    const sell=document.createElement("p");sell.textContent="Customer: "+formatKobo(customer);
+    const spread=document.createElement("p");spread.textContent="Difference: "+formatKobo(Math.max(0,customer-vendor));
+    card.append(net,amount,name,buy,sell,spread);grid.appendChild(card);
+   });
+   container.appendChild(grid);
+  }
+  search.addEventListener("input",()=>{state.search=search.value;draw()});draw();
+ }catch(error){message.textContent=error.message||"Unable to load FAME airtime prices."}
+}
 async function loadFameAirtimePrices(){
  const message=$("fameAirtimePricesMessage"),container=$("fameAirtimePrices");message.textContent="Loading FAME airtime prices...";container.replaceChildren();
  try{
@@ -1588,6 +1633,7 @@ const pages = {
 };
 const target = pages[page] || pages.overview;
 if(page==="data")loadFameDataPrices();
+if(page==="airtime")loadFameAirtimeCatalog();
 if(page==="notifications")loadVendorNotifications();
 if(page==="support")loadVendorSupportTickets();
 if(page==="referrals")loadVendorReferrals();
