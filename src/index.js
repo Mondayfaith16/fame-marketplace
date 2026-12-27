@@ -679,6 +679,20 @@ async function monitorVtuAgentDataPrices(env, scheduledTime) {
   return {checked:plans.length,changes:changes.length};
 }
 
+let fameFoundationInitPromise = null;
+async function ensureFamePlatformFoundations(env) {
+  if (!fameFoundationInitPromise) {
+    fameFoundationInitPromise = Promise.all([
+      ensureReferralTables(env),
+      ensureBankingFoundation(env)
+    ]).catch(error => {
+      fameFoundationInitPromise = null;
+      throw error;
+    });
+  }
+  await fameFoundationInitPromise;
+}
+
 export default {
   async scheduled(controller, env, ctx) {
     try {
@@ -690,8 +704,7 @@ export default {
   },
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (env.DB) await ensureReferralTables(env);
-    if (env.DB) await ensureBankingFoundation(env);
+    if (env.DB) await ensureFamePlatformFoundations(env);
     const path = url.pathname;
     const method = request.method;
 
