@@ -2007,7 +2007,7 @@ async function loadDirectVtuOrders(){
   }catch(error){container.textContent=error.message||"Unable to load Airtime and Data orders."}
 }
 
-async async function loadFameAirtimePrices(){
+async function loadFameAirtimePrices(){
   const message=document.getElementById("fameAirtimePricesMessage"),container=document.getElementById("fameAirtimePrices");
   message.textContent="Loading FAME airtime prices...";container.replaceChildren();
   try{
@@ -2024,7 +2024,7 @@ async async function loadFameAirtimePrices(){
     });
   }catch(error){message.textContent=error.message||"Unable to load FAME airtime prices."}
 }
-async async function loadFameCablePrices(){
+async function loadFameCablePrices(){
   const message=document.getElementById("fameCablePricesMessage");
   const container=document.getElementById("fameCablePrices");
   message.textContent="Loading FAME cable TV prices...";container.replaceChildren();
@@ -2107,7 +2107,7 @@ function renderFameDataCatalog(plans,message,container){
  search.addEventListener("input",()=>{state.search=search.value;draw()});
  draw();
 }
-async async function loadFameDataPrices(){
+async function loadFameDataPrices(){
  const message=document.getElementById("fameDataPricesMessage");
  const container=document.getElementById("fameDataPrices");
  message.textContent="Loading FAME data prices...";container.replaceChildren();
