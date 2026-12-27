@@ -275,6 +275,50 @@ main>section{margin-bottom:28px}
 #fameAirtimeCatalog .fame-data-plan-price{font-size:15px!important;line-height:1.35!important;font-weight:800!important;color:#36c99a!important}
 @media(max-width:380px){#fameAirtimeCatalog.fame-airtime-catalog-results{padding:10px!important}#fameAirtimeCatalog .fame-data-plan-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important}#fameAirtimeCatalog .fame-data-plan{padding:12px 4px!important;min-height:175px!important}#fameAirtimeCatalog .fame-data-plan-size{font-size:18px!important}#fameAirtimeCatalog .fame-data-plan-name{font-size:11px!important}#fameAirtimeCatalog .fame-data-plan-price{font-size:12px!important}}
 
+
+/* Shared OPay-style catalogue panels and three-card rows across Data, Airtime and FAME price lists. */
+#fameDataPrices.fame-data-catalog-results,
+#fameAirtimeCatalog.fame-airtime-catalog-results,
+#fameAirtimePrices.fame-price-grid,
+#fameCablePrices.fame-price-grid{
+ display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;
+ background:#292929!important;border:1px solid #343434!important;border-radius:20px!important;
+ padding:14px!important;box-sizing:border-box!important;overflow:hidden!important;
+}
+#fameDataPrices .fame-data-results{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important}
+#fameDataPrices .fame-data-group{display:block!important;width:100%!important;min-width:0!important}
+#fameDataPrices .fame-data-plan-grid,
+#fameAirtimeCatalog .fame-data-plan-grid,
+#fameAirtimePrices.fame-price-grid,
+#fameCablePrices.fame-price-grid{
+ display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ gap:9px!important;width:100%!important;max-width:100%!important;min-width:0!important;
+}
+#fameDataPrices .fame-data-plan,
+#fameAirtimeCatalog .fame-data-plan,
+#fameAirtimePrices .product-card,
+#fameCablePrices .product-card{
+ display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;
+ text-align:center!important;background:#171717!important;border:1px solid #292929!important;
+ border-radius:13px!important;padding:14px 7px!important;min-width:0!important;min-height:180px!important;
+ margin:0!important;box-sizing:border-box!important;overflow-wrap:anywhere!important;
+}
+#fameDataPrices .fame-data-plan-price,
+#fameAirtimeCatalog .fame-data-plan-price,
+#fameAirtimePrices .price-comparison-value,
+#fameCablePrices .price-comparison-value{color:#36c99a!important;font-weight:800!important}
+@media(max-width:380px){
+ #fameDataPrices.fame-data-catalog-results,#fameAirtimeCatalog.fame-airtime-catalog-results,
+ #fameAirtimePrices.fame-price-grid,#fameCablePrices.fame-price-grid{padding:10px!important}
+ #fameDataPrices .fame-data-plan-grid,#fameAirtimeCatalog .fame-data-plan-grid,
+ #fameAirtimePrices.fame-price-grid,#fameCablePrices.fame-price-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important}
+ #fameDataPrices .fame-data-plan,#fameAirtimeCatalog .fame-data-plan,
+ #fameAirtimePrices .product-card,#fameCablePrices .product-card{padding:12px 4px!important;min-height:170px!important}
+ #fameDataPrices .fame-data-plan-size,#fameAirtimeCatalog .fame-data-plan-size{font-size:18px!important}
+ #fameDataPrices .fame-data-plan-name,#fameAirtimeCatalog .fame-data-plan-name{font-size:11px!important}
+ #fameDataPrices .fame-data-plan-price,#fameAirtimeCatalog .fame-data-plan-price{font-size:12px!important}
+}
+
 </style>
 </head>
 <body>
