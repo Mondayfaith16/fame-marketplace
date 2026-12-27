@@ -280,7 +280,7 @@ main>section{margin-bottom:28px}
   <a href="?page=pos-agents">POS & Agent Services</a>
   <a href="?page=travel">FAME Travel</a>
   <a href="?page=airtime">Airtime</a>
-  <a href="?page=data-prices">Data</a>
+  <a href="?page=data">Data</a>
   <a href="?page=data-prices">FAME Pricing</a>
   <a href="?page=orders">My Orders</a>
   <a href="?page=transactions">Transactions</a>
@@ -321,7 +321,7 @@ main>section{margin-bottom:28px}
 <div class="bank-balance-card"><div class="bank-balance-top"><span>Available wallet balance</span><span class="bank-status">● FAME Wallet</span></div><div class="bank-balance" id="fameBankBalance">Loading...</div><div class="bank-balance-actions"><a href="?page=wallet">Add Money</a><a href="?page=transactions">Transactions</a></div><p>This is your FAME marketplace wallet, not a bank account balance.</p></div>
 <a class="bank-activity" href="?page=cashback"><span>Cashback and rewards</span><strong>View rewards ›</strong></a>
 <div class="bank-section-title">Quick actions</div><div class="bank-action-grid"><a href="?page=wallet"><span class="bank-action-icon">＋</span><b>Add Money</b></a><a href="?page=wallet"><span class="bank-action-icon">⇄</span><b>Withdraw</b></a><a href="?page=financial-hub"><span class="bank-action-icon">▤</span><b>Bank Transfer</b><small>Coming soon</small></a><a href="?page=financial-hub"><span class="bank-action-icon">◈</span><b>Savings</b><small>Coming soon</small></a></div>
-<div class="bank-section-title">Services</div><div class="bank-service-grid"><a href="?page=airtime"><span>◉</span>Airtime</a><a href="?page=data-prices"><span>▣</span>Data</a><a href="?page=marketplace"><span>◎</span>Betting</a><a href="?page=cable-tv"><span>▤</span>TV</a><a href="?page=financial-hub"><span>◇</span>Fixed Savings</a><a href="?page=financial-hub"><span>＋</span>Loans</a><a href="?page=referrals"><span>♧</span>Invite</a><a href="?page=services"><span>▦</span>More</a></div>
+<div class="bank-section-title">Services</div><div class="bank-service-grid"><a href="?page=airtime"><span>◉</span>Airtime</a><a href="?page=data"><span>▣</span>Data</a><a href="?page=marketplace"><span>◎</span>Betting</a><a href="?page=cable-tv"><span>▤</span>TV</a><a href="?page=financial-hub"><span>◇</span>Fixed Savings</a><a href="?page=financial-hub"><span>＋</span>Loans</a><a href="?page=referrals"><span>♧</span>Invite</a><a href="?page=services"><span>▦</span>More</a></div>
 <a class="bank-promo" href="?page=referrals"><div><b>Refer & Earn</b><p>Invite friends and earn eligible FAME rewards.</p></div><span>GO ›</span></a>
 <div class="bank-bottom-nav"><a class="selected" href="?page=bank">Home</a><a href="?page=cashback">Rewards</a><a href="?page=financial-hub">Wealth</a><a href="?page=financial-hub">Cards</a><a href="?page=overview">Account</a></div></section>
   <section id="overviewSection" hidden>
@@ -651,6 +651,18 @@ main>section{margin-bottom:28px}
     <div id="directVtuMessage" class="notice" role="status">Airtime and Data purchases will appear here when FAME prices are available.</div>
     <h2>My Airtime & Data Orders</h2>
     <div id="directVtuOrders" class="marketplace"></div>
+  </section>
+
+  <section class="panel" id="dataSection" hidden>
+    <h1>Data Bundles</h1>
+    <p>Explore FAME data services and find the right bundle for your network.</p>
+    <div class="fame-pricing-hero">
+      <div class="fame-pricing-kicker">FAME · DATA SERVICES</div>
+      <h2>Choose a data bundle</h2>
+      <p>Browse available MTN, Airtel, Glo and 9mobile bundles. Check the approved customer price before placing an order.</p>
+      <a class="gold-button" href="?page=data-prices" style="display:inline-block;text-decoration:none;margin-top:10px">Browse Data Prices</a>
+    </div>
+    <p>For the complete approved price list across data, airtime and cable TV, visit <a href="?page=data-prices">FAME Pricing</a>.</p>
   </section>
 
   <section class="panel" id="famePricingSection" hidden>
@@ -3132,7 +3144,7 @@ function showCustomerPage(page) {
     bank:"bankHomeSection", overview:"overviewSection", wallet:"walletSection", "financial-hub":"financialHubSection", cashback:"cashbackSection", referrals:"referralsSection",
     services:"servicesSection", marketplace:"marketplaceSection", electricity:"electricitySection",
     "cable-tv":"cableTvSection", "exam-pins":"examPinsSection", "recharge-pins":"rechargePinsSection",
-    "gift-cards":"giftCardsSection", "airtime-to-cash":"airtimeToCashSection", "pos-agents":"posAgentsSection", travel:"travelSection", airtime:"fameDataPricesSection", "data-prices":"famePricingSection",
+    "gift-cards":"giftCardsSection", "airtime-to-cash":"airtimeToCashSection", "pos-agents":"posAgentsSection", travel:"travelSection", data:"dataSection", airtime:"dataSection", "data-prices":"famePricingSection",
     orders:"ordersSection", transactions:"transactionsSection", notifications:"notificationsSection", support:"supportSection"
   };
   const target = pages[page] || pages.overview;
@@ -3205,7 +3217,7 @@ initializeDashboard();
 
 <script>
 (function(){
-  var pageMap = {"bank":"bankHomeSection","overview":"overviewSection","wallet":"walletSection","financial-hub":"financialHubSection","cashback":"cashbackSection","referrals":"referralsSection","services":"servicesSection","marketplace":"marketplaceSection","electricity":"electricitySection","cable-tv":"cableTvSection","exam-pins":"examPinsSection","recharge-pins":"rechargePinsSection","gift-cards":"giftCardsSection","airtime-to-cash":"airtimeToCashSection","pos-agents":"posAgentsSection","travel":"travelSection","airtime":"fameDataPricesSection","data-prices":"famePricingSection","orders":"ordersSection","transactions":"transactionsSection","notifications":"notificationsSection","support":"supportSection"};
+  var pageMap = {"bank":"bankHomeSection","overview":"overviewSection","wallet":"walletSection","financial-hub":"financialHubSection","cashback":"cashbackSection","referrals":"referralsSection","services":"servicesSection","marketplace":"marketplaceSection","electricity":"electricitySection","cable-tv":"cableTvSection","exam-pins":"examPinsSection","recharge-pins":"rechargePinsSection","gift-cards":"giftCardsSection","airtime-to-cash":"airtimeToCashSection","pos-agents":"posAgentsSection","travel":"travelSection","data":"dataSection","airtime":"dataSection","data-prices":"famePricingSection","orders":"ordersSection","transactions":"transactionsSection","notifications":"notificationsSection","support":"supportSection"};
   var nav = document.getElementById("customerNav");
   var menuButton = document.getElementById("menuToggle");
   var page = new URLSearchParams(window.location.search).get("page") || "bank";
