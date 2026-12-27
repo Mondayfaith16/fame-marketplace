@@ -1279,9 +1279,12 @@ async function loadFameAirtimeCatalog(){
     const net=document.createElement("div");net.className="fame-data-plan-network";net.textContent=networkName(item.network).toUpperCase();
     const amount=document.createElement("div");amount.className="fame-data-plan-size";amount.textContent="₦"+Number(item.amount_naira).toLocaleString("en-NG");
     const name=document.createElement("div");name.className="fame-data-plan-name";name.textContent="Airtime top-up";
-    const buy=document.createElement("div");buy.className="fame-data-plan-price";buy.style.cssText="color:#42d6a4!important;font-weight:800!important;";buy.textContent="Your FAME price: "+formatKobo(Number(item.vendor_price_kobo||0));
-    const sell=document.createElement("div");sell.className="fame-data-plan-price";sell.style.cssText="color:#bca4d8!important;font-size:12px!important;";sell.textContent="Customer price: "+formatKobo(Number(item.customer_price_kobo||0));
-    const spread=document.createElement("div");spread.className="fame-data-plan-name";spread.textContent="Difference: "+formatKobo(Math.max(0,Number(item.customer_price_kobo||0)-Number(item.vendor_price_kobo||0)));
+    const vendorRaw=item.vendor_price_kobo,customerRaw=item.customer_price_kobo;
+    const vendorPrice=vendorRaw===null||vendorRaw===undefined||vendorRaw===""?null:Number(vendorRaw);
+    const customerPrice=customerRaw===null||customerRaw===undefined||customerRaw===""?null:Number(customerRaw);
+    const buy=document.createElement("div");buy.className="fame-data-plan-price";buy.style.cssText="color:#42d6a4!important;font-weight:800!important;";buy.textContent=vendorPrice===null||!Number.isFinite(vendorPrice)?"Your FAME price is being prepared":"Your FAME price: "+formatKobo(vendorPrice);
+    const sell=document.createElement("div");sell.className="fame-data-plan-price";sell.style.cssText="color:#bca4d8!important;font-size:12px!important;";sell.textContent=customerPrice===null||!Number.isFinite(customerPrice)?"Customer price is being prepared":"Customer price: "+formatKobo(customerPrice);
+    const spread=document.createElement("div");spread.className="fame-data-plan-name";spread.textContent=vendorPrice===null||customerPrice===null||!Number.isFinite(vendorPrice)||!Number.isFinite(customerPrice)?"Prices will appear here when approved":"Difference: "+formatKobo(Math.max(0,customerPrice-vendorPrice));
     card.append(net,amount,name,buy,sell,spread);
     grid.appendChild(card);
    });
