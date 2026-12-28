@@ -398,6 +398,30 @@ main{padding-top:28px}
 .fame-cable-name{font-size:15px!important}
 @media(max-width:380px){#fameAirtimePrices.fame-price-grid,#fameCablePrices.fame-price-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important;padding:10px!important}#fameAirtimePrices .fame-price-card,#fameCablePrices .fame-price-card{min-height:170px!important;padding:12px 4px!important}.fame-price-size{font-size:16px!important}.fame-price-value{font-size:12px!important}.fame-price-name,.fame-price-secondary{font-size:10px!important}}
 
+
+/* Vendor home wallet-first account layout, matching the customer dashboard. */
+.fame-account-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.fame-account-card{min-width:0;border-radius:19px;padding:17px 15px;background:#17121e;border:1px solid rgba(212,175,55,.3);display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.fame-main-balance{background:linear-gradient(140deg,#28143b,#45205d);border-color:rgba(212,175,55,.65)}
+.fame-commission-card{background:#141118}
+.fame-account-label{font-size:12px;color:#d7cbdc;font-weight:700}
+.fame-account-amount{font-size:clamp(21px,6vw,29px);font-weight:850;letter-spacing:-.6px;color:#fff;overflow-wrap:anywhere;min-height:35px}
+.fame-primary-action,.fame-secondary-action{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border:0;border-radius:22px;padding:10px 15px;font-weight:800;font-size:12px;min-height:39px}
+.fame-primary-action{background:#d4af37;color:#120d17}
+.fame-secondary-action{background:#554b5c;color:#c9c0ce;opacity:1}
+.fame-secondary-action:disabled{background:#554b5c;color:#c9c0ce;opacity:1}
+.fame-account-footnote,.fame-commission-threshold{font-size:10px;line-height:1.45;color:#c9bdcf}
+.fame-commission-threshold{color:#e5d29a}
+.fame-withdraw-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:15px;background:#17121e;border:1px solid #2b2034;border-radius:15px;margin:12px 0}
+.fame-withdraw-row strong,.fame-withdraw-row span{display:block}
+.fame-withdraw-row strong{font-size:13px;color:#fff}
+.fame-withdraw-row div span{font-size:10px;color:#bdb2c4;margin-top:4px}
+.fame-coming-soon{font-size:10px;color:#d4af37;font-weight:800;white-space:nowrap}
+.fame-upgrade-promo{display:flex;flex-direction:column;gap:5px;text-decoration:none;color:#fff;padding:15px;border:1px solid rgba(212,175,55,.4);border-radius:15px;background:linear-gradient(110deg,#21152d,#17121e);margin:12px 0 20px}
+.fame-upgrade-promo strong{font-size:13px}
+.fame-upgrade-promo span{font-size:11px;color:#e4cf91}
+.fame-home-services{margin-bottom:18px}
+@media(max-width:360px){.fame-account-grid{gap:8px}.fame-account-card{padding:13px 10px}.fame-account-amount{font-size:21px}}
 </style>
 </head>
 <body>
@@ -441,13 +465,40 @@ main{padding-top:28px}
 
 <main>
 <section class="fame-bank-home" id="bankHomeSection">
-<div class="bank-welcome"><div><div class="bank-kicker">FAME FINANCIAL</div><h1>Welcome to FAME</h1><p>Your business money and services in one place.</p></div><div class="bank-tools"><a href="?page=support">Support</a><a href="?page=notifications">Alerts</a></div></div>
-<div class="bank-balance-card"><div class="bank-balance-top"><span>Available vendor balance</span><span class="bank-status">● Vendor Wallet</span></div><div class="bank-balance" id="fameBankBalance">Loading...</div><div class="bank-balance-actions"><a href="?page=wallet">Wallet</a><a href="?page=transactions">Transactions</a></div><p>Available earnings after completed orders and withdrawal reservations. Pending earnings are excluded.</p></div>
-<a class="bank-activity" href="?page=commissions"><span>Vendor earnings and commissions</span><strong>View details ›</strong></a>
-<div class="bank-section-title">Quick actions</div><div class="bank-action-grid"><a href="?page=wallet"><span class="bank-action-icon">⇄</span><b>Withdraw</b></a><a href="?page=orders"><span class="bank-action-icon">▤</span><b>My Orders</b></a><a href="?page=commissions"><span class="bank-action-icon">◈</span><b>Commissions</b></a><a href="?page=profile"><span class="bank-action-icon">♙</span><b>Business Profile</b></a></div>
-<div class="bank-section-title">Business services</div><div class="bank-service-grid"><a href="?page=services"><span>▦</span>Sell Services</a><a href="?page=data"><span>▣</span>Data</a><a href="?page=orders"><span>▤</span>Orders</a><a href="?page=transactions"><span>⇄</span>Transactions</a><a href="?page=referrals"><span>♧</span>Invite</a><a href="?page=api"><span>⌘</span>FAME API</a><a href="?page=support"><span>◉</span>Support</a><a href="?page=services"><span>＋</span>More</a></div>
-<a class="bank-promo" href="?page=referrals" style="display:flex;align-items:center;justify-content:space-between;gap:14px;margin:18px 0;padding:18px;border:1px solid #6a4a83;border-radius:14px;background:linear-gradient(120deg,#241333,#111);color:#fff;text-decoration:none"><div><b style="display:block;color:#e2c66d;font-size:17px">Refer &amp; Earn</b><p style="margin:6px 0 0;color:#e7deed;font-size:13px;line-height:1.5">Invite customers and vendors to FAME and earn eligible referral rewards.</p></div><strong style="color:#e2c66d;white-space:nowrap">GO ›</strong></a>
-<div class="bank-bottom-nav"><a class="selected" href="?page=bank">Home</a><a href="?page=orders">Orders</a><a href="?page=commissions">Earnings</a><a href="?page=services">Services</a><a href="?page=profile">Profile</a></div></section>
+  <div class="bank-welcome">
+    <div><div class="bank-kicker">FAME MARKETPLACE</div><h1>Welcome back!</h1><p>Here's an overview of your business account.</p></div>
+    <div class="bank-tools"><a href="?page=support">Support</a><a href="?page=notifications">Alerts</a></div>
+  </div>
+  <div class="fame-account-grid">
+    <article class="fame-account-card fame-main-balance">
+      <div class="fame-account-label">Main Balance</div>
+      <div class="fame-account-amount" id="fameBankBalance">Loading...</div>
+      <a class="fame-primary-action" href="?page=wallet">View Wallet</a>
+      <div class="fame-account-footnote">Available vendor earnings after completed orders and withdrawal reservations. Pending earnings are excluded.</div>
+    </article>
+    <article class="fame-account-card fame-commission-card">
+      <div class="fame-account-label">Commission Balance</div>
+      <div class="fame-account-amount" id="fameVendorCommissionBalance">₦0.00</div>
+      <button class="fame-secondary-action" id="moveVendorCommissionButton" type="button" disabled>Move to wallet</button>
+      <div class="fame-account-footnote" id="fameVendorCommissionStatus">Separate vendor commission transfers are not active yet.</div>
+      <div class="fame-commission-threshold">You can move commission once it reaches ₦1,000.</div>
+    </article>
+  </div>
+  <div class="fame-withdraw-row"><div><strong>Withdraw to bank</strong><span>Bank withdrawals are not active yet.</span></div><span class="fame-coming-soon">Coming soon</span></div>
+  <a class="fame-upgrade-promo" href="?page=api"><strong>Using VTUAgent for Business?</strong><span>Upgrade for 30% cheaper prices · Free upgrade</span></a>
+  <div class="bank-section-title">Business services</div>
+  <div class="bank-service-grid fame-home-services">
+    <a href="?page=services"><span>▦</span>Sell Services</a>
+    <a href="?page=data"><span>▣</span>Buy Data</a>
+    <a href="?page=orders"><span>▤</span>My Orders</a>
+    <a href="?page=commissions"><span>◈</span>Commissions</a>
+    <a href="?page=transactions"><span>⇄</span>Transactions</a>
+    <a href="?page=referrals"><span>♧</span>Invite</a>
+    <a href="?page=api"><span>⌘</span>FAME API</a>
+    <a href="?page=profile"><span>♙</span>Profile</a>
+  </div>
+  <div class="bank-bottom-nav"><a class="selected" href="?page=bank">Home</a><a href="?page=orders">Orders</a><a href="?page=commissions">Earnings</a><a href="?page=services">Services</a><a href="?page=profile">Profile</a></div>
+</section>
 <section id="overviewSection" hidden>
 <h1>Vendor Dashboard</h1>
 <p>Manage your business, services and sales on FAME.</p>
@@ -1907,5 +1958,38 @@ window.addEventListener("load", function(){
 
 
 
+
+<script>
+/* Load the authenticated vendor earnings balance independently of dashboard startup. */
+(function () {
+  async function refreshVendorHomeBalance() {
+    var balance = document.getElementById("fameBankBalance");
+    if (!balance) return;
+    try {
+      var response = await fetch("/api/vendor/wallet?balance_refresh=" + Date.now(), {
+        method: "GET", credentials: "same-origin", cache: "no-store",
+        headers: { "Accept": "application/json" }
+      });
+      var data = await response.json().catch(function () { return {}; });
+      if (!response.ok || !data || data.success !== true || !Number.isFinite(Number(data.availableBalanceKobo))) {
+        throw new Error(data.error || data.message || "Vendor balance is temporarily unavailable.");
+      }
+      balance.textContent = new Intl.NumberFormat("en-NG", {
+        style: "currency", currency: "NGN", minimumFractionDigits: 2
+      }).format(Number(data.availableBalanceKobo) / 100);
+    } catch (error) {
+      if (balance.textContent === "Loading..." || !balance.textContent.trim()) {
+        balance.textContent = "Unavailable — refresh to retry";
+      }
+      console.error("FAME vendor home balance refresh failed:", error);
+    }
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", refreshVendorHomeBalance, { once: true });
+  } else {
+    refreshVendorHomeBalance();
+  }
+})();
+</script>
 </body>
 </html>
