@@ -897,6 +897,7 @@ main>section{margin-bottom:28px}
     <h2>Transactions</h2>
     <p>View your wallet activity and service order payment records together.</p>
     <div id="transactionsMessage" class="notice" role="status">Loading your transactions...</div>
+    <button type="button" id="refreshTransactionsButton" class="gold-button" onclick="loadTransactions()">Refresh Transactions</button>
     <div id="transactionsList"></div>
   </section>
 
@@ -2768,13 +2769,6 @@ async function loadTransactions() {
 
   message.textContent = "Loading your transactions...";
   list.replaceChildren();
-
-  const retry = document.createElement("button");
-  retry.type = "button";
-  retry.className = "gold-button";
-  retry.textContent = "Refresh Transactions";
-  retry.addEventListener("click", loadTransactions);
-  list.appendChild(retry);
 
   try {
     const results = await Promise.race([
