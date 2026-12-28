@@ -2515,7 +2515,67 @@ function printOrderReceipt(order) {
   const rows = Object.entries(details).map(([label, value]) =>
     "<tr><th>" + escapeHTML(label) + "</th><td>" + escapeHTML(value) + "</td></tr>"
   ).join("");
-  receiptWindow.document.write(`<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>FAME Receipt</title><style>body{font-family:Arial,sans-serif;color:#21152d;padding:28px;max-width:680px;margin:auto}header{text-align:center;border-bottom:2px solid #54208b;padding-bottom:18px}h1{color:#54208b;margin-bottom:4px}p{color:#555}table{width:100%;border-collapse:collapse;margin:24px 0}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #ddd}th{width:38%;color:#555}footer{text-align:center;color:#666;font-size:12px;margin-top:28px}@media print{body{padding:0}.no-print{display:none}}</style></head><body><header><h1>FAME</h1><strong>Excellence Without Limits</strong><p>Official order payment receipt</p></header><table>${rows}</table><footer>Thank you for using FAME.<br>Keep this receipt for your records.</footer><p class='no-print' style='text-align:center'><button onclick='window.print()'>Print / Save as PDF</button></p></body></html>`);
+  receiptWindow.document.write(`<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>FAME Receipt</title><style>body{font-family:Arial,sans-serif;color:#21152d;padding:28px;max-width:680px;margin:auto}header{text-align:center;border-bottom:2px solid #54208b;padding-bottom:18px}h1{color:#54208b;margin-bottom:4px}p{color:#555}table{width:100%;border-collapse:collapse;margin:24px 0}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #ddd}th{width:38%;color:#555}footer{text-align:center;color:#666;font-size:12px;margin-top:28px}@media print{body{padding:0}.no-print{display:none}}</style></head><body><header><h1>FAME</h1><strong>Excellence Without Limits</strong><p>Official order payment receipt</p></header><table>${rows}</table><footer>Thank you for using FAME.<br>Keep this receipt for your records.</footer><p class='no-print' style='text-align:center'><button onclick='window.print()'>Print / Save as PDF</button></p>
+<script>
+/* Independent wallet checkout handler: remains available if the dashboard's main
+   script encounters an unrelated runtime error before its event bindings. */
+(function () {
+  var button = document.getElementById("walletCheckoutButton");
+  if (!button || button.dataset.fameCheckoutBound === "1") return;
+  button.dataset.fameCheckoutBound = "1";
+
+  button.addEventListener("click", async function (event) {
+    event.preventDefault();
+    var amountInput = document.getElementById("walletAmount");
+    var message = document.getElementById("walletMessage");
+    var amount = Number(amountInput && amountInput.value);
+
+    if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount < 100 || amount > 10000000) {
+      if (message) {
+        message.className = "error";
+        message.textContent = "Enter a whole-naira amount between ₦100 and ₦10,000,000.";
+      }
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = "Preparing Checkout...";
+    if (message) {
+      message.className = "notice";
+      message.textContent = "Connecting to Flutterwave securely...";
+    }
+
+    try {
+      var response = await fetch("/api/customer/wallet/checkout", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amountNaira: amount })
+      });
+      var result = {};
+      try { result = await response.json(); } catch (_) {}
+      if (!response.ok) {
+        throw new Error(result.error || result.message || "Wallet checkout could not be started. Please contact FAME Support.");
+      }
+      if (!result.checkoutUrl || typeof result.checkoutUrl !== "string" ||
+          !/^https:\/\//i.test(result.checkoutUrl)) {
+        throw new Error("Flutterwave did not return a valid secure checkout link.");
+      }
+      window.location.assign(result.checkoutUrl);
+    } catch (error) {
+      if (message) {
+        message.className = "error";
+        message.textContent = error && error.message ? error.message : "Wallet checkout failed. Please contact FAME Support.";
+      }
+      button.disabled = false;
+      button.textContent = "Continue to Payment";
+    }
+  });
+})();
+</script>
+
+</body></html>`);
   receiptWindow.document.close();
   receiptWindow.focus();
 }
@@ -3109,7 +3169,7 @@ document.getElementById("fundWalletButton").addEventListener("click", function()
   document.getElementById("walletAmount").focus();
 });
 
-document.getElementById("walletCheckoutButton").addEventListener("click", fundWallet);
+/* Wallet checkout is bound by the independent fallback handler below. */
 document.getElementById("saveCustomerBankButton").addEventListener("click", saveCustomerBankAccount);
 document.getElementById("customerWithdrawalButton").addEventListener("click", requestCustomerWithdrawal);
 loadCustomerBanks();
