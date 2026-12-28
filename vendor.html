@@ -1247,52 +1247,68 @@ async function loadFameCablePrices(){
  }catch(error){message.textContent=error.message||"Unable to load FAME cable TV prices."}
 }
 async function loadFameAirtimeCatalog(){
- const controls=$("fameAirtimeCatalogControls"),message=$("fameAirtimeCatalogMessage"),container=$("fameAirtimeCatalog");
- if(!controls||!message||!container)return;
- controls.replaceChildren();container.replaceChildren();
- container.style.cssText="display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;padding:14px!important;background:#292929!important;border:1px solid #343434!important;border-radius:20px!important;overflow:hidden!important;";
- message.textContent="Loading airtime prices...";
- try{
-  const data=await apiRequest("/api/marketplace/airtime-prices"),prices=Array.isArray(data.prices)?data.prices:[];
-  if(!prices.length){message.textContent="FAME airtime prices are being prepared. Please check again soon.";return}
-  const networkName=v=>{const n=String(v||"").toLowerCase();return n==="etisalat"||n==="9mobile"?"9mobile":n};
-  const networks=["mtn","airtel","glo","9mobile"].filter(n=>prices.some(p=>networkName(p.network)===n));
-  const state={network:"all",search:""};
-  controls.className="fame-pricing-tools";
-  const tabs=document.createElement("div");tabs.className="fame-network-tabs";
-  const search=document.createElement("input");search.className="fame-data-search";search.type="search";search.placeholder="Search airtime, e.g. ₦500 or MTN";search.setAttribute("aria-label","Search airtime prices");
-  controls.append(tabs,search);
-  function draw(){
-   tabs.replaceChildren();
-   [["all","All",prices.length],...networks.map(n=>[n,n.toUpperCase(),prices.filter(p=>networkName(p.network)===n).length])].forEach(([key,label,count])=>{
-    const b=document.createElement("button");b.type="button";b.className=state.network===key?"active":"";b.setAttribute("aria-pressed",state.network===key?"true":"false");b.textContent=label;
-    const small=document.createElement("small");small.textContent=String(count);b.appendChild(small);b.addEventListener("click",()=>{state.network=key;draw()});tabs.appendChild(b);
-   });
-   const q=state.search.trim().toLowerCase();
-   const filtered=prices.filter(p=>(state.network==="all"||networkName(p.network)===state.network)&&(!q||(String(p.network||"")+" "+String(p.amount_naira||"")).toLowerCase().includes(q)));
-   message.className="notice fame-pricing-resultline";message.textContent=filtered.length+" airtime options";
-   container.replaceChildren();
-   if(!filtered.length){const empty=document.createElement("div");empty.className="fame-data-empty";empty.textContent="No airtime options match your search.";container.appendChild(empty);return}
-   const grid=document.createElement("div");grid.className="fame-data-plan-grid";grid.style.cssText="display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;min-width:0!important;align-items:stretch!important;";
-   filtered.forEach(item=>{
-    const card=document.createElement("article");card.className="fame-data-plan";card.style.cssText="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:9px!important;text-align:center!important;background:#171717!important;color:#f4f1f7!important;border:1px solid #242424!important;border-radius:18px!important;padding:15px 7px!important;min-width:0!important;min-height:190px!important;margin:0!important;box-sizing:border-box!important;overflow-wrap:anywhere!important;box-shadow:none!important;";
-    const net=document.createElement("div");net.className="fame-data-plan-network";net.textContent=networkName(item.network).toUpperCase();
-    const amount=document.createElement("div");amount.className="fame-data-plan-size";amount.textContent="₦"+Number(item.amount_naira).toLocaleString("en-NG");
-    const name=document.createElement("div");name.className="fame-data-plan-name";name.textContent="Airtime top-up";
-    const vendorRaw=item.vendor_price_kobo,customerRaw=item.customer_price_kobo;
-    const vendorPrice=vendorRaw===null||vendorRaw===undefined||vendorRaw===""?null:Number(vendorRaw);
-    const customerPrice=customerRaw===null||customerRaw===undefined||customerRaw===""?null:Number(customerRaw);
-    const buy=document.createElement("div");buy.className="fame-data-plan-price";buy.style.cssText="color:#42d6a4!important;font-weight:800!important;";buy.textContent=vendorPrice===null||!Number.isFinite(vendorPrice)?"Your FAME price is being prepared":"Your FAME price: "+formatKobo(vendorPrice);
-    const sell=document.createElement("div");sell.className="fame-data-plan-price";sell.style.cssText="color:#bca4d8!important;font-size:12px!important;";sell.textContent=customerPrice===null||!Number.isFinite(customerPrice)?"Customer price is being prepared":"Customer price: "+formatKobo(customerPrice);
-    const spread=document.createElement("div");spread.className="fame-data-plan-name";spread.textContent=vendorPrice===null||customerPrice===null||!Number.isFinite(vendorPrice)||!Number.isFinite(customerPrice)?"Prices will appear here when approved":"Difference: "+formatKobo(Math.max(0,customerPrice-vendorPrice));
-    card.append(net,amount,name,buy,sell,spread);
-    grid.appendChild(card);
-   });
-   container.appendChild(grid);
-  }
-  search.addEventListener("input",()=>{state.search=search.value;draw()});draw();
- }catch(error){message.textContent=error.message||"Unable to load FAME airtime prices."}
-}
+  const controls=$("fameAirtimeCatalogControls"),message=$("fameAirtimeCatalogMessage"),container=$("fameAirtimeCatalog");
+  if(!controls||!message||!container)return;
+  controls.replaceChildren();container.replaceChildren();
+  const shell=controls.closest(".fame-data-catalog")||controls.parentElement;
+  if(shell)shell.style.cssText="display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;padding:12px!important;background:#292929!important;border:1px solid #343434!important;border-radius:18px!important;overflow:hidden!important;margin-bottom:10px!important;";
+  container.style.cssText="display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;padding:14px!important;background:#292929!important;border:1px solid #343434!important;border-radius:20px!important;box-sizing:border-box!important;overflow:hidden!important;";
+  message.textContent="Loading airtime prices...";
+  try{
+   const data=await apiRequest("/api/marketplace/airtime-prices"),prices=Array.isArray(data.prices)?data.prices:[];
+   if(!prices.length){message.textContent="FAME airtime options are being prepared. Please check again soon.";return}
+   const networkName=v=>{const n=String(v||"").toLowerCase();return n==="etisalat"||n==="9mobile"?"9mobile":n};
+   const networks=["mtn","airtel","glo","9mobile"].filter(n=>prices.some(p=>networkName(p.network)===n));
+   const counts=Object.fromEntries(networks.map(n=>[n,prices.filter(p=>networkName(p.network)===n).length]));
+   const state={network:networks.includes("mtn")?"mtn":(networks[0]||"all"),search:""};
+   controls.className="fame-pricing-tools";
+   controls.style.cssText="display:flex!important;flex-direction:column!important;gap:10px!important;width:100%!important;min-width:0!important;";
+   const tabs=document.createElement("div");tabs.className="fame-network-tabs";
+   const search=document.createElement("input");search.className="fame-data-search";search.type="search";search.placeholder="Search airtime, e.g. ₦500";search.setAttribute("aria-label","Search airtime denominations");
+   controls.append(tabs,search);
+   const results=document.createElement("div");results.className="fame-data-results";results.style.cssText="display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;";
+   container.replaceChildren(results);
+   function tab(label,count,active,handler){
+    const b=document.createElement("button");b.type="button";b.className=active?"active":"";b.setAttribute("aria-pressed",active?"true":"false");b.textContent=label;
+    if(count!==null){const small=document.createElement("small");small.textContent=String(count);b.appendChild(small)}
+    b.addEventListener("click",handler);return b;
+   }
+   function draw(){
+    tabs.replaceChildren();tabs.appendChild(tab("All",prices.length,state.network==="all",()=>{state.network="all";draw()}));
+    networks.forEach(n=>tabs.appendChild(tab(n.toUpperCase(),counts[n],state.network===n,()=>{state.network=n;draw()})));
+    const query=state.search.trim().toLowerCase();
+    const filtered=prices.filter(p=>(state.network==="all"||networkName(p.network)===state.network)&&(!query||(String(p.network||"")+" "+String(p.amount_naira||"")).toLowerCase().includes(query)));
+    message.className="notice fame-pricing-resultline";message.replaceChildren();
+    const resultLabel=document.createElement("span");resultLabel.textContent=filtered.length+" "+(state.network==="all"?"FAME":state.network.toUpperCase())+" airtime options";
+    const resultDetail=document.createElement("span");resultDetail.textContent="Vendor buying prices";
+    message.append(resultLabel,resultDetail);results.replaceChildren();
+    if(!filtered.length){const empty=document.createElement("div");empty.className="fame-data-empty";empty.textContent="No airtime options match this selection.";results.appendChild(empty);return}
+    const grouped={};filtered.forEach(item=>{const network=networkName(item.network);(grouped[network]||(grouped[network]=[])).push(item)});
+    networks.filter(n=>grouped[n]).forEach(network=>{
+     const section=document.createElement("section");section.className="fame-data-group";
+     const heading=document.createElement("h3");heading.textContent=network.toUpperCase()+" Airtime";
+     const count=document.createElement("span");count.className="fame-data-group-count";count.textContent=grouped[network].length+" options";heading.appendChild(count);
+     const grid=document.createElement("div");grid.className="fame-data-plan-grid";grid.style.cssText="display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;min-width:0!important;align-items:stretch!important;";
+     grouped[network].forEach(item=>{
+      const card=document.createElement("article");card.className="fame-data-plan";card.style.cssText="display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;gap:6px!important;min-width:0!important;min-height:116px!important;padding:10px 6px!important;box-sizing:border-box!important;background:#171717!important;border:1px solid #393939!important;border-radius:14px!important;color:#fff!important;text-align:center!important;overflow-wrap:anywhere!important;";
+      const net=document.createElement("div");net.className="fame-data-plan-network";net.textContent=network.toUpperCase();
+      const amount=document.createElement("div");amount.className="fame-data-plan-size";amount.textContent="₦"+Number(item.amount_naira).toLocaleString("en-NG");
+      const name=document.createElement("div");name.className="fame-data-plan-name";name.textContent="Airtime top-up";
+      card.append(net,amount,name);
+      const rawVendor=item.vendor_price_kobo,rawCustomer=item.customer_price_kobo;
+      const vendorPrice=rawVendor===null||rawVendor===undefined||rawVendor===""?null:Number(rawVendor);
+      const customerPrice=rawCustomer===null||rawCustomer===undefined||rawCustomer===""?null:Number(rawCustomer);
+      const buy=document.createElement("div");buy.className="fame-data-plan-price";buy.style.cssText="color:#42d6a4!important;font-weight:800!important;font-size:14px!important;";buy.textContent=vendorPrice===null||!Number.isFinite(vendorPrice)?"FAME vendor price being prepared":"Your FAME vendor price: "+formatKobo(vendorPrice);card.appendChild(buy);
+      if(customerPrice!==null&&Number.isFinite(customerPrice)){const sell=document.createElement("div");sell.className="fame-data-plan-price";sell.textContent="Approved customer price: "+formatKobo(customerPrice);card.appendChild(sell)}
+      const note=document.createElement("div");note.className="fame-data-group-count";note.textContent="Purchases coming soon";card.appendChild(note);
+      grid.appendChild(card);
+     });
+     section.append(heading,grid);results.appendChild(section);
+    });
+   }
+   search.addEventListener("input",()=>{state.search=search.value;draw()});draw();
+  }catch(error){message.textContent=error.message||"Unable to load FAME airtime prices."}
+ }
 async function loadFameAirtimePrices(){
  const message=$("fameAirtimePricesMessage"),container=$("fameAirtimePrices");message.textContent="Loading FAME airtime prices...";container.replaceChildren();container.style.cssText="display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;padding:14px!important;background:#292929!important;border:1px solid #343434!important;border-radius:20px!important;";
  try{
