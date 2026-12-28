@@ -2688,7 +2688,10 @@ export default {
           currency: "NGN",
           balanceKobo: Number(balance?.balance_kobo || 0),
           balanceNaira: Number(balance?.balance_kobo || 0) / 100,
-          transactions: visibleTransactions
+          transactions: visibleTransactions,
+          pendingPaymentReferences: (fundingAttempts.results || [])
+            .filter(item => item.status === "pending" && /^FAME-WALLET-[0-9a-f-]{20,}$/i.test(String(item.reference || "")))
+            .map(item => item.reference)
         }, { headers: privateHeaders() });
 
       } catch (error) {
