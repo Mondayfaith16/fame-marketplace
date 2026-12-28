@@ -2966,10 +2966,7 @@ async function loadWallet() {
 
     if (!transactions.length) {
       transactionsElement.textContent = "No wallet transactions yet.";
-      return;
-    }
-
-    transactions.forEach(function(transaction) {
+    } else transactions.forEach(function(transaction) {
       const row = document.createElement("div");
       row.className = "cashback-row";
 
@@ -2994,6 +2991,33 @@ async function loadWallet() {
 
       transactionsElement.appendChild(row);
     });
+
+    // Quietly reconcile successful payments that are still pending in FAME.
+    // Customers do not need to paste a reference or press a verification button.
+    var pendingReferences = Array.isArray(result.pendingPaymentReferences)
+      ? result.pendingPaymentReferences : [];
+    if (!window.__fameWalletAutoReconcileRunning && pendingReferences.length) {
+      window.__fameWalletAutoReconcileRunning = true;
+      var walletWasCredited = false;
+      try {
+        for (const paymentReference of pendingReferences.slice(0, 10)) {
+          try {
+            const verification = await apiRequest("/api/customer/wallet/verify", {
+              method: "POST",
+              body: JSON.stringify({ tx_ref: paymentReference })
+            });
+            if (verification.success === true && verification.paymentStatus === "successful") {
+              walletWasCredited = true;
+            }
+          } catch (verificationError) {
+            console.warn("FAME automatic wallet reconciliation will retry later:", verificationError);
+          }
+        }
+        if (walletWasCredited) await loadWallet();
+      } finally {
+        window.__fameWalletAutoReconcileRunning = false;
+      }
+    }
   } catch (error) {
     balanceElement.textContent = "Unavailable";
     const bankBalance = document.getElementById("fameBankBalance");
