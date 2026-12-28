@@ -2957,25 +2957,47 @@ export default {
           return jsonError("This wallet payment is no longer available.", 409);
         }
 
-        let verificationResponse;
+        // Prefer the provider transaction ID when supplied for a receipt recovery;
+        // otherwise retain the normal tx_ref lookup. The provider response is still
+        // checked against this user's exact FAME reference, amount and currency below.
+        const suppliedTransactionId = String(data.flutterwave_transaction_id || "").trim();
+        if (suppliedTransactionId && !/^\\d{1,40}$/.test(suppliedTransactionId)) {
+          return jsonError("Invalid Flutterwave transaction ID.");
+        }
 
+        let verificationResponse;
+        let verification = {};
         try {
-          verificationResponse = await fetch(
-            `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(paymentReference)}`,
-            {
-              method: "GET",
-              headers: {
-                "Authorization": `Bearer ${env.FLW_SECRET_KEY}`,
-                "Content-Type": "application/json"
+          if (suppliedTransactionId) {
+            verificationResponse = await fetch(
+              `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(suppliedTransactionId)}/verify`,
+              {
+                method: "GET",
+                headers: {
+                  "Authorization": `Bearer ${env.FLW_SECRET_KEY}`,
+                  "Content-Type": "application/json"
+                }
               }
-            }
-          );
+            );
+            verification = await verificationResponse.json().catch(() => ({}));
+          } else {
+            verificationResponse = await fetch(
+              `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(paymentReference)}`,
+              {
+                method: "GET",
+                headers: {
+                  "Authorization": `Bearer ${env.FLW_SECRET_KEY}`,
+                  "Content-Type": "application/json"
+                }
+              }
+            );
+            verification = await verificationResponse.json().catch(() => ({}));
+          }
         } catch (verifyError) {
           console.error("FAME wallet verification connection error:", verifyError);
           return jsonError("Unable to reach Flutterwave for verification.", 502);
         }
 
-        const verification = await verificationResponse.json().catch(() => ({}));
         const paid = verification?.data;
 
         if (!verificationResponse.ok ||
