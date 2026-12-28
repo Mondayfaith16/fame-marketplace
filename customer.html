@@ -3011,8 +3011,19 @@ async function loadWallet() {
             });
             if (verification.success === true && verification.paymentStatus === "successful") {
               walletWasCredited = true;
+            } else if (verification.message) {
+              const status = document.createElement("div");
+              status.className = "cashback-meta";
+              status.style.marginTop = "10px";
+              status.textContent = "Wallet deposit update: " + verification.message;
+              transactionsElement.appendChild(status);
             }
           } catch (verificationError) {
+            const status = document.createElement("div");
+            status.className = "cashback-meta";
+            status.style.marginTop = "10px";
+            status.textContent = "Wallet deposit verification could not complete: " + (verificationError.message || "Please contact FAME Support.");
+            transactionsElement.appendChild(status);
             console.warn("FAME automatic wallet reconciliation will retry later:", verificationError);
           }
         }
