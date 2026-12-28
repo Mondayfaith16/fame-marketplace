@@ -371,6 +371,19 @@ main>section{margin-bottom:28px}
 .fame-upgrade-promo span{font-size:11px;color:#e4cf91}
 .fame-home-services{margin-bottom:18px}
 @media(max-width:360px){.fame-account-grid{gap:8px}.fame-account-card{padding:13px 10px}.fame-account-amount{font-size:21px}}
+
+/* Separate OPay-inspired FAME Bank home from the FAME marketplace wallet. */
+#bankHomeSection .bank-balance-card{background:linear-gradient(120deg,#123b32,#16c79a);border:0;color:#062d25;border-radius:22px;padding:20px;margin:12px 0}
+#bankHomeSection .bank-balance-top,#bankHomeSection .bank-balance-card p{color:#073d32}
+#bankHomeSection .bank-status{color:#073d32;font-weight:800}
+#bankHomeSection .bank-balance{font-size:27px;color:#063b30;margin:17px 0}
+#bankHomeSection .bank-balance-actions a{background:#073d32;color:#fff;border:0}
+#bankHomeSection .bank-balance-actions a+a{background:transparent;border:1px solid #073d32;color:#063b30}
+#bankHomeSection .bank-action-icon{background:#18c99b;color:#063b30}
+#bankHomeSection .bank-promo{background:linear-gradient(110deg,#103c32,#203c2e)}
+#bankHomeSection .bank-promo>span{background:#18c99b;color:#063b30}
+#bankHomeSection .bank-bottom-nav a.selected{color:#18c99b}
+#walletHomeSection{display:block}
 </style>
 </head>
 <body>
@@ -388,7 +401,7 @@ main>section{margin-bottom:28px}
 <nav class="dashboard-nav" id="customerNav" aria-label="Customer dashboard navigation">
   <a href="?page=bank">FAME Bank</a>
   <a href="?page=overview">Marketplace Dashboard</a>
-  <a href="?page=wallet">My Wallet</a>
+  <a href="?page=wallet">FAME Wallet</a>
   <a href="?page=financial-hub">FAME Financial Hub</a>
   <a href="?page=cashback">My Cashback</a>
   <a href="?page=referrals">Refer & Earn</a>
@@ -440,6 +453,30 @@ main>section{margin-bottom:28px}
   </section>
 
 <section class="fame-bank-home" id="bankHomeSection">
+ <div class="bank-welcome"><div><div class="bank-kicker">FAME BANK</div><h1>Welcome to FAME Bank</h1><p>Here's your FAME account at a glance.</p></div><div class="bank-tools"><a href="?page=support">Help</a><a href="?page=notifications">Alerts</a></div></div>
+ <div class="bank-balance-card">
+  <div class="bank-balance-top"><span>Available balance</span><span class="bank-status">● Coming soon</span></div>
+  <div class="bank-balance">Not active yet</div>
+  <div class="bank-balance-actions"><a href="?page=financial-hub">Add Money</a><a href="?page=financial-hub">Account details</a></div>
+  <p>FAME Bank account services are being prepared with an approved banking partner. Your FAME Wallet remains separate.</p>
+ </div>
+ <a class="bank-activity" href="?page=financial-hub"><span>Bank transfers and account services</span><strong>Coming soon ›</strong></a>
+ <div class="bank-section-title">Quick actions</div>
+ <div class="bank-action-grid">
+ <a href="?page=fund-wallet"><span class="bank-action-icon">＋</span><strong>Fund Wallet</strong></a>
+ <a href="?page=transactions"><span class="bank-action-icon">⇄</span><strong>Transactions</strong></a>
+ <a href="?page=services"><span class="bank-action-icon">▦</span><strong>Services</strong></a>
+ <a href="?page=support"><span class="bank-action-icon">◉</span><strong>Support</strong></a>
+ </div>
+ <div class="bank-section-title">Services</div>
+ <div class="bank-service-grid">
+ <a href="?page=airtime"><span>◉</span>Airtime</a><a href="?page=data"><span>▣</span>Data</a><a href="?page=cable-tv"><span>▤</span>Cable TV</a><a href="?page=electricity"><span>ϟ</span>Electricity</a>
+ <a href="?page=airtime-to-cash"><span>⇄</span>Airshare</a><a href="?page=exam-pins"><span>▤</span>Exam PINs</a><a href="?page=travel"><span>✈</span>Travel eSIM</a><a href="?page=overview"><span>♙</span>Profile</a>
+ </div>
+ <a class="bank-promo" href="?page=financial-hub"><div><strong>FAME Bank</strong><p>Secure account services and transfers are coming soon.</p></div><span>Learn more</span></a>
+ <div class="bank-bottom-nav"><a class="selected" href="?page=bank">Home</a><a href="?page=transactions">Transactions</a><a href="?page=wallet">Wallet</a><a href="?page=profile">Profile</a></div>
+ </section>
+<section class="fame-bank-home" id="walletHomeSection">
   <div class="bank-welcome">
     <div><div class="bank-kicker">FAME MARKETPLACE</div><h1>Welcome back!</h1><p>Here's an overview of your account.</p></div>
     <div class="bank-tools"><a href="?page=support">Support</a><a href="?page=notifications">Alerts</a></div>
@@ -448,7 +485,7 @@ main>section{margin-bottom:28px}
     <article class="fame-account-card fame-main-balance">
       <div class="fame-account-label">Main Balance</div>
       <div class="fame-account-amount" id="fameBankBalance">Loading...</div>
-      <a class="fame-primary-action" href="?page=wallet">Fund Wallet</a>
+      <a class="fame-primary-action" href="?page=fund-wallet">Fund Wallet</a>
       <div class="fame-account-footnote">Your FAME Wallet for airtime, data and other services.</div>
     </article>
     <article class="fame-account-card fame-commission-card">
@@ -3413,7 +3450,7 @@ async function markAllCustomerNotificationsRead() {
 
 function showCustomerPage(page) {
   const pages = {
-    bank:"bankHomeSection", overview:"overviewSection", wallet:"walletSection", "financial-hub":"financialHubSection", cashback:"cashbackSection", referrals:"referralsSection",
+    bank:"bankHomeSection", overview:"overviewSection", wallet:"walletHomeSection", "fund-wallet":"walletSection", "financial-hub":"financialHubSection", cashback:"cashbackSection", referrals:"referralsSection",
     services:"servicesSection", marketplace:"marketplaceSection", electricity:"electricitySection",
     "cable-tv":"cableTvSection", "exam-pins":"examPinsSection", "recharge-pins":"rechargePinsSection",
     "gift-cards":"giftCardsSection", "airtime-to-cash":"airtimeToCashSection", "pos-agents":"posAgentsSection", travel:"travelSection", data:"dataSection", airtime:"airtimeSection", "data-prices":"famePricingSection",
@@ -3490,7 +3527,7 @@ initializeDashboard();
 
 <script>
 (function(){
-  var pageMap = {"bank":"bankHomeSection","overview":"overviewSection","wallet":"walletSection","financial-hub":"financialHubSection","cashback":"cashbackSection","referrals":"referralsSection","services":"servicesSection","marketplace":"marketplaceSection","electricity":"electricitySection","cable-tv":"cableTvSection","exam-pins":"examPinsSection","recharge-pins":"rechargePinsSection","gift-cards":"giftCardsSection","airtime-to-cash":"airtimeToCashSection","pos-agents":"posAgentsSection","travel":"travelSection","data":"dataSection","airtime":"airtimeSection","data-prices":"famePricingSection","orders":"ordersSection","transactions":"transactionsSection","notifications":"notificationsSection","support":"supportSection"};
+  var pageMap = {"bank":"bankHomeSection","wallet":"walletHomeSection","fund-wallet":"walletSection","overview":"overviewSection","wallet":"walletSection","financial-hub":"financialHubSection","cashback":"cashbackSection","referrals":"referralsSection","services":"servicesSection","marketplace":"marketplaceSection","electricity":"electricitySection","cable-tv":"cableTvSection","exam-pins":"examPinsSection","recharge-pins":"rechargePinsSection","gift-cards":"giftCardsSection","airtime-to-cash":"airtimeToCashSection","pos-agents":"posAgentsSection","travel":"travelSection","data":"dataSection","airtime":"airtimeSection","data-prices":"famePricingSection","orders":"ordersSection","transactions":"transactionsSection","notifications":"notificationsSection","support":"supportSection"};
   var nav = document.getElementById("customerNav");
   var menuButton = document.getElementById("menuToggle");
   var page = new URLSearchParams(window.location.search).get("page") || "bank";
