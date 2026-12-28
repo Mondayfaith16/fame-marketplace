@@ -2668,13 +2668,27 @@ export default {
           ORDER BY created_at DESC
           LIMIT 30
         `).bind(user.id, wallet.id).all();
+        // Include pending/failed funding attempts before they create a wallet-ledger entry.
+        const fundingAttempts = await env.DB.prepare(`
+          SELECT 'deposit' AS transaction_type, amount_kobo, status,
+                 payment_reference AS reference,
+                 'Wallet funding attempt' AS description, created_at
+          FROM wallet_funding_payments
+          WHERE user_id = ? AND payment_reference LIKE 'FAME-WALLET-%'
+            AND status IN ('pending', 'failed', 'cancelled')
+          ORDER BY created_at DESC LIMIT 30
+        `).bind(user.id).all();
+        const visibleTransactions = [
+          ...(transactions.results || []),
+          ...(fundingAttempts.results || [])
+        ].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)).slice(0, 50);
 
         return Response.json({
           success: true,
           currency: "NGN",
           balanceKobo: Number(balance?.balance_kobo || 0),
           balanceNaira: Number(balance?.balance_kobo || 0) / 100,
-          transactions: transactions.results
+          transactions: visibleTransactions
         }, { headers: privateHeaders() });
 
       } catch (error) {
@@ -2883,6 +2897,14 @@ export default {
           SET checkout_url = ?, updated_at = CURRENT_TIMESTAMP
           WHERE id = ? AND status = 'pending'
         `).bind(checkoutUrl, paymentId).run();
+        try {
+          await createFameNotification(env, user.id, "wallet_funding_started",
+            "Wallet funding checkout started",
+            `Your ₦${(amountKobo / 100).toLocaleString("en-NG")} wallet funding checkout is ready. Your wallet will only be credited after Flutterwave confirms payment.`,
+            paymentReference);
+        } catch (notificationError) {
+          console.error("FAME wallet checkout notification error:", notificationError);
+        }
 
         return Response.json({
           success: true,
@@ -5136,6 +5158,14 @@ export default {
           SET checkout_url = ?, updated_at = CURRENT_TIMESTAMP
           WHERE id = ? AND status = 'pending'
         `).bind(checkoutUrl, paymentId).run();
+        try {
+          await createFameNotification(env, user.id, "vendor_wallet_funding_started",
+            "Vendor wallet funding checkout started",
+            `Your ₦${(amountKobo / 100).toLocaleString("en-NG")} vendor wallet funding checkout is ready. Your wallet will only be credited after Flutterwave confirms payment.`,
+            paymentReference);
+        } catch (notificationError) {
+          console.error("FAME vendor wallet checkout notification error:", notificationError);
+        }
 
         return Response.json({
           success: true,
@@ -5481,7 +5511,20 @@ export default {
           env.DB.prepare("SELECT id, transaction_type, amount_kobo, status, reference, description, created_at FROM wallet_transactions WHERE user_id = ? AND transaction_type IN ('vendor_earning','referral_reward','withdrawal','deposit') ORDER BY created_at DESC LIMIT 100").bind(user.id).all(),
           env.DB.prepare("SELECT id, amount_kobo, bank_name, account_name, status, payout_reference, created_at FROM withdrawal_requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 100").bind(user.id).all()
         ]);
-        return Response.json({ success: true, currency: "NGN", verified: vendor.verification_status === "verified", availableBalanceKobo: Number(balance?.total || 0), pendingEarningsKobo: Number(pending?.total || 0), fundedBalanceKobo: Number(funded?.total || 0), payoutAccount: payout ? { bankName: payout.bank_name, bankCode: payout.bank_code, accountName: payout.account_name, saved: true } : null, payoutAccounts: payoutAccounts.results.map(x => ({ id: x.id, bankName: x.bank_name, accountName: x.account_name, isDefault: Number(x.is_default) === 1 })), transactions: transactions.results, withdrawals: withdrawals.results }, { headers: privateHeaders() });
+        const fundingAttempts = await env.DB.prepare(`
+          SELECT 'deposit' AS transaction_type, amount_kobo, status,
+                 payment_reference AS reference,
+                 'Vendor wallet funding attempt' AS description, created_at
+          FROM wallet_funding_payments
+          WHERE user_id = ? AND payment_reference LIKE 'FAME-VENDOR-WALLET-%'
+            AND status IN ('pending', 'failed', 'cancelled')
+          ORDER BY created_at DESC LIMIT 30
+        `).bind(user.id).all();
+        const visibleTransactions = [
+          ...(transactions.results || []),
+          ...(fundingAttempts.results || [])
+        ].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)).slice(0, 100);
+        return Response.json({ success: true, currency: "NGN", verified: vendor.verification_status === "verified", availableBalanceKobo: Number(balance?.total || 0), pendingEarningsKobo: Number(pending?.total || 0), fundedBalanceKobo: Number(funded?.total || 0), payoutAccount: payout ? { bankName: payout.bank_name, bankCode: payout.bank_code, accountName: payout.account_name, saved: true } : null, payoutAccounts: payoutAccounts.results.map(x => ({ id: x.id, bankName: x.bank_name, accountName: x.account_name, isDefault: Number(x.is_default) === 1 })), transactions: visibleTransactions, withdrawals: withdrawals.results }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME vendor wallet error:", error);
         return jsonError("Unable to load your vendor wallet.", 500);
@@ -9868,6 +9911,14 @@ export default {
           INSERT INTO support_tickets (id, user_id, subject, message, status, priority)
           VALUES (?, ?, ?, ?, 'open', 'normal')
         `).bind(id, user.id, subject, message).run();
+        try {
+          await createFameNotification(env, user.id, "support_request_submitted",
+            "FAME received your support request",
+            "Your support request has been received: " + subject + ". You will be notified when FAME Support replies.",
+            id);
+        } catch (notificationError) {
+          console.error("FAME support submission notification error; ticket remains saved:", notificationError);
+        }
         try {
           const admins = await env.DB.prepare(
             "SELECT id FROM users WHERE account_type = 'admin' AND status = 'active'"
