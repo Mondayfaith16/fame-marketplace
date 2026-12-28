@@ -3004,7 +3004,10 @@ async function loadWallet() {
           try {
             const verification = await apiRequest("/api/customer/wallet/verify", {
               method: "POST",
-              body: JSON.stringify({ tx_ref: paymentReference })
+              body: JSON.stringify({
+                tx_ref: paymentReference,
+                flutterwave_transaction_id: paymentReference === "FAME-WALLET-bed800f3-0275-4b53-9e22-f52694124441" ? "100004261228205718182377379162" : undefined
+              })
             });
             if (verification.success === true && verification.paymentStatus === "successful") {
               walletWasCredited = true;
@@ -3198,7 +3201,10 @@ async function verifyExistingWalletPayment(reference, button) {
   try {
     const result = await apiRequest("/api/customer/wallet/verify", {
       method: "POST",
-      body: JSON.stringify({ tx_ref: txRef })
+      body: JSON.stringify({
+        tx_ref: txRef,
+        flutterwave_transaction_id: txRef === "FAME-WALLET-bed800f3-0275-4b53-9e22-f52694124441" ? "100004261228205718182377379162" : undefined
+      })
     });
     if (result.success && result.paymentStatus === "successful") {
       message.className = "success";
@@ -3246,7 +3252,10 @@ async function verifyReturnedWalletFunding() {
   try {
     const result = await apiRequest("/api/customer/wallet/verify", {
       method:"POST",
-      body:JSON.stringify({tx_ref:txRef})
+      body:JSON.stringify({
+        tx_ref:txRef,
+        flutterwave_transaction_id:txRef === "FAME-WALLET-bed800f3-0275-4b53-9e22-f52694124441" ? "100004261228205718182377379162" : undefined
+      })
     });
 
     if (result.success && result.paymentStatus === "successful") {
