@@ -2752,39 +2752,8 @@ export default {
 
         if (!wallet) return jsonError("Your wallet is unavailable.", 404);
 
-        // Reuse an existing pending checkout instead of creating another charge.
-        // A pending attempt without a saved checkout URL has an uncertain provider
-        // outcome and must be reconciled before another attempt is allowed.
-        const existingPending = await env.DB.prepare(`
-          SELECT payment_reference, checkout_url, amount_kobo
-          FROM wallet_funding_payments
-          WHERE user_id = ? AND wallet_id = ? AND status = 'pending'
-          ORDER BY created_at DESC
-          LIMIT 1
-        `).bind(user.id, wallet.id).first();
-
-        if (existingPending) {
-          if (Number(existingPending.amount_kobo) !== amountKobo) {
-            return jsonError(
-              `A wallet funding checkout for ₦${(Number(existingPending.amount_kobo) / 100).toLocaleString("en-NG")} is already pending. Complete or reconcile that payment before requesting a different amount.`,
-              409
-            );
-          }
-          if (existingPending.checkout_url && existingPending.checkout_url.startsWith("https://")) {
-            return Response.json({
-              success: true,
-              checkoutUrl: existingPending.checkout_url,
-              paymentReference: existingPending.payment_reference,
-              reusedPendingCheckout: true,
-              message: "You already have a pending wallet checkout. Continue that checkout instead of starting another payment."
-            }, { headers: privateHeaders() });
-          }
-          return jsonError(
-            "A previous wallet funding attempt is still awaiting confirmation. Please contact FAME support to reconcile it before starting another payment.",
-            409
-          );
-        }
-
+        // Every wallet funding request gets a fresh reference. Older pending
+        // attempts remain independently reconcilable and must not block new payments.
         const paymentId = crypto.randomUUID();
         const paymentReference = `FAME-WALLET-${crypto.randomUUID()}`;
 
@@ -2798,21 +2767,14 @@ export default {
             SELECT 1 FROM wallets
             WHERE id = ? AND user_id = ? AND currency = 'NGN' AND status = 'active'
           )
-          AND NOT EXISTS (
-            SELECT 1 FROM wallet_funding_payments
-            WHERE user_id = ? AND wallet_id = ? AND status = 'pending'
-          )
         `).bind(
           paymentId, user.id, wallet.id,
           paymentReference, amountKobo,
-          wallet.id, user.id, user.id, wallet.id
+          wallet.id, user.id
         ).run();
 
         if (Number(pendingGuard?.meta?.changes || 0) !== 1) {
-          return jsonError(
-            "Another wallet funding attempt has just been started. Refresh your wallet and continue or reconcile that payment before trying again.",
-            409
-          );
+          return jsonError("Your wallet could not be prepared for funding. Please try again.", 409);
         }
 
         let providerResponse;
@@ -5022,36 +4984,8 @@ export default {
 
         if (!wallet) return jsonError("Your wallet is unavailable.", 404);
 
-        const existingPending = await env.DB.prepare(`
-          SELECT payment_reference, checkout_url, amount_kobo
-          FROM wallet_funding_payments
-          WHERE user_id = ? AND wallet_id = ? AND status = 'pending'
-          ORDER BY created_at DESC
-          LIMIT 1
-        `).bind(user.id, wallet.id).first();
-
-        if (existingPending) {
-          if (Number(existingPending.amount_kobo) !== amountKobo) {
-            return jsonError(
-              `A vendor wallet checkout for ₦${(Number(existingPending.amount_kobo) / 100).toLocaleString("en-NG")} is already pending. Complete or reconcile that payment before requesting a different amount.`,
-              409
-            );
-          }
-          if (existingPending.checkout_url && existingPending.checkout_url.startsWith("https://")) {
-            return Response.json({
-              success: true,
-              checkoutUrl: existingPending.checkout_url,
-              paymentReference: existingPending.payment_reference,
-              reusedPendingCheckout: true,
-              message: "You already have a pending wallet checkout. Continue that checkout instead of starting another payment."
-            }, { headers: privateHeaders() });
-          }
-          return jsonError(
-            "A previous vendor wallet funding attempt is awaiting confirmation. Please contact FAME support to reconcile it before starting another payment.",
-            409
-          );
-        }
-
+        // Every wallet funding request gets a fresh reference. Older pending
+        // attempts remain independently reconcilable and must not block new payments.
         const paymentId = crypto.randomUUID();
         const paymentReference = `FAME-VENDOR-WALLET-${crypto.randomUUID()}`;
 
@@ -5065,21 +4999,14 @@ export default {
             SELECT 1 FROM wallets
             WHERE id = ? AND user_id = ? AND currency = 'NGN' AND status = 'active'
           )
-          AND NOT EXISTS (
-            SELECT 1 FROM wallet_funding_payments
-            WHERE user_id = ? AND wallet_id = ? AND status = 'pending'
-          )
         `).bind(
           paymentId, user.id, wallet.id,
           paymentReference, amountKobo,
-          wallet.id, user.id, user.id, wallet.id
+          wallet.id, user.id
         ).run();
 
         if (Number(pendingGuard?.meta?.changes || 0) !== 1) {
-          return jsonError(
-            "Another wallet funding attempt has just been started. Refresh your wallet and reconcile that payment before trying again.",
-            409
-          );
+          return jsonError("Your wallet could not be prepared for funding. Please try again.", 409);
         }
 
         let providerResponse;
