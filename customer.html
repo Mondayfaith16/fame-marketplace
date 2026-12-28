@@ -446,6 +446,12 @@ main>section{margin-bottom:28px}
       <button class="gold-button" id="fundWalletButton" type="button">Fund Wallet</button>
     </div>
     <div id="walletMessage" class="notice" role="status"></div>
+    <div class="wallet-history" style="margin-top:12px">
+      <label for="walletRecoveryReference">Already paid? Verify an existing wallet payment</label>
+      <input id="walletRecoveryReference" type="text" autocomplete="off" placeholder="Paste your FAME wallet payment reference">
+      <button class="gold-button" id="walletRecoveryButton" type="button">Verify Existing Payment</button>
+      <p class="notice">This checks the existing payment only. It will not start another charge.</p>
+    </div>
     <div class="wallet-form">
       <input id="walletAmount" type="number" min="100" max="10000000" step="1" placeholder="Enter amount in naira">
       <button class="gold-button" id="walletCheckoutButton" type="button">Continue to Payment</button>
@@ -3064,6 +3070,46 @@ async function fundWallet() {
     button.textContent = "Continue to Payment";
   }
 }
+
+async function verifyExistingWalletPayment(reference, button) {
+  const message = document.getElementById("walletMessage");
+  const txRef = String(reference || "").trim();
+  if (!/^FAME-WALLET-[0-9a-f-]{20,}$/i.test(txRef)) {
+    message.className = "error";
+    message.textContent = "Enter the FAME wallet payment reference from your receipt.";
+    return;
+  }
+  if (button) { button.disabled = true; button.textContent = "Verifying Existing Payment..."; }
+  message.className = "notice";
+  message.textContent = "Checking this existing payment with Flutterwave. No new payment will be started.";
+  try {
+    const result = await apiRequest("/api/customer/wallet/verify", {
+      method: "POST",
+      body: JSON.stringify({ tx_ref: txRef })
+    });
+    if (result.success && result.paymentStatus === "successful") {
+      message.className = "success";
+      message.textContent = result.message || "Payment verified and wallet credited.";
+      await Promise.allSettled([loadWallet(), loadTransactions()]);
+    } else {
+      message.className = "error";
+      message.textContent = result.message || "FAME has not confirmed this payment. Do not pay again.";
+    }
+  } catch (error) {
+    message.className = "error";
+    message.textContent = (error.name === "TimeoutError" || error.name === "AbortError")
+      ? "FAME's verification request timed out. Your payment has not been confirmed here. Do not pay again; try this same reference again later."
+      : (error.message || "Unable to verify this payment. Do not pay again.");
+  } finally {
+    if (button) { button.disabled = false; button.textContent = "Verify Existing Payment"; }
+  }
+}
+document.getElementById("walletRecoveryButton")?.addEventListener("click", function() {
+  verifyExistingWalletPayment(
+    document.getElementById("walletRecoveryReference")?.value,
+    this
+  );
+});
 
 async function verifyReturnedWalletFunding() {
   const params = new URLSearchParams(window.location.search);
