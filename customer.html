@@ -2611,6 +2611,69 @@ function printOrderReceipt(order) {
   ).join("");
   receiptWindow.document.write(`<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>FAME Receipt</title><style>body{font-family:Arial,sans-serif;color:#21152d;padding:28px;max-width:680px;margin:auto}header{text-align:center;border-bottom:2px solid #54208b;padding-bottom:18px}h1{color:#54208b;margin-bottom:4px}p{color:#555}table{width:100%;border-collapse:collapse;margin:24px 0}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #ddd}th{width:38%;color:#555}footer{text-align:center;color:#666;font-size:12px;margin-top:28px}@media print{body{padding:0}.no-print{display:none}}</style></head><body><header><h1>FAME</h1><strong>Excellence Without Limits</strong><p>Official order payment receipt</p></header><table>${rows}</table><footer>Thank you for using FAME.<br>Keep this receipt for your records.</footer><p class='no-print' style='text-align:center'><button onclick='window.print()'>Print / Save as PDF</button></p>
 
+
+<script>
+/* Reliable wallet-payment recovery binding, independent of dashboard startup. */
+(function () {
+  async function runWalletRecovery(button) {
+    var input = document.getElementById("walletRecoveryReference");
+    var message = document.getElementById("walletMessage");
+    var reference = String(input && input.value || "").trim();
+    if (!message) return;
+    if (!/^FAME-WALLET-[0-9a-f-]{20,}$/i.test(reference)) {
+      message.className = "error";
+      message.textContent = "Enter the FAME wallet payment reference from your receipt.";
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "Verifying Existing Payment...";
+    message.className = "notice";
+    message.textContent = "Checking your existing ₦500 payment with Flutterwave. Do not make another payment.";
+    try {
+      var response = await fetch("/api/customer/wallet/verify", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ tx_ref: reference })
+      });
+      var result = await response.json().catch(function () { return {}; });
+      if (!response.ok) throw new Error(result.error || result.message || ("Verification failed (HTTP " + response.status + ")."));
+      if (result.success === true && result.paymentStatus === "successful") {
+        message.className = "success";
+        message.textContent = result.message || "Payment verified. Refreshing your wallet balance.";
+        var balanceResponse = await fetch("/api/customer/wallet?balance_refresh=" + Date.now(), {
+          credentials: "same-origin", cache: "no-store"
+        });
+        var balanceData = await balanceResponse.json().catch(function () { return {}; });
+        if (balanceResponse.ok && balanceData.success === true && Number.isFinite(Number(balanceData.balanceKobo))) {
+          var formatted = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" }).format(Number(balanceData.balanceKobo) / 100);
+          var walletBalance = document.getElementById("walletBalance");
+          var bankBalance = document.getElementById("fameBankBalance");
+          if (walletBalance) walletBalance.textContent = formatted;
+          if (bankBalance) bankBalance.textContent = formatted;
+        }
+      } else {
+        message.className = "error";
+        message.textContent = result.message || "FAME has not confirmed this payment. Do not pay again.";
+      }
+    } catch (error) {
+      message.className = "error";
+      message.textContent = (error && error.message) ? error.message : "Could not verify the payment. Do not pay again.";
+    } finally {
+      button.disabled = false;
+      button.textContent = "Verify Existing Payment";
+    }
+  }
+  document.addEventListener("click", function (event) {
+    var button = event.target && event.target.closest ? event.target.closest("#walletRecoveryButton") : null;
+    if (!button) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    runWalletRecovery(button);
+  }, true);
+})();
+</script>
 </body></html>`);
   receiptWindow.document.close();
   receiptWindow.focus();
