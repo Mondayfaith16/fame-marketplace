@@ -943,7 +943,11 @@ async function loadVendorWallet(){
   $("vendorWithdrawalRows").innerHTML=(d.withdrawals||[]).map(function(x){return "<tr><td>"+formatKobo(x.amount_kobo)+"</td><td>"+walletSafe(x.bank_name)+"</td><td>"+walletSafe(withdrawalStatusLabel(x.status))+"</td><td>"+formatDate(x.created_at)+"</td><td>"+walletSafe(x.payout_reference||"—")+"</td></tr>"}).join("")||"<tr><td colspan='5'>No withdrawal requests yet.</td></tr>";
   $("vendorWalletRows").innerHTML=(d.transactions||[]).map(function(x){return "<tr><td>"+walletSafe(readableStatus(x.transaction_type))+"</td><td>"+formatKobo(x.amount_kobo)+"</td><td>"+walletSafe(readableStatus(x.status))+"</td><td>"+formatDate(x.created_at)+"</td><td>"+walletSafe(x.description||"—")+"</td></tr>"}).join("")||"<tr><td colspan='5'>No wallet transactions yet.</td></tr>";
   showMessage("vendorWalletMessage",d.verified?"Wallet updated.":"Wallet updated. Withdrawals are available after vendor verification.");
- }catch(error){showMessage("vendorWalletMessage",error.message,true)}
+ }catch(error){
+  const bankBalance=$("fameBankBalance");
+  if(bankBalance) bankBalance.textContent="Unavailable — refresh to retry";
+  showMessage("vendorWalletMessage",error.message,true);
+ }
 }
 async function fundVendorWallet(){
  const button=$("vendorFundButton");
