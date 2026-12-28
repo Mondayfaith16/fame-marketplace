@@ -2967,29 +2967,30 @@ export default {
 
         let verificationResponse;
         let verification = {};
+        const verificationHeaders = {
+          "Authorization": `Bearer ${env.FLW_SECRET_KEY}`,
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        };
         try {
+          // First check the exact Flutterwave transaction ID supplied for this
+          // existing receipt. If that lookup is unavailable, retry by the
+          // original FAME reference; both paths are still checked against the
+          // same reference, transaction ID, amount and currency below.
           if (suppliedTransactionId) {
             verificationResponse = await fetch(
               `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(suppliedTransactionId)}/verify`,
-              {
-                method: "GET",
-                headers: {
-                  "Authorization": `Bearer ${env.FLW_SECRET_KEY}`,
-                  "Content-Type": "application/json"
-                }
-              }
+              { method: "GET", headers: verificationHeaders }
             );
             verification = await verificationResponse.json().catch(() => ({}));
-          } else {
+          }
+
+          if (!verificationResponse?.ok ||
+              verification?.status !== "success" ||
+              !verification?.data) {
             verificationResponse = await fetch(
               `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(paymentReference)}`,
-              {
-                method: "GET",
-                headers: {
-                  "Authorization": `Bearer ${env.FLW_SECRET_KEY}`,
-                  "Content-Type": "application/json"
-                }
-              }
+              { method: "GET", headers: verificationHeaders }
             );
             verification = await verificationResponse.json().catch(() => ({}));
           }
@@ -3000,9 +3001,10 @@ export default {
 
         const paid = verification?.data;
 
-        if (!verificationResponse.ok ||
+        if (!verificationResponse?.ok ||
             verification.status !== "success" || !paid) {
-          return jsonError("Wallet payment verification is not available yet.", 502);
+          console.error("FAME wallet Flutterwave verification response:", verification?.message || verificationResponse?.status || "No provider response");
+          return jsonError("Flutterwave could not verify this existing payment yet. Your wallet has not been credited. Do not pay again; FAME must retry verification.", 502);
         }
 
         const receivedAmount = Number(paid.amount);
