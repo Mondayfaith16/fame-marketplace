@@ -2769,10 +2769,23 @@ async function loadTransactions() {
   message.textContent = "Loading your transactions...";
   list.replaceChildren();
 
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "gold-button";
+  retry.textContent = "Refresh Transactions";
+  retry.addEventListener("click", loadTransactions);
+  list.appendChild(retry);
+
   try {
-    const results = await Promise.allSettled([
-      apiRequest("/api/customer/wallet"),
-      apiRequest("/api/customer/orders")
+    const results = await Promise.race([
+      Promise.allSettled([
+        apiRequest("/api/customer/wallet"),
+        apiRequest("/api/customer/orders")
+      ]),
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("The transaction services are taking too long to respond. Tap Refresh Transactions to try again.")),
+        12000
+      ))
     ]);
     const walletResult = results[0].status === "fulfilled" ? results[0].value : null;
     const orderResult = results[1].status === "fulfilled" ? results[1].value : null;
@@ -2846,12 +2859,6 @@ async function loadTransactions() {
       : "Transactions could not be displayed. Please try again.";
   }
 
-  const retry = document.createElement("button");
-  retry.type = "button";
-  retry.className = "gold-button";
-  retry.textContent = "Refresh Transactions";
-  retry.addEventListener("click", loadTransactions);
-  list.appendChild(retry);
 }
 
 function renderCashbackRates(rates) {
