@@ -1030,6 +1030,21 @@ async function loadVendorWallet(){
   $("vendorWithdrawalBankAccount").innerHTML=savedAccounts.map(function(x){return '<option value="' + walletSafe(x.id) + '"' + (x.isDefault ? ' selected' : '') + '>' + walletSafe(x.bankName) + ' — ' + walletSafe(x.accountName) + (x.isDefault ? ' (Default)' : '') + '</option>';}).join('') || '<option value="">Save a bank account first</option>';
   $("vendorWithdrawalRows").innerHTML=(d.withdrawals||[]).map(function(x){return "<tr><td>"+formatKobo(x.amount_kobo)+"</td><td>"+walletSafe(x.bank_name)+"</td><td>"+walletSafe(withdrawalStatusLabel(x.status))+"</td><td>"+formatDate(x.created_at)+"</td><td>"+walletSafe(x.payout_reference||"—")+"</td></tr>"}).join("")||"<tr><td colspan='5'>No withdrawal requests yet.</td></tr>";
   $("vendorWalletRows").innerHTML=(d.transactions||[]).map(function(x){return "<tr><td>"+walletSafe(readableStatus(x.transaction_type))+"</td><td>"+formatKobo(x.amount_kobo)+"</td><td>"+walletSafe(readableStatus(x.status))+"</td><td>"+formatDate(x.created_at)+"</td><td>"+walletSafe(x.description||"—")+"</td></tr>"}).join("")||"<tr><td colspan='5'>No wallet transactions yet.</td></tr>";
+  // Automatically confirm pending vendor deposits in the background.
+  var pendingReferences=Array.isArray(d.pendingPaymentReferences)?d.pendingPaymentReferences:[];
+  if(!window.__fameVendorWalletAutoReconcileRunning && pendingReferences.length){
+   window.__fameVendorWalletAutoReconcileRunning=true;
+   var walletCredited=false;
+   try{
+    for(const paymentReference of pendingReferences.slice(0,10)){
+     try{
+      const verification=await apiRequest("/api/vendor/wallet/verify",{method:"POST",body:JSON.stringify({tx_ref:paymentReference})});
+      if(verification.success===true && verification.paymentStatus==="successful") walletCredited=true;
+     }catch(verificationError){console.warn("FAME vendor wallet automatic reconciliation will retry later:",verificationError);}
+    }
+    if(walletCredited) await loadVendorWallet();
+   }finally{window.__fameVendorWalletAutoReconcileRunning=false;}
+  }
   showMessage("vendorWalletMessage",d.verified?"Wallet updated.":"Wallet updated. Withdrawals are available after vendor verification.");
  }catch(error){
   const bankBalance=$("fameBankBalance");
