@@ -2897,6 +2897,8 @@ async function loadWallet() {
     });
   } catch (error) {
     balanceElement.textContent = "Unavailable";
+    const bankBalance = document.getElementById("fameBankBalance");
+    if (bankBalance) bankBalance.textContent = "Unavailable — refresh to retry";
     transactionsElement.innerHTML =
       '<span class="error">' + escapeHTML(error.message) + '</span>';
   }
