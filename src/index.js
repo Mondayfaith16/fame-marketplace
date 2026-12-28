@@ -2997,8 +2997,7 @@ export default {
         }
 
         const receivedAmount = Number(paid.amount);
-        const verified =
-          paid.status === "successful" &&
+        const exactAttempt =
           paid.tx_ref === paymentReference &&
           String(paid.currency || "").toUpperCase() === "NGN" &&
           payment.currency === "NGN" &&
@@ -3007,11 +3006,31 @@ export default {
           Number.isFinite(receivedAmount) &&
           Math.round(receivedAmount * 100) === Number(payment.amount_kobo);
 
+        // Only a definitive Flutterwave failure/cancellation for this exact
+        // reference and amount releases the retry lock. Unknown statuses remain
+        // pending so an uncertain payment cannot create a duplicate charge.
+        if (exactAttempt && ["failed", "cancelled"].includes(String(paid.status || "").toLowerCase())) {
+          await env.DB.prepare(`
+            UPDATE wallet_funding_payments
+            SET status = 'failed', updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND user_id = ? AND status = 'pending'
+          `).bind(payment.id, user.id).run();
+
+          return Response.json({
+            success: true,
+            paymentStatus: "failed",
+            canRetry: true,
+            message: "Flutterwave confirmed that this payment failed or was cancelled. You can start a new wallet funding transaction."
+          }, { headers: privateHeaders() });
+        }
+
+        const verified = exactAttempt && paid.status === "successful";
+
         if (!verified) {
           return Response.json({
             success: false,
             paymentStatus: "pending",
-            message: "Flutterwave has not confirmed the exact wallet deposit."
+            message: "Flutterwave has not confirmed the exact wallet deposit. This attempt remains protected until its status is confirmed."
           }, { status: 202, headers: privateHeaders() });
         }
 
