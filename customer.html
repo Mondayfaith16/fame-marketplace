@@ -880,7 +880,7 @@ main>section{margin-bottom:28px}
   <section class="panel" id="famePricingSection" hidden>
     <h1>FAME Pricing</h1>
     <p>Browse approved prices for FAME services. Prices are shown only when configured and approved.</p>
-    <div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · SERVICE PRICES</div><h2>Approved prices across FAME services</h2><p>Browse approved customer prices for airtime, data and cable TV in one place.</p></div>
+    <div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · SERVICE PRICES</div><h2>Approved prices across FAME services</h2><p>Browse airtime, data and cable TV prices in one place.</p></div>
     <div class="price-list-section">
       <h2>FAME Airtime Price List</h2>
       <p>Each network denomination shows the price available to customers.</p>
@@ -889,7 +889,7 @@ main>section{margin-bottom:28px}
     </div>
     <div class="price-list-section">
       <h2>Data Plan Price List</h2>
-      <p>Approved customer prices for available data bundles.</p>
+      <p>Available data bundle prices.</p>
       <div id="fameDataPricingMessage" class="notice">Loading data prices...</div>
       <div id="fameDataPricing" class="marketplace fame-price-grid"></div>
     </div>
@@ -2339,8 +2339,8 @@ async function loadFameDataPricing(){
   const result=await apiRequest("/api/marketplace/data-prices"),plans=Array.isArray(result.plans)?result.plans:[];
   const priced=plans.filter(p=>Number(p.customer_price_kobo)>0);
   if(!priced.length){message.textContent="FAME data prices are being prepared. Please check again soon.";return}
-  message.textContent=priced.length+" data plans with approved customer prices.";
-  priced.forEach(plan=>{const card=document.createElement("article");card.className="fame-price-card";const network=document.createElement("div");network.className="fame-price-network";network.textContent=String(plan.network||"").toUpperCase();const name=document.createElement("div");name.className="fame-price-name";name.textContent=plan.plan_name||"Data bundle";const price=document.createElement("div");price.className="fame-price-value";price.textContent="₦"+(Number(plan.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});const note=document.createElement("div");note.className="fame-price-note";note.textContent="Customer price";card.append(network,name,price,note);container.appendChild(card)});
+  message.textContent=priced.length+" data plans available.";
+  priced.forEach(plan=>{const card=document.createElement("article");card.className="fame-price-card";const network=document.createElement("div");network.className="fame-price-network";network.textContent=String(plan.network||"").toUpperCase();const name=document.createElement("div");name.className="fame-price-name";name.textContent=plan.plan_name||"Data bundle";const price=document.createElement("div");price.className="fame-price-value";price.textContent="₦"+(Number(plan.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.append(network,name,price);container.appendChild(card)});
  }catch(error){message.textContent=error.message||"Unable to load FAME data prices."}
 }
 async function loadFameCablePrices(){
