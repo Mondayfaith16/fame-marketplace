@@ -1067,14 +1067,30 @@ async function fundVendorWallet(){
 async function verifyVendorWalletReturn(){
  const params=new URLSearchParams(location.search);
  if(params.get("wallet")!=="return") return;
- try{
-  showMessage("vendorFundMessage","Checking your payment with Flutterwave...");
-  const d=await apiRequest("/api/vendor/wallet/verify",{method:"POST",body:JSON.stringify({tx_ref:params.get("tx_ref")||""})});
-  showMessage("vendorFundMessage",d.message||"Payment verification completed.");
-  await loadVendorWallet();
- }catch(error){showMessage("vendorFundMessage",error.message,true)}
- finally{history.replaceState({},document.title,location.pathname)}
+ const txRef=params.get("tx_ref")||"";
+ if(!txRef){
+  showMessage("vendorFundMessage","No wallet payment reference was returned. Check your wallet before trying again.",true);
+  history.replaceState({},document.title,location.pathname);
+  return;
+ }
+ showMessage("vendorFundMessage","Payment received. FAME is confirming it with Flutterwave; your wallet will update automatically. Please do not pay again.");
+ let credited=false;
+ for(let attempt=0;attempt<10;attempt++){
+  try{
+   const d=await apiRequest("/api/vendor/wallet/verify",{method:"POST",body:JSON.stringify({tx_ref:txRef})});
+   if(d.success&&d.paymentStatus==="successful"){
+    credited=true;
+    showMessage("vendorFundMessage",d.message||"Your vendor wallet has been credited.");
+    break;
+   }
+  }catch(error){}
+  if(attempt<9) await new Promise(resolve=>setTimeout(resolve,3000));
+ }
+ if(!credited) showMessage("vendorFundMessage","Your payment is still being confirmed. FAME will credit your vendor wallet automatically when Flutterwave confirms it. Do not pay again.");
+ await loadVendorWallet();
+ history.replaceState({},document.title,location.pathname);
 }
+
 async function loadNigerianBanks(){
  const select=$("vendorBankName");
  try{
