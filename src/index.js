@@ -909,10 +909,22 @@ export default {
             "Content-Type": "application/json", "Accept": "application/json"
           } }
         );
-        const resend = await resendResponse.json().catch(() => ({}));
-        if (!resendResponse.ok || resend.status !== "success") {
-          console.error("FAME Flutterwave collection webhook resend failed:", resend);
-          return jsonError("Flutterwave could not resend this webhook. No new wallet credit was created.", 502);
+        const resendBody = await resendResponse.text().catch(() => "");
+        let resend = {};
+        try {
+          resend = resendBody ? JSON.parse(resendBody) : {};
+        } catch {
+          // With wait=1, Flutterwave may return the webhook endpoint's plain-text
+          // response (FAME currently acknowledges successful delivery with "OK").
+          resend = { message: resendBody.slice(0, 300) };
+        }
+        if (!resendResponse.ok || (resend.status && resend.status !== "success")) {
+          console.error("FAME Flutterwave collection webhook resend failed:", {
+            httpStatus: resendResponse.status,
+            providerStatus: resend.status || null,
+            providerMessage: String(resend.message || "").slice(0, 300)
+          });
+          return jsonError("Flutterwave webhook resend was not confirmed. Check the wallet before retrying.", 502);
         }
         return Response.json({
           success: true,
