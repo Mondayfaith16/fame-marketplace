@@ -2985,9 +2985,17 @@ export default {
             verification = await verificationResponse.json().catch(() => ({}));
           }
 
-          if (!verificationResponse?.ok ||
-              verification?.status !== "success" ||
-              !verification?.data) {
+          const transactionLookupMatches =
+            verificationResponse?.ok === true &&
+            verification?.status === "success" &&
+            verification?.data &&
+            verification.data.tx_ref === paymentReference &&
+            String(verification.data.id || "") === suppliedTransactionId;
+
+          // A successful lookup by numeric transaction ID is not enough:
+          // it must identify this exact FAME reference. If it does not,
+          // retry by the FAME reference before deciding the payment is pending.
+          if (!transactionLookupMatches) {
             verificationResponse = await fetch(
               `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(paymentReference)}`,
               { method: "GET", headers: verificationHeaders }
