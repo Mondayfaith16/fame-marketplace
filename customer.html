@@ -2326,8 +2326,7 @@ async function loadFameAirtimePrices(){
       const amount=document.createElement("div");amount.className="fame-price-size";amount.textContent="₦"+Number(item.amount_naira).toLocaleString("en-NG");
       const name=document.createElement("div");name.className="fame-price-name";name.textContent="Airtime top-up";
       const price=document.createElement("div");price.className="fame-price-value";price.textContent="₦"+(Number(item.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
-      const action=document.createElement("div");action.className="fame-price-note";action.textContent="Customer price";
-      card.append(network,amount,name,price,action);container.appendChild(card);
+      card.append(network,amount,name,price);container.appendChild(card);
     });
   }catch(error){message.textContent=error.message||"Unable to load FAME airtime prices."}
 }
@@ -2358,8 +2357,7 @@ async function loadFameCablePrices(){
       const name=document.createElement("div");name.className="fame-price-size fame-cable-name";name.textContent=item.package_name||"Cable TV package";
       const type=document.createElement("div");type.className="fame-price-name";type.textContent="Cable TV subscription";
       const price=document.createElement("div");price.className="fame-price-value";price.textContent="₦"+(Number(item.customer_price_kobo)/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
-      const note=document.createElement("div");note.className="fame-price-note";note.textContent="Customer price";
-      card.append(provider,name,type,price,note);container.appendChild(card);
+      card.append(provider,name,type,price);container.appendChild(card);
     });
   }catch(error){message.textContent=error.message||"Unable to load FAME cable TV prices."}
 }
