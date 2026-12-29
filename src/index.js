@@ -2339,7 +2339,7 @@ export default {
         const networks = ["mtn","airtel","glo","etisalat"], amounts = [50,100,200,500,1000,2000,5000,10000,20000,50000,100000], seed=[];
         for (const network of networks) for (const amount of amounts) seed.push(env.DB.prepare("INSERT OR IGNORE INTO fame_airtime_prices (network,amount_naira,supplier_cost_kobo,is_active) VALUES (?,?,?,1)").bind(network,amount,amount*100));
         await env.DB.batch(seed);
-        const rows=await env.DB.prepare("SELECT network,amount_naira,vendor_price_kobo,customer_price_kobo FROM fame_airtime_prices WHERE is_active=1 ORDER BY CASE network WHEN 'mtn' THEN 1 WHEN 'airtel' THEN 2 WHEN 'glo' THEN 3 ELSE 4 END,amount_naira").all();
+        const rows=await env.DB.prepare("SELECT network,amount_naira,vendor_price_kobo,customer_price_kobo FROM fame_airtime_prices WHERE is_active=1 AND customer_price_kobo IS NOT NULL AND customer_price_kobo>0 ORDER BY CASE network WHEN 'mtn' THEN 1 WHEN 'airtel' THEN 2 WHEN 'glo' THEN 3 ELSE 4 END,amount_naira").all();
         return Response.json({success:true,prices:rows.results},{headers:privateHeaders()});
       } catch(error) { console.error("FAME marketplace airtime prices:",error); return jsonError("Unable to load FAME airtime prices.",500); }
     }
@@ -2513,7 +2513,7 @@ export default {
         const user = await getSessionUser(request, env);
         if (!user || !["customer","vendor"].includes(user.account_type)) return jsonError("Please sign in to view FAME cable TV prices.", 403);
         await env.DB.prepare("CREATE TABLE IF NOT EXISTS fame_cable_plan_prices (provider TEXT NOT NULL, package_code TEXT NOT NULL, package_name TEXT NOT NULL, supplier_price_kobo INTEGER NOT NULL, vendor_price_kobo INTEGER, customer_price_kobo INTEGER, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(provider, package_code))").run();
-        const result = await env.DB.prepare("SELECT provider,package_code,package_name,vendor_price_kobo,customer_price_kobo FROM fame_cable_plan_prices WHERE is_active=1 AND vendor_price_kobo IS NOT NULL AND customer_price_kobo IS NOT NULL ORDER BY provider,package_name").all();
+        const result = await env.DB.prepare("SELECT provider,package_code,package_name,vendor_price_kobo,customer_price_kobo FROM fame_cable_plan_prices WHERE is_active=1 AND vendor_price_kobo IS NOT NULL AND vendor_price_kobo>0 AND customer_price_kobo IS NOT NULL AND customer_price_kobo>0 ORDER BY provider,package_name").all();
         return Response.json({ success:true, packages:user.account_type==="customer"?result.results.map(({provider,package_code,package_name,customer_price_kobo})=>({provider,package_code,package_name,customer_price_kobo})):result.results }, { headers:privateHeaders() });
       } catch (error) {
         console.error("FAME cable public price list error:", error);
