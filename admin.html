@@ -277,6 +277,14 @@ th,td{padding:14px 12px;line-height:1.5}
       <p id="paymentIntegrityMessage" class="notice">Run the check to inspect the current database records.</p>
       <div class="table-wrap"><table id="paymentIntegrityTable"><thead><tr><th>Flutterwave Transaction ID</th><th>Number of Records</th><th>Linked Records</th></tr></thead><tbody><tr><td colspan="3">Not checked yet.</td></tr></tbody></table></div>
       <div id="paymentIntegrityTotals" class="muted"></div>
+      <hr>
+      <h3>Resend Existing Wallet Funding Webhook</h3>
+      <p class="muted">Admin-only. Resends a Flutterwave webhook for an already successful FAME wallet funding transaction. It does not charge the customer or create a second wallet credit.</p>
+      <div class="toolbar">
+        <input id="walletWebhookTransactionId" inputmode="numeric" placeholder="Flutterwave transaction ID">
+        <button type="button" id="resendWalletWebhookButton" onclick="resendWalletFundingWebhook()">Resend existing webhook</button>
+      </div>
+      <p id="walletWebhookResendMessage" class="notice">Use only an existing successful FAME wallet funding transaction.</p>
       <h3>Successful Payment and Order Mismatches</h3>
       <p class="muted">Read-only list of successful marketplace payments whose order is missing, amount differs, order status is inconsistent, or multiple successful payments are linked to one order.</p>
       <div class="table-wrap"><table id="orderPaymentMismatchTable"><thead><tr><th>Payment Reference</th><th>Order ID</th><th>Payment Amount</th><th>Order Amount</th><th>Payment Status</th><th>Order Status</th><th>Reason to Review</th></tr></thead><tbody><tr><td colspan="7">Not checked yet.</td></tr></tbody></table></div>
@@ -1165,6 +1173,33 @@ async function verifyUncertainCheckout(paymentReference,button){
   }finally{
     button.disabled=false;
     button.textContent="Verify with Flutterwave";
+  }
+}
+
+async function resendWalletFundingWebhook(){
+  const input=$("walletWebhookTransactionId");
+  const button=$("resendWalletWebhookButton");
+  const message=$("walletWebhookResendMessage");
+  const transactionId=String(input.value||"").trim();
+  if(!/^\\d{1,40}$/.test(transactionId)){
+    message.textContent="Enter a valid numeric Flutterwave transaction ID.";
+    return;
+  }
+  if(!confirm("Resend the webhook for this existing successful wallet funding payment? No new payment will be made.")) return;
+  button.disabled=true;
+  message.textContent="Requesting a secure resend from Flutterwave...";
+  try{
+    const result=await api("/api/admin/wallet-funding/resend-webhook",{
+      method:"POST",
+      body:JSON.stringify({transactionId})
+    });
+    message.textContent=result.message||"Flutterwave accepted the webhook resend request.";
+    message.className="notice success";
+  }catch(error){
+    message.textContent=error.message||"Unable to resend this webhook.";
+    message.className="notice error";
+  }finally{
+    button.disabled=false;
   }
 }
 
