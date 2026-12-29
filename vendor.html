@@ -423,6 +423,10 @@ main{padding-top:28px}
 .fame-home-services{margin-bottom:18px}
 @media(max-width:360px){.fame-account-grid{gap:8px}.fame-account-card{padding:13px 10px}.fame-account-amount{font-size:21px}}
 
+
+/* Compact dashboard transaction preview */
+.recent-transactions-panel{margin:20px 0 90px;padding:17px;background:#100d15;border:1px solid rgba(212,175,55,.28);border-radius:16px;min-width:0}.recent-transactions-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.recent-transactions-heading h2{font-size:19px;margin:0 0 5px;color:#fff}.recent-transactions-heading p{font-size:11px;margin:0;color:var(--muted)}.recent-transactions-heading>a{color:#d4af37;font-size:12px;font-weight:800;text-decoration:none;white-space:nowrap}.recent-transactions-message{font-size:11px;color:var(--muted);margin:8px 0}.recent-transactions-rows{display:grid;gap:0}.recent-transaction-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-top:1px solid rgba(255,255,255,.08);min-width:0}.recent-transaction-info{display:flex;flex-direction:column;gap:5px;min-width:0}.recent-transaction-info strong{font-size:13px;color:#fff;overflow-wrap:anywhere}.recent-transaction-info>span{font-size:10px;color:var(--muted)}.recent-transaction-values{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:0 0 auto}.recent-transaction-values>strong{font-size:13px;color:#fff;font-variant-numeric:tabular-nums}.recent-transaction-status{font-size:9px;font-weight:800;text-transform:capitalize;padding:4px 7px;border-radius:20px;background:#493a16;color:#f3d77a}.recent-transaction-status.success{background:#173b28;color:#8fe0aa}.recent-transaction-status.failed{background:#482020;color:#ffaaaa}
+
 /* FAME Bank uses the FAME purple, gold and black identity; banking features remain marked unavailable until activated. */
 #bankHomeSection .bank-balance-card{background:linear-gradient(125deg,#21132f,#54208B);border:1px solid rgba(212,175,55,.55);color:#fff;border-radius:22px;padding:20px;margin:12px 0}
 #bankHomeSection .bank-balance-top,#bankHomeSection .bank-balance-card p{color:#e4dce9}
@@ -534,6 +538,11 @@ main{padding-top:28px}
     <a href="?page=api"><span>⌘</span>FAME API</a>
     <a href="?page=profile"><span>♙</span>Profile</a>
   </div>
+  <section class="recent-transactions-panel" aria-labelledby="vendorRecentTransactionsTitle">
+    <div class="recent-transactions-heading"><div><h2 id="vendorRecentTransactionsTitle">Recent Transactions</h2><p>Your latest wallet and business activity.</p></div><a href="?page=transactions">See all transactions</a></div>
+    <div id="vendorRecentTransactionsMessage" class="recent-transactions-message" role="status">Loading recent transactions...</div>
+    <div id="vendorRecentTransactionsRows" class="recent-transactions-rows" aria-live="polite"></div>
+  </section>
   <div class="bank-bottom-nav"><a class="selected" href="?page=bank">Home</a><a href="?page=orders">Orders</a><a href="?page=commissions">Earnings</a><a href="?page=services">Services</a><a href="?page=profile">Profile</a></div>
 </section>
 <section id="overviewSection" hidden>
@@ -1874,6 +1883,7 @@ if(page==="data")loadFameDataPrices();
 if(page==="airtime")loadFameAirtimeCatalog();
 if(page==="data-prices"){loadFameAirtimePrices();loadFameCablePrices();}
 if(page==="notifications")loadVendorNotifications();
+if(page==="wallet" || page==="walletHome")loadVendorRecentTransactionsPreview();
 if(page==="support")loadVendorSupportTickets();
 if(page==="referrals")loadVendorReferrals();
 if(page==="transactions")loadVendorTransactions();
@@ -1914,6 +1924,39 @@ window.addEventListener("popstate", () => {
 
 
 function vendorCell(value){const td=document.createElement("td");td.textContent=String(value??"—");return td;}
+async function loadVendorRecentTransactionsPreview(){
+ const message=$("vendorRecentTransactionsMessage"),list=$("vendorRecentTransactionsRows");
+ if(!message||!list)return;
+ message.textContent="Loading recent transactions...";list.replaceChildren();
+ try{
+  const results=await Promise.allSettled([apiRequest("/api/vendor/wallet"),apiRequest("/api/vendor/orders")]);
+  const wallet=results[0].status==="fulfilled"?results[0].value:null;
+  const orderResult=results[1].status==="fulfilled"?results[1].value:null;
+  const transactions=wallet&&Array.isArray(wallet.transactions)?wallet.transactions:[];
+  const orders=orderResult&&Array.isArray(orderResult.orders)?orderResult.orders:[];
+  const entries=[
+   ...transactions.map(x=>{const type=String(x.transaction_type||"").toLowerCase();return{title:x.description||readableStatus(type),kind:"Wallet activity",amount:Number(x.amount_kobo||0),debit:type==="withdrawal",status:String(x.status||"pending"),date:x.created_at||""};}),
+   ...orders.map(x=>({title:x.service_name||"Customer order",kind:"Customer order",amount:Number(x.total_amount_kobo||0),debit:false,status:String(x.payment_status||x.status||"pending"),date:x.created_at||""}))
+  ].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0)).slice(0,5);
+  if(!entries.length){message.textContent=results.every(x=>x.status==="rejected")?"Recent transactions could not be loaded. Please try again.":"No transactions yet.";return;}
+  message.textContent=entries.length+" latest transaction record(s).";
+  entries.forEach(x=>{
+   const row=document.createElement("article");row.className="recent-transaction-row";
+   const info=document.createElement("div");info.className="recent-transaction-info";
+   const title=document.createElement("strong");title.textContent=x.title;
+   const meta=document.createElement("span");meta.textContent=x.kind+" · "+formatDate(x.date);
+   info.append(title,meta);
+   const values=document.createElement("div");values.className="recent-transaction-values";
+   const amount=document.createElement("strong");amount.textContent=(x.debit?"−":"+")+formatKobo(x.amount);
+   const status=document.createElement("span");const normalized=x.status.toLowerCase();
+   status.className="recent-transaction-status "+(/success|complete|paid/.test(normalized)?"success":/fail|reject|cancel/.test(normalized)?"failed":"pending");
+   status.textContent=readableStatus(x.status);
+   values.append(amount,status);row.append(info,values);list.appendChild(row);
+  });
+  if(results.some(x=>x.status==="rejected"))message.textContent+=" Some activity sources are temporarily unavailable.";
+ }catch(error){message.textContent=error.message||"Unable to load recent transactions.";}
+}
+
 async function loadVendorTransactions(){
  const message=$("vendorTransactionsMessage"), list=$("vendorTransactionsRows");
  if(!message||!list)return;
