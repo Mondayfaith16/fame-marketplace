@@ -728,7 +728,7 @@ export default {
           return new Response("OK", { status: 200 });
         }
         const transactionId = String(eventData.id);
-        if (!/^\\d{1,40}$/.test(transactionId)) {
+        if (!/^\d{1,40}$/.test(transactionId)) {
           return new Response("OK", { status: 200 });
         }
         const reference = String(eventData.tx_ref || "");
