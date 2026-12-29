@@ -823,11 +823,16 @@ export default {
                   AND payment_reference = ?
                   AND flutterwave_transaction_id = ?
               )
+              AND NOT EXISTS (
+                SELECT 1 FROM wallet_transactions
+                WHERE reference = ? AND user_id = ?
+                  AND transaction_type = 'deposit'
+              )
           `).bind(
             crypto.randomUUID(), payment.user_id, Number(payment.amount_kobo),
             expectedLedgerReference, "Verified Flutterwave wallet deposit",
             payment.wallet_id, payment.user_id, payment.id, payment.user_id,
-            reference, transactionId
+            reference, transactionId, expectedLedgerReference, payment.user_id
           )
         ]);
 
