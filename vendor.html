@@ -788,16 +788,16 @@ main{padding-top:28px}
 
 <section class="section panel" id="vendorDataSection" hidden>
 <h2>Data Services</h2>
-<p>Explore the data bundles available through FAME and review the approved vendor buying prices.</p>
+<p>Explore the data bundles available through FAME and browse the available data bundles.</p>
 <div class="fame-pricing-hero">
   <div class="fame-pricing-kicker">FAME · VENDOR DATA CATALOGUE</div>
   <h2>Browse your available data bundles</h2>
-  <p>Find MTN, Airtel, Glo and 9mobile plans by bundle size, type and duration. Compare your FAME buying price with the approved customer price.</p>
+  <p>Find MTN, Airtel, Glo and 9mobile plans by bundle size, type and duration.</p>
 </div>
 
-<div class="fame-pricing-live">Prices load from FAME approved vendor prices.</div>
+
 <h2>Available Data Bundles</h2>
-<p>Compare the FAME vendor buying price with the approved customer price where available. Your own resale pricing can be set separately.</p>
+<p>Browse available bundles. Approved prices are listed on the FAME Pricing page.</p>
 <div class="fame-data-catalog"><div id="fameDataCatalogControls"></div></div>
       <div id="fameDataPricesMessage" class="message" role="status">Loading FAME data prices...</div>
 <div id="fameDataPrices" class="marketplace fame-data-catalog-results"></div>
@@ -805,17 +805,21 @@ main{padding-top:28px}
 </section>
 <section class="section panel" id="airtimeSection" hidden>
 
-<div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · VENDOR AIRTIME</div><h2>Browse airtime denominations</h2><p>Filter by network or search for an amount. Compare your FAME vendor buying price with the approved customer price.</p></div>
+<div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · VENDOR AIRTIME</div><h2>Browse airtime denominations</h2><p>Filter by network or search for an amount.</p></div>
 <div id="fameAirtimeCatalogControls"></div><div id="fameAirtimeCatalogMessage" class="message" role="status">Loading airtime prices...</div><div id="fameAirtimeCatalog" class="marketplace fame-airtime-catalog-results"></div>
 </section>
 <section class="section panel" id="famePricingSection" hidden>
 <h2>FAME Pricing</h2>
-<p>Browse approved vendor buying prices and customer selling prices for airtime and cable TV. Data bundles remain on the separate Data page.</p>
-<div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · VENDOR SERVICE PRICES</div><h2>Airtime and cable TV prices</h2><p>View approved vendor buying prices and customer selling prices. Data bundles are listed separately on the Data page.</p></div>
+<p>Browse approved vendor and customer prices for airtime, data and cable TV in one place.</p>
+<div class="fame-pricing-hero"><div class="fame-pricing-kicker">FAME · VENDOR SERVICE PRICES</div><h2>Airtime and cable TV prices</h2><p>View approved vendor buying prices and customer selling prices.</p></div>
 <h2>FAME Airtime Price List</h2>
 <p>Compare your FAME vendor buying price with the approved customer selling price for each airtime amount.</p>
 <div id="fameAirtimePricesMessage" class="message" role="status">Loading airtime prices...</div>
 <div id="fameAirtimePrices" class="fame-price-grid"></div>
+<h2>Data Plan Price List</h2>
+<p>Approved vendor buying and customer selling prices for available data bundles.</p>
+<div id="fameDataPricingMessage" class="message" role="status">Loading data prices...</div>
+<div id="fameDataPricing" class="fame-price-grid"></div>
 <h2>Cable TV Price List</h2>
 <p>Compare your FAME vendor price with the approved customer selling price for each bouquet.</p>
 <div id="fameCablePricesMessage" class="message" role="status">Loading cable TV prices...</div>
@@ -1358,6 +1362,12 @@ async function verifyCableTv(){
  finally{button.disabled=false;button.textContent="Verify Smartcard"}
 }
 
+async function loadFameDataPricing(){
+ const message=$("fameDataPricingMessage"),container=$("fameDataPricing");if(!message||!container)return;
+ message.textContent="Loading FAME data prices...";container.replaceChildren();
+ try{const result=await apiRequest("/api/marketplace/data-prices"),plans=Array.isArray(result.plans)?result.plans:[];const priced=plans.filter(p=>Number(p.vendor_price_kobo)>0||Number(p.customer_price_kobo)>0);if(!priced.length){message.textContent="FAME data prices are being prepared. Please check again soon.";return}message.textContent=priced.length+" data plans with configured FAME prices.";priced.forEach(plan=>{const card=document.createElement("article");card.className="fame-price-card";const network=document.createElement("div");network.className="fame-price-network";network.textContent=String(plan.network||"").toUpperCase();const name=document.createElement("div");name.className="fame-price-name";name.textContent=plan.plan_name||"Data bundle";card.append(network,name);if(Number(plan.vendor_price_kobo)>0){const buy=document.createElement("div");buy.className="fame-price-value";buy.textContent="Vendor price: "+formatKobo(Number(plan.vendor_price_kobo));card.appendChild(buy)}if(Number(plan.customer_price_kobo)>0){const sell=document.createElement("div");sell.className="fame-price-secondary";sell.textContent="Customer price: "+formatKobo(Number(plan.customer_price_kobo));card.appendChild(sell)}container.appendChild(card)});
+ }catch(error){message.textContent=error.message||"Unable to load FAME data prices."}
+}
 async function loadFameCablePrices(){
  const message=$("fameCablePricesMessage"),container=$("fameCablePrices");
  message.textContent="Loading FAME cable TV prices...";container.replaceChildren();container.style.cssText="display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:9px!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;padding:14px!important;background:#292929!important;border:1px solid #343434!important;border-radius:20px!important;";
@@ -1366,15 +1376,11 @@ async function loadFameCablePrices(){
   if(!packages.length){message.textContent="FAME cable TV prices are being prepared. Please check again soon.";return}
   message.textContent=packages.length+" cable TV packages available. Supplier wholesale prices are hidden.";
   packages.forEach(item=>{
-   const vendor=Number(item.vendor_price_kobo||0),customer=Number(item.customer_price_kobo||0);
    const card=document.createElement("article");card.className="fame-price-card";card.style.cssText="display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;min-width:0!important;min-height:170px!important;margin:0!important;padding:12px 6px!important;text-align:center!important;background:#171717!important;border:1px solid #242424!important;border-radius:13px!important;box-sizing:border-box!important;overflow-wrap:anywhere!important;";
    const provider=document.createElement("div");provider.className="fame-price-network";provider.textContent=String(item.provider||"").toUpperCase();
    const name=document.createElement("div");name.className="fame-price-size fame-cable-name";name.textContent=item.package_name||"Cable TV package";
    const type=document.createElement("div");type.className="fame-price-name";type.textContent="Cable TV subscription";
-   const buy=document.createElement("div");buy.className="fame-price-value";buy.textContent="Your FAME price: "+formatKobo(vendor);
-   const sell=document.createElement("div");sell.className="fame-price-secondary";sell.textContent="Customer price: "+formatKobo(customer);
-   const spread=document.createElement("div");spread.className="fame-price-note";spread.textContent="Difference: "+formatKobo(Math.max(0,customer-vendor));
-   card.append(provider,name,type,buy,sell,spread);container.appendChild(card);
+   card.append(provider,name,type);container.appendChild(card);
   });
  }catch(error){message.textContent=error.message||"Unable to load FAME cable TV prices."}
 }
@@ -1412,7 +1418,7 @@ async function loadFameAirtimeCatalog(){
     const filtered=prices.filter(p=>(state.network==="all"||networkName(p.network)===state.network)&&(!query||(String(p.network||"")+" "+String(p.amount_naira||"")).toLowerCase().includes(query)));
     message.className="notice fame-pricing-resultline";message.replaceChildren();
     const resultLabel=document.createElement("span");resultLabel.textContent=filtered.length+" "+(state.network==="all"?"FAME":state.network.toUpperCase())+" airtime options";
-    const resultDetail=document.createElement("span");resultDetail.textContent="Vendor buying prices";
+    const resultDetail=document.createElement("span");resultDetail.textContent="Available denominations";
     message.append(resultLabel,resultDetail);results.replaceChildren();
     if(!filtered.length){const empty=document.createElement("div");empty.className="fame-data-empty";empty.textContent="No airtime options match this selection.";results.appendChild(empty);return}
     const grouped={};filtered.forEach(item=>{const network=networkName(item.network);(grouped[network]||(grouped[network]=[])).push(item)});
@@ -1427,11 +1433,6 @@ async function loadFameAirtimeCatalog(){
       const amount=document.createElement("div");amount.className="fame-data-plan-size";amount.textContent="₦"+Number(item.amount_naira).toLocaleString("en-NG");
       const name=document.createElement("div");name.className="fame-data-plan-name";name.textContent="Airtime top-up";
       card.append(net,amount,name);
-      const rawVendor=item.vendor_price_kobo,rawCustomer=item.customer_price_kobo;
-      const vendorPrice=rawVendor===null||rawVendor===undefined||rawVendor===""?null:Number(rawVendor);
-      const customerPrice=rawCustomer===null||rawCustomer===undefined||rawCustomer===""?null:Number(rawCustomer);
-      const buy=document.createElement("div");buy.className="fame-data-plan-price";buy.style.cssText="color:#42d6a4!important;font-weight:800!important;font-size:14px!important;";buy.textContent=vendorPrice===null||!Number.isFinite(vendorPrice)?"FAME vendor price being prepared":"Your FAME vendor price: "+formatKobo(vendorPrice);card.appendChild(buy);
-      if(customerPrice!==null&&Number.isFinite(customerPrice)){const sell=document.createElement("div");sell.className="fame-data-plan-price";sell.textContent="Approved customer price: "+formatKobo(customerPrice);card.appendChild(sell)}
       const note=document.createElement("div");note.className="fame-data-group-count";note.textContent="Purchases coming soon";card.appendChild(note);
       grid.appendChild(card);
      });
@@ -1454,10 +1455,7 @@ async function loadFameAirtimePrices(){
    const net=document.createElement("div");net.className="fame-price-network";net.textContent=network;
    const amount=document.createElement("div");amount.className="fame-price-size";amount.textContent="₦"+Number(item.amount_naira).toLocaleString("en-NG");
    const name=document.createElement("div");name.className="fame-price-name";name.textContent="Airtime top-up";
-   const buy=document.createElement("div");buy.className="fame-price-value";buy.textContent="Your FAME price: "+formatKobo(vendor);
-   const sell=document.createElement("div");sell.className="fame-price-secondary";sell.textContent="Customer price: "+formatKobo(customer);
-   const spread=document.createElement("div");spread.className="fame-price-note";spread.textContent="Difference: "+formatKobo(Math.max(0,customer-vendor));
-   card.append(net,amount,name,buy,sell,spread);container.appendChild(card);
+   card.append(net,amount,name);container.appendChild(card);
   });
  }catch(error){message.textContent=error.message||"Unable to load FAME airtime prices."}
 }
@@ -1519,8 +1517,7 @@ function renderFameDataCatalog(plans,message,container){
     const net=document.createElement("div");net.className="fame-data-plan-network";net.textContent=fameDataNetworkName(plan.network).toUpperCase();card.appendChild(net);
     const size=document.createElement("div");size.className="fame-data-plan-size";const match=String(plan.plan_name||"").match(/^\s*(\d+(?:\.\d+)?\s?(?:MB|GB|TB))/i);size.textContent=match?match[1].replace(/\s+/g,""):"Data";card.appendChild(size);
     const name=document.createElement("div");name.className="fame-data-plan-name";name.textContent=plan.plan_name||"Data bundle";card.appendChild(name);
-    const price=document.createElement("div");price.className="fame-data-plan-price";
-    const rawVendor=plan.vendor_price_kobo ?? plan.vendorPriceKobo;
+      const rawVendor=plan.vendor_price_kobo ?? plan.vendorPriceKobo;
     const vendorAmount=rawVendor===null||rawVendor===undefined||rawVendor===""?null:Number(rawVendor);
     price.textContent=vendorAmount===null||!Number.isFinite(vendorAmount)?"FAME vendor price being prepared":"Your FAME vendor price: ₦"+(vendorAmount/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
     card.appendChild(price);
