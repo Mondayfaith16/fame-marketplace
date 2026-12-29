@@ -877,8 +877,9 @@ export default {
           return jsonError("Live Flutterwave credentials are not configured.", 503);
         }
         const data = await request.json().catch(() => ({}));
-        const transactionId = String(data.transactionId || "").trim();
-        if (!/^\\d{1,40}$/.test(transactionId)) return jsonError("A valid Flutterwave transaction ID is required.");
+        const transactionId = String(data.transactionId ?? data.transaction_id ?? data.flutterwaveTransactionId ?? "").trim();
+        const isNumericTransactionId = transactionId.length >= 1 && transactionId.length <= 40 && [...transactionId].every(character => character >= "0" && character <= "9");
+        if (!isNumericTransactionId) return jsonError("A valid Flutterwave transaction ID is required.");
         const payment = await env.DB.prepare(`
           SELECT id, payment_reference, amount_kobo, currency, status, flutterwave_transaction_id
           FROM wallet_funding_payments
