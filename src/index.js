@@ -865,6 +865,64 @@ export default {
         return new Response("Webhook processing failed", { status: 500 });
       }
     }
+    // ADMIN-ONLY RESEND FOR AN EXISTING, VERIFIED WALLET FUNDING PAYMENT.
+    // Flutterwave collection webhooks must be resent through this API, not the
+    // dashboard's payout resend control. This route never creates a wallet credit.
+    if (path === "/api/admin/wallet-funding/resend-webhook" && method === "POST") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.FLW_SECRET_KEY || String(env.FLW_SECRET_KEY).startsWith("FLWSECK_TEST-")) {
+          return jsonError("Live Flutterwave credentials are not configured.", 503);
+        }
+        const data = await request.json().catch(() => ({}));
+        const transactionId = String(data.transactionId || "").trim();
+        if (!/^\\d{1,40}$/.test(transactionId)) return jsonError("A valid Flutterwave transaction ID is required.");
+        const payment = await env.DB.prepare(`
+          SELECT id, payment_reference, amount_kobo, currency, status, flutterwave_transaction_id
+          FROM wallet_funding_payments
+          WHERE flutterwave_transaction_id = ? AND provider = 'flutterwave'
+          LIMIT 1
+        `).bind(transactionId).first();
+        if (!payment || payment.status !== "successful" || payment.currency !== "NGN") {
+          return jsonError("Only an already verified successful FAME wallet funding transaction can be resent.", 404);
+        }
+        const verificationResponse = await fetch(
+          `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(transactionId)}/verify`,
+          { method: "GET", headers: { "Authorization": `Bearer ${env.FLW_SECRET_KEY}`, "Accept": "application/json" } }
+        );
+        const verification = await verificationResponse.json().catch(() => ({}));
+        const paid = verification?.data || {};
+        if (!verificationResponse.ok || verification.status !== "success" ||
+            paid.status !== "successful" || String(paid.id) !== transactionId ||
+            paid.tx_ref !== payment.payment_reference ||
+            String(paid.currency || "").toUpperCase() !== "NGN" ||
+            Math.round(Number(paid.amount) * 100) !== Number(payment.amount_kobo)) {
+          return jsonError("Flutterwave verification did not match the existing FAME wallet payment.", 409);
+        }
+        const resendResponse = await fetch(
+          `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(transactionId)}/resend-hook?wait=1`,
+          { method: "POST", headers: {
+            "Authorization": `Bearer ${env.FLW_SECRET_KEY}`,
+            "Content-Type": "application/json", "Accept": "application/json"
+          } }
+        );
+        const resend = await resendResponse.json().catch(() => ({}));
+        if (!resendResponse.ok || resend.status !== "success") {
+          console.error("FAME Flutterwave collection webhook resend failed:", resend);
+          return jsonError("Flutterwave could not resend this webhook. No new wallet credit was created.", 502);
+        }
+        return Response.json({
+          success: true,
+          message: "Flutterwave accepted the webhook resend request. The existing wallet credit remains protected against duplication.",
+          transactionId
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME admin wallet webhook resend error:", error);
+        return jsonError("Unable to resend the existing wallet webhook.", 500);
+      }
+    }
     // Referral and banking foundation tables are initialized only for the
     // routes that use them. Do not put unrelated customer pricing, login,
     // dashboard, or static-asset requests behind this multi-table setup.
