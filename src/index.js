@@ -706,6 +706,160 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method;
+
+    // FLUTTERWAVE WALLET FUNDING WEBHOOK. Handles both customer and vendor wallets.
+    // The shared secret authenticates the sender; the transaction is then re-verified
+    // directly with Flutterwave before any wallet ledger credit is created.
+    if (path === "/api/webhooks/flutterwave" && method === "POST") {
+      try {
+        const secretHash = String(env.FLW_WEBHOOK_SECRET_HASH || "");
+        const signature = String(request.headers.get("verif-hash") || "");
+        if (!secretHash || !constantTimeEqual(signature, secretHash)) {
+          return new Response("Unauthorized", { status: 401 });
+        }
+        if (!env.FLW_SECRET_KEY) {
+          console.error("FAME Flutterwave webhook: payment secret is not configured");
+          return new Response("Payment service unavailable", { status: 503 });
+        }
+        const payload = await request.json().catch(() => null);
+        const event = String(payload?.event || "");
+        const eventData = payload?.data || {};
+        if (event !== "charge.completed" || !eventData.id) {
+          return new Response("OK", { status: 200 });
+        }
+        const transactionId = String(eventData.id);
+        if (!/^\\d{1,40}$/.test(transactionId)) {
+          return new Response("OK", { status: 200 });
+        }
+        const reference = String(eventData.tx_ref || "");
+        const isCustomer = reference.startsWith("FAME-WALLET-");
+        const isVendor = reference.startsWith("FAME-VENDOR-WALLET-");
+        if ((!isCustomer && !isVendor) || reference.length > 150) {
+          return new Response("OK", { status: 200 });
+        }
+
+        const payment = await env.DB.prepare(`
+          SELECT id, user_id, wallet_id, payment_reference, amount_kobo, currency,
+                 status, flutterwave_transaction_id
+          FROM wallet_funding_payments
+          WHERE payment_reference = ? AND provider = 'flutterwave'
+          LIMIT 1
+        `).bind(reference).first();
+        if (!payment || !["pending", "successful"].includes(String(payment.status))) {
+          return new Response("OK", { status: 200 });
+        }
+
+        const verificationResponse = await fetch(
+          `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(transactionId)}/verify`,
+          {
+            method: "GET",
+            headers: {
+              "Authorization": `Bearer ${env.FLW_SECRET_KEY}`,
+              "Accept": "application/json"
+            }
+          }
+        );
+        const verification = await verificationResponse.json().catch(() => ({}));
+        const paid = verification?.data || {};
+        const exactPayment =
+          verificationResponse.ok &&
+          verification.status === "success" &&
+          paid.status === "successful" &&
+          String(paid.id) === transactionId &&
+          paid.tx_ref === reference &&
+          String(paid.currency || "").toUpperCase() === "NGN" &&
+          payment.currency === "NGN" &&
+          Number.isSafeInteger(Number(payment.amount_kobo)) &&
+          Number(payment.amount_kobo) > 0 &&
+          Number.isFinite(Number(paid.amount)) &&
+          Math.round(Number(paid.amount) * 100) === Number(payment.amount_kobo);
+        if (!exactPayment || String(env.FLW_SECRET_KEY).startsWith("FLWSECK_TEST-")) {
+          return new Response("OK", { status: 200 });
+        }
+
+        const expectedLedgerReference = isVendor
+          ? `FAME-VENDOR-WALLET-DEPOSIT-${reference}`
+          : `FAME-WALLET-DEPOSIT-${reference}`;
+
+        await ensureRechargePinOrdersTable(env);
+        const reusedTransaction = await env.DB.prepare(`
+          SELECT id FROM wallet_funding_payments
+          WHERE flutterwave_transaction_id = ? AND id <> ?
+          UNION ALL
+          SELECT id FROM customer_order_payments
+          WHERE flutterwave_transaction_id = ?
+          UNION ALL
+          SELECT id FROM fame_recharge_pin_orders
+          WHERE flutterwave_transaction_id = ?
+          LIMIT 1
+        `).bind(transactionId, payment.id, transactionId, transactionId).first();
+        if (reusedTransaction) {
+          console.error("FAME webhook transaction ID is already assigned:", transactionId);
+          return new Response("OK", { status: 200 });
+        }
+
+        await env.DB.batch([
+          env.DB.prepare(`
+            UPDATE wallet_funding_payments
+            SET status = 'successful',
+                flutterwave_transaction_id = ?,
+                verified_at = COALESCE(verified_at, CURRENT_TIMESTAMP),
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND payment_reference = ?
+              AND status IN ('pending', 'successful')
+          `).bind(transactionId, payment.id, reference),
+          env.DB.prepare(`
+            INSERT OR IGNORE INTO wallet_transactions (
+              id, wallet_id, user_id, transaction_type, amount_kobo,
+              status, reference, description
+            )
+            SELECT ?, w.id, ?, 'deposit', ?, 'successful', ?, ?
+            FROM wallets w
+            WHERE w.id = ? AND w.user_id = ?
+              AND w.currency = 'NGN' AND w.status = 'active'
+              AND EXISTS (
+                SELECT 1 FROM wallet_funding_payments
+                WHERE id = ? AND user_id = ? AND status = 'successful'
+                  AND payment_reference = ?
+                  AND flutterwave_transaction_id = ?
+              )
+          `).bind(
+            crypto.randomUUID(), payment.user_id, Number(payment.amount_kobo),
+            expectedLedgerReference, "Verified Flutterwave wallet deposit",
+            payment.wallet_id, payment.user_id, payment.id, payment.user_id,
+            reference, transactionId
+          )
+        ]);
+
+        const credited = await env.DB.prepare(`
+          SELECT id, wallet_id, amount_kobo
+          FROM wallet_transactions
+          WHERE reference = ? AND user_id = ?
+            AND transaction_type = 'deposit' AND status = 'successful'
+          LIMIT 1
+        `).bind(expectedLedgerReference, payment.user_id).first();
+        if (!credited ||
+            credited.wallet_id !== payment.wallet_id ||
+            Number(credited.amount_kobo) !== Number(payment.amount_kobo)) {
+          console.error("FAME webhook wallet credit reconciliation mismatch:", payment.id);
+          return new Response("Retry", { status: 500 });
+        }
+
+        try {
+          await createFameNotification(
+            env, payment.user_id, "wallet_funded", "Wallet funded successfully",
+            `Your FAME ${isVendor ? "vendor " : ""}wallet has been credited with ₦${(Number(credited.amount_kobo) / 100).toLocaleString("en-NG")}.`,
+            reference
+          );
+        } catch (notificationError) {
+          console.error("FAME webhook wallet notification error:", notificationError);
+        }
+        return new Response("OK", { status: 200 });
+      } catch (error) {
+        console.error("FAME Flutterwave wallet webhook error:", error);
+        return new Response("Webhook processing failed", { status: 500 });
+      }
+    }
     // Referral and banking foundation tables are initialized only for the
     // routes that use them. Do not put unrelated customer pricing, login,
     // dashboard, or static-asset requests behind this multi-table setup.
