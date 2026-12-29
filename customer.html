@@ -348,6 +348,10 @@ main>section{margin-bottom:28px}
 }
 
 
+
+/* Compact dashboard transaction preview */
+.recent-transactions-panel{margin:20px 0 90px;padding:17px;background:#100d15;border:1px solid rgba(212,175,55,.28);border-radius:16px;min-width:0}.recent-transactions-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.recent-transactions-heading h2{font-size:19px;margin:0 0 5px;color:#fff}.recent-transactions-heading p{font-size:11px;margin:0;color:var(--muted)}.recent-transactions-heading>a{color:#d4af37;font-size:12px;font-weight:800;text-decoration:none;white-space:nowrap}.recent-transactions-message{font-size:11px;color:var(--muted);margin:8px 0}.recent-transactions-rows{display:grid;gap:0}.recent-transaction-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-top:1px solid rgba(255,255,255,.08);min-width:0}.recent-transaction-info{display:flex;flex-direction:column;gap:5px;min-width:0}.recent-transaction-info strong{font-size:13px;color:#fff;overflow-wrap:anywhere}.recent-transaction-info>span{font-size:10px;color:var(--muted)}.recent-transaction-values{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:0 0 auto}.recent-transaction-values>strong{font-size:13px;color:#fff;font-variant-numeric:tabular-nums}.recent-transaction-status{font-size:9px;font-weight:800;text-transform:capitalize;padding:4px 7px;border-radius:20px;background:#493a16;color:#f3d77a}.recent-transaction-status.success{background:#173b28;color:#8fe0aa}.recent-transaction-status.failed{background:#482020;color:#ffaaaa}
+
 /* Customer home: FAME wallet-first dashboard, independent from the inactive banking hub. */
 .fame-account-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
 .fame-account-card{min-width:0;border-radius:19px;padding:17px 15px;background:#17121e;border:1px solid rgba(212,175,55,.3);display:flex;flex-direction:column;align-items:flex-start;gap:10px}
@@ -509,6 +513,11 @@ main>section{margin-bottom:28px}
     <a href="?page=travel"><span>✈</span>Travel eSIM</a>
     <a href="?page=overview"><span>♙</span>Profile</a>
   </div>
+  <section class="recent-transactions-panel" aria-labelledby="customerRecentTransactionsTitle">
+    <div class="recent-transactions-heading"><div><h2 id="customerRecentTransactionsTitle">Recent Transactions</h2><p>Your latest wallet and service activity.</p></div><a href="?page=transactions">See all transactions</a></div>
+    <div id="customerRecentTransactionsMessage" class="recent-transactions-message" role="status">Loading recent transactions...</div>
+    <div id="customerRecentTransactionsRows" class="recent-transactions-rows" aria-live="polite"></div>
+  </section>
   <div class="bank-bottom-nav"><a class="selected" href="?page=bank">Home</a><a href="?page=transactions">Transactions</a><a href="?page=services">Services</a><a href="?page=overview">Profile</a></div>
 </section>
   <section id="overviewSection" hidden>
@@ -2762,6 +2771,77 @@ async function loadOrders() {
   }
 }
 
+async function loadCustomerRecentTransactionsPreview() {
+  const message = document.getElementById("customerRecentTransactionsMessage");
+  const list = document.getElementById("customerRecentTransactionsRows");
+  if (!message || !list) return;
+  message.textContent = "Loading recent transactions...";
+  list.replaceChildren();
+  try {
+    const results = await Promise.allSettled([
+      apiRequest("/api/customer/wallet"),
+      apiRequest("/api/customer/orders")
+    ]);
+    const wallet = results[0].status === "fulfilled" ? results[0].value : null;
+    const orderResult = results[1].status === "fulfilled" ? results[1].value : null;
+    const walletItems = wallet && Array.isArray(wallet.transactions) ? wallet.transactions : [];
+    const orders = orderResult ? (Array.isArray(orderResult) ? orderResult : (Array.isArray(orderResult.orders) ? orderResult.orders : [])) : [];
+    const entries = [
+      ...walletItems.map(item => {
+        const type = String(item.transaction_type || "").toLowerCase();
+        return {
+          title: item.description || (type === "deposit" ? "Wallet funding" : type === "withdrawal" ? "Wallet withdrawal" : type === "refund" ? "Wallet refund" : type === "payment" ? "Wallet payment" : "Wallet activity"),
+          kind: type === "deposit" ? "Wallet funding" : "Wallet activity",
+          amount: Number(item.amount_kobo || 0),
+          debit: ["payment", "withdrawal"].includes(type),
+          status: String(item.status || "pending"),
+          date: item.created_at || "",
+          reference: item.reference || ""
+        };
+      }),
+      ...orders.map(order => ({
+        title: order.service_name || order.product_name || "FAME service order",
+        kind: "Service order",
+        amount: Number(order.total_amount_kobo || 0),
+        debit: true,
+        status: String(order.payment_status || order.status || "pending"),
+        date: order.created_at || "",
+        reference: order.id || ""
+      }))
+    ].sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime()).slice(0, 5);
+    if (!entries.length) {
+      message.textContent = results.every(result => result.status === "rejected") ? "Recent transactions could not be loaded. Please try again." : "No transactions yet.";
+      return;
+    }
+    message.textContent = entries.length + " latest transaction record(s).";
+    entries.forEach(entry => {
+      const row = document.createElement("article");
+      row.className = "recent-transaction-row";
+      const details = document.createElement("div");
+      details.className = "recent-transaction-info";
+      const title = document.createElement("strong");
+      title.textContent = entry.title;
+      const meta = document.createElement("span");
+      meta.textContent = entry.kind + " · " + formatCashbackDate(entry.date);
+      details.append(title, meta);
+      const values = document.createElement("div");
+      values.className = "recent-transaction-values";
+      const amount = document.createElement("strong");
+      amount.textContent = (entry.debit ? "−" : "+") + "₦" + (entry.amount / 100).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const status = document.createElement("span");
+      const normalized = entry.status.toLowerCase();
+      status.className = "recent-transaction-status " + (/success|complete|paid/.test(normalized) ? "success" : /fail|reject|cancel/.test(normalized) ? "failed" : "pending");
+      status.textContent = entry.status.replaceAll("_", " ");
+      values.append(amount, status);
+      row.append(details, values);
+      list.appendChild(row);
+    });
+    if (results.some(result => result.status === "rejected")) message.textContent += " Some activity sources are temporarily unavailable.";
+  } catch (error) {
+    message.textContent = error.message || "Unable to load recent transactions.";
+  }
+}
+
 async function loadTransactions() {
   const message = document.getElementById("transactionsMessage");
   const list = document.getElementById("transactionsList");
@@ -3538,6 +3618,7 @@ function showCustomerPage(page) {
     loadFameCablePrices();
   }
   if (page === "notifications") loadCustomerNotifications();
+  if (page === "wallet") loadCustomerRecentTransactionsPreview();
   if (page === "transactions") loadTransactions();
   document.querySelectorAll("section[id]").forEach(section => {
     const visible = section.id === target;
