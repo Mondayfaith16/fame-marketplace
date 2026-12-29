@@ -3268,54 +3268,54 @@ document.getElementById("walletRecoveryButton")?.addEventListener("click", funct
 
 async function verifyReturnedWalletFunding() {
   const params = new URLSearchParams(window.location.search);
-
   if (params.get("wallet") !== "return") return;
 
   const txRef = params.get("tx_ref");
   const message = document.getElementById("walletMessage");
-
   if (!txRef) {
     message.className = "error";
-    message.textContent =
-      "No wallet payment reference was returned. Check your wallet before trying again.";
+    message.textContent = "No wallet payment reference was returned. Check your wallet before trying again.";
     window.history.replaceState({}, document.title, window.location.pathname);
     return;
   }
 
   message.className = "notice";
-  message.textContent = "Verifying your wallet payment securely...";
+  message.textContent = "Payment received. FAME is confirming it with Flutterwave; your wallet will update automatically. Please do not pay again.";
 
-  try {
-    const result = await apiRequest("/api/customer/wallet/verify", {
-      method:"POST",
-      body:JSON.stringify({
-        tx_ref:txRef,
-        flutterwave_transaction_id:txRef === "FAME-WALLET-bed800f3-0275-4b53-9e22-f52694124441" ? "100004261228205718182377379162" : undefined
-      })
-    });
-
-    if (result.success && result.paymentStatus === "successful") {
-      message.className = "success";
-      message.textContent =
-        result.message || "Your wallet deposit has been credited.";
-      await loadWallet();
-  await loadTransactions();
-    } else if (result.testPayment) {
-      message.className = "notice";
-      message.textContent =
-        "Test payment verified. No real wallet funds were added.";
-    } else {
-      message.className = "error";
-      message.textContent =
-        result.message || "Your wallet payment is not yet confirmed.";
+  let credited = false;
+  let lastMessage = "";
+  for (let attempt = 0; attempt < 10; attempt++) {
+    try {
+      const result = await apiRequest("/api/customer/wallet/verify", {
+        method: "POST",
+        body: JSON.stringify({ tx_ref: txRef })
+      });
+      if (result.success && result.paymentStatus === "successful") {
+        credited = true;
+        message.className = "success";
+        message.textContent = result.message || "Your wallet deposit has been credited.";
+        break;
+      }
+      if (result.testPayment) {
+        message.className = "notice";
+        message.textContent = "Test payment verified. No real wallet funds were added.";
+        break;
+      }
+      lastMessage = result.message || "";
+    } catch (error) {
+      lastMessage = error.message || "";
     }
-  } catch (error) {
-    message.className = "error";
-    message.textContent =
-      error.message + " Please check your wallet before attempting another payment.";
-  } finally {
-    window.history.replaceState({}, document.title, window.location.pathname);
+    if (attempt < 9) await new Promise(resolve => setTimeout(resolve, 3000));
   }
+
+  if (!credited && !message.classList.contains("notice")) {
+    message.className = "notice";
+    message.textContent = "Your payment is still being confirmed. FAME will credit your wallet automatically when Flutterwave confirms it. Do not pay again.";
+  } else if (!credited && !lastMessage && message.textContent.includes("confirming")) {
+    message.textContent = "Your payment is still being confirmed. FAME will credit your wallet automatically when Flutterwave confirms it. Do not pay again.";
+  }
+  await Promise.allSettled([loadWallet(), loadTransactions()]);
+  window.history.replaceState({}, document.title, window.location.pathname);
 }
 
 document.getElementById("fundWalletButton").addEventListener("click", function() {
