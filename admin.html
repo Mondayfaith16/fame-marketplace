@@ -1181,7 +1181,7 @@ async function resendWalletFundingWebhook(){
   const button=$("resendWalletWebhookButton");
   const message=$("walletWebhookResendMessage");
   const transactionId=String(input.value||"").trim();
-  if(!/^\\d{1,40}$/.test(transactionId)){
+  if(!/^\d{1,40}$/.test(transactionId)){
     message.textContent="Enter a valid numeric Flutterwave transaction ID.";
     return;
   }
