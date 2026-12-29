@@ -3018,7 +3018,7 @@ export default {
         const receivedAmount = Number(paid.amount);
         const exactAttempt =
           paid.tx_ref === paymentReference &&
-          (!suppliedTransactionId || String(paid.id || "") === suppliedTransactionId) &&
+          Boolean(paid.id) &&
           String(paid.currency || "").toUpperCase() === "NGN" &&
           payment.currency === "NGN" &&
           Number.isSafeInteger(Number(payment.amount_kobo)) &&
