@@ -3972,17 +3972,46 @@ export default {
                 const supplierResult = await supplierResponse.json().catch(() => ({}));
                 const data = supplierResult?.data || {};
                 const referenceCode = String(data.reference_code || "");
-                const exactSuccess = supplierResponse.ok && supplierResult.status === "success" &&
+                const purchaseMatches = supplierResponse.ok && supplierResult.status === "success" &&
                   data.status === true && referenceCode.length >= 8 &&
                   Math.round(Number(data.amount) * 100) === Number(order.face_value_kobo) &&
                   String(data.recipient || "") === String(order.recipient_phone) &&
                   String(data.plan || "").toLowerCase() === "airtime";
-                if (exactSuccess) {
-                  await env.DB.prepare(`
-                    UPDATE fame_direct_vtu_orders SET status = 'successful', supplier_transaction_id = ?,
-                      fulfilled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, failure_reason = NULL
+                if (purchaseMatches) {
+                  const referenceSaved = await env.DB.prepare(`
+                    UPDATE fame_direct_vtu_orders SET supplier_transaction_id = ?, updated_at = CURRENT_TIMESTAMP
                     WHERE id = ? AND status = 'processing'
-                  `).bind(referenceCode, order.id).run();
+                      AND (supplier_transaction_id IS NULL OR supplier_transaction_id = ?)
+                  `).bind(referenceCode, order.id, referenceCode).run();
+                  if (Number(referenceSaved.meta?.changes || 0) === 1) {
+                    const statusUrl = new URL("https://pairgate.com/api/v1/transaction/status");
+                    statusUrl.searchParams.set("reference_code", referenceCode);
+                    const statusResponse = await fetch(statusUrl.toString(), {
+                      headers: { Authorization: `Bearer ${env.PAIRGATE_API_KEY}`, "Cache-Control": "no-cache", Accept: "application/json" }
+                    });
+                    const statusPayload = await statusResponse.json().catch(() => ({}));
+                    const statusData = statusPayload?.data || {};
+                    const exactStatus = statusResponse.ok && statusPayload.status === "success" &&
+                      String(statusData.reference_code || "") === referenceCode &&
+                      String(statusData.type || "").toLowerCase() === "airtime" &&
+                      Math.round(Number(statusData.amount) * 100) === Number(order.face_value_kobo) &&
+                      String(statusData.recipient || "") === String(order.recipient_phone);
+                    if (exactStatus && String(statusData.status).toLowerCase() === "successful") {
+                      await env.DB.prepare(`
+                        UPDATE fame_direct_vtu_orders SET status = 'successful', fulfilled_at = CURRENT_TIMESTAMP,
+                          updated_at = CURRENT_TIMESTAMP, failure_reason = NULL
+                        WHERE id = ? AND status = 'processing' AND supplier_transaction_id = ?
+                      `).bind(order.id, referenceCode).run();
+                    } else if (exactStatus && String(statusData.status).toLowerCase() === "failed") {
+                      await env.DB.prepare(`
+                        UPDATE fame_direct_vtu_orders SET status = 'refund_required', failure_reason = ?,
+                          updated_at = CURRENT_TIMESTAMP
+                        WHERE id = ? AND status = 'processing' AND supplier_transaction_id = ?
+                      `).bind("Pairgate confirmed the Airtime purchase failed and refunded its supplier wallet. FAME customer refund review is required.", order.id, referenceCode).run();
+                    } else if (!exactStatus || !["processing","pending"].includes(String(statusData.status || "").toLowerCase())) {
+                      console.error("FAME Pairgate Airtime status not yet confirmed or mismatched:", order.id, statusResponse.status);
+                    }
+                  }
                 } else if (supplierResponse.status >= 400 && supplierResponse.status < 500 && supplierResult.status !== "success") {
                   await env.DB.prepare(`
                     UPDATE fame_direct_vtu_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP
