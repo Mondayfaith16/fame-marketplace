@@ -1236,12 +1236,20 @@ export default {
         if (!pairgateCatalogueResponse.ok || !pairgateDenomination) {
           return jsonError("Pairgate does not currently list this Recharge PIN denomination. No payment has been started.", 409);
         }
-        if (!Number.isSafeInteger(pairgateSupplierCostKobo) ||
-            pairgateSupplierCostKobo !== Number(price.supplier_cost_kobo)) {
-          return jsonError("Pairgate's current supplier cost differs from FAME's saved supplier cost. No payment has been started; supplier cost needs review without changing FAME selling prices.", 409);
+        if (!Number.isSafeInteger(pairgateSupplierCostKobo) || pairgateSupplierCostKobo <= 0) {
+          return jsonError("Pairgate returned an invalid Recharge PIN supplier cost. No payment has been started.", 502);
+        }
+        if (Number(price.vendor_price_kobo) < pairgateSupplierCostKobo) {
+          return jsonError("Pairgate's current supplier cost is above FAME's saved vendor price. No payment has been started; supplier cost needs review. FAME selling prices were not changed.", 409);
+        }
+        const supplierCostRefresh = await env.DB.prepare(
+          "UPDATE fame_recharge_pin_prices SET supplier_cost_kobo = ?, supplier_name = 'Pairgate', updated_at = CURRENT_TIMESTAMP WHERE network_id = ? AND denomination_naira = ? AND is_active = 1 AND vendor_price_kobo >= ? AND customer_price_kobo >= vendor_price_kobo"
+        ).bind(pairgateSupplierCostKobo, Number(price.network_id), denomination, pairgateSupplierCostKobo).run();
+        if (Number(supplierCostRefresh.meta?.changes || 0) !== 1) {
+          return jsonError("FAME could not safely refresh the Pairgate supplier cost under the existing selling prices. No payment has been started.", 409);
         }
         const unitPrice = Number(price.customer_price_kobo);
-        const unitCost = Number(price.supplier_cost_kobo);
+        const unitCost = pairgateSupplierCostKobo;
         const amountKobo = unitPrice * quantity;
         const supplierCostKobo = unitCost * quantity;
         if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0 || !Number.isSafeInteger(supplierCostKobo) || supplierCostKobo <= 0) {
@@ -4358,6 +4366,13 @@ export default {
         let transition = null;
         if (order.service_type === "airtime") {
           if (!env.PAIRGATE_API_KEY) return jsonError("Pairgate is not configured. Your Airtime order remains processing; no duplicate purchase was submitted.", 503);
+          await env.DB.prepare(`
+            CREATE TABLE IF NOT EXISTS fame_pairgate_webhook_receipts (
+              signature TEXT PRIMARY KEY, event_type TEXT, event_reference TEXT, reference_code TEXT,
+              client_reference TEXT, transaction_status TEXT, amount_text TEXT, recipient TEXT,
+              item_name TEXT, plan_name TEXT, received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+          `).run();
           let referenceCode = String(order.supplier_transaction_id || "");
           if (!referenceCode) {
             const receipt = await env.DB.prepare("SELECT reference_code FROM fame_pairgate_webhook_receipts WHERE client_reference = ? AND reference_code IS NOT NULL ORDER BY received_at DESC LIMIT 1").bind(order.supplier_request_ref).first();
