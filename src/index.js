@@ -1217,6 +1217,29 @@ export default {
         const normalizeNetwork = value => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
         const price = (priceRows.results || []).find(row => normalizeNetwork(row.network_name) === normalizeNetwork(networkName));
         if (!price) return jsonError("This Recharge PIN selection has no approved FAME customer price yet.", 409);
+        const pairgateProviderId = normalizeNetwork(price.network_name) === "9MOBILE" ? "9mobile" : normalizeNetwork(price.network_name).toLowerCase();
+        if (!["mtn","airtel","glo","9mobile"].includes(pairgateProviderId) || !env.PAIRGATE_API_KEY) {
+          return jsonError("Pairgate Recharge PIN service is not configured for this network.", 503);
+        }
+        const pairgateCatalogueResponse = await fetch(
+          "https://pairgate.com/api/v1/epin/denominations?provider_id=" + encodeURIComponent(pairgateProviderId),
+          { headers: { Authorization: "Bearer " + env.PAIRGATE_API_KEY, "Cache-Control": "no-cache", Accept: "application/json" } }
+        );
+        const pairgateCatalogue = await pairgateCatalogueResponse.json().catch(() => ({}));
+        const pairgateRows = Object.entries(pairgateCatalogue || {}).find(([providerName, rows]) =>
+          normalizeNetwork(providerName) === normalizeNetwork(price.network_name) && Array.isArray(rows)
+        )?.[1] || [];
+        const pairgateDenomination = pairgateRows.find(item =>
+          Number(item.denomination) === denomination && Number.isFinite(Number(item.price)) && Number(item.price) > 0
+        );
+        const pairgateSupplierCostKobo = pairgateDenomination ? Math.round(Number(pairgateDenomination.price) * 100) : NaN;
+        if (!pairgateCatalogueResponse.ok || !pairgateDenomination) {
+          return jsonError("Pairgate does not currently list this Recharge PIN denomination. No payment has been started.", 409);
+        }
+        if (!Number.isSafeInteger(pairgateSupplierCostKobo) ||
+            pairgateSupplierCostKobo !== Number(price.supplier_cost_kobo)) {
+          return jsonError("Pairgate's current supplier cost differs from FAME's saved supplier cost. No payment has been started; supplier cost needs review without changing FAME selling prices.", 409);
+        }
         const unitPrice = Number(price.customer_price_kobo);
         const unitCost = Number(price.supplier_cost_kobo);
         const amountKobo = unitPrice * quantity;
