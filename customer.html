@@ -3679,6 +3679,9 @@ window.addEventListener("popstate", () => {
 
 
 async function initializeDashboard() {
+  // Start the Recharge PIN catalogue independently. Do not make its network
+  // selector wait for unrelated dashboard requests to finish.
+  loadRechargePinNetworks();
   const startupLoads = [
     verifyReturnedPayment(),
     verifyReturnedWalletFunding(),
@@ -3695,7 +3698,6 @@ async function initializeDashboard() {
     loadSupportTickets()
   ];
   await Promise.allSettled(startupLoads);
-  loadRechargePinNetworks();
 }
 
 initializeDashboard();
