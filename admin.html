@@ -792,6 +792,18 @@ th,td{padding:14px 12px;line-height:1.5}
             <tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody>
           </table>
         </div>
+      <div class="panel" style="margin-top:18px">
+        <h3>Pairgate Recharge PIN Supplier Catalogue — Read Only</h3>
+        <p class="muted">Retrieve current Pairgate PIN denominations and supplier costs, then compare them with saved FAME prices. This check never changes customer/vendor prices, activates checkout, or purchases PINs.</p>
+        <button type="button" class="secondary" onclick="loadPairgateRechargePinCatalogue()">Check Pairgate PIN Catalogue</button>
+        <p id="pairgateRechargePinCatalogueMessage" class="muted" role="status">Not checked yet.</p>
+        <div class="table-wrap">
+          <table id="pairgateRechargePinCatalogueTable">
+            <thead><tr><th>Network</th><th>PIN Value</th><th>Pairgate Cost</th><th>Saved Vendor Price</th><th>Saved Customer Price</th><th>Review</th></tr></thead>
+            <tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
       </div>
     </div>
   </section>
@@ -2294,6 +2306,41 @@ async function databaseTest(){
     const d=await api("/api/database-test");
     $("databaseResult").textContent=`${d.message}. ${d.tableCount} database tables detected.`;
   }catch(e){$("databaseResult").textContent=e.message}
+}
+
+async function loadPairgateRechargePinCatalogue(){
+  const message=$("pairgateRechargePinCatalogueMessage");
+  const body=$("pairgateRechargePinCatalogueTable")?.querySelector("tbody");
+  if(!message||!body)return;
+  message.textContent="Retrieving Pairgate Recharge PIN denominations and supplier costs...";
+  body.innerHTML='<tr><td colspan="6">Checking Pairgate...</td></tr>';
+  try{
+    const data=await api("/api/admin/pairgate/recharge-pins/catalogue");
+    if(!data.success||data.supplier!=="Pairgate"||data.readOnly!==true||data.pricesChanged!==false){
+      throw new Error("The Pairgate catalogue result could not be verified as read-only.");
+    }
+    const networks=Array.isArray(data.networks)?data.networks:[];
+    const rows=networks.flatMap(network=>(network.denominations||[]).map(item=>{
+      let review="No FAME vendor price saved";
+      if(item.saved_vendor_price_kobo!==null&&item.saved_vendor_price_kobo!==undefined){
+        review=item.vendor_price_covers_supplier?"Supplier cost covered":"Vendor price below supplier cost";
+        if(item.saved_active&&item.customer_price_covers_vendor)review="Saved prices cover cost (inactive status checked separately)";
+      }
+      return {network:network.network, ...item, review};
+    }));
+    body.innerHTML=rows.length?rows.map(row=>'<tr>'+
+      '<td>'+esc(row.network)+'</td>'+
+      '<td>'+naira(row.denomination_naira)+'</td>'+
+      '<td>'+money(row.supplier_cost_kobo)+'</td>'+
+      '<td>'+(row.saved_vendor_price_kobo==null?"Not set":money(row.saved_vendor_price_kobo))+'</td>'+
+      '<td>'+(row.saved_customer_price_kobo==null?"Not set":money(row.saved_customer_price_kobo))+'</td>'+
+      '<td>'+esc(row.review)+'</td></tr>').join(""):'<tr><td colspan="6">Pairgate returned no usable PIN denominations.</td></tr>';
+    const available=networks.filter(network=>network.available).length;
+    message.textContent="Pairgate catalogue checked: "+available+" network(s) returned denominations; "+rows.length+" denomination(s) reviewed. "+(data.checkoutEnabled?"Checkout flag is ON (not changed by this check).":"Checkout flag is OFF.")+" No FAME prices were changed and no purchase was made.";
+  }catch(error){
+    body.innerHTML='<tr><td colspan="6">Unable to retrieve Pairgate PIN catalogue.</td></tr>';
+    message.textContent=error.message||"Unable to check Pairgate Recharge PIN catalogue.";
+  }
 }
 
 async function loadRechargePinPriceReview(){
