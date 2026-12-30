@@ -1441,6 +1441,17 @@ export default {
           const purchaseData = purchasePayload?.data || {};
           const pins = Array.isArray(purchaseData.pins) ? purchaseData.pins : [];
           const batchId = String(purchaseData.batch_id || "").trim();
+          if (batchId) {
+            const batchSaved = await env.DB.prepare(`
+              UPDATE fame_recharge_pin_orders SET supplier_order_uid = ?, updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND user_id = ? AND status = 'processing'
+                AND (supplier_order_uid IS NULL OR supplier_order_uid = ?)
+            `).bind(batchId, order.id, user.id, batchId).run();
+            if (Number(batchSaved.meta?.changes || 0) !== 1) {
+              console.error("FAME could not safely bind Pairgate PIN batch to order:", order.id);
+              return Response.json({ success: true, paymentStatus: "successful", orderStatus: "processing", message: "Pairgate returned a PIN batch, but FAME could not safely attach it to the order. Support review is required." }, { status: 202, headers: privateHeaders() });
+            }
+          }
           const validPins = pins.length === Number(order.quantity) && pins.length > 0 &&
             pins.length <= 60 && pins.every(pin => pin && typeof pin.pin === "string" &&
               /^\\d{8,30}$/.test(pin.pin.trim()) &&
