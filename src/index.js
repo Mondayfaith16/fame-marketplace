@@ -12272,12 +12272,22 @@ export default {
           return jsonError("Both supplier plan IDs are required.");
         }
         const [billamPlan, famePlan] = await Promise.all([
-          env.DB.prepare("SELECT supplier_plan_id, network FROM fame_billam_data_plan_catalogue WHERE supplier_plan_id = ? AND is_active = 1 LIMIT 1").bind(billamPlanId).first(),
-          env.DB.prepare("SELECT plan_id, network FROM fame_data_plan_prices WHERE plan_id = ? AND is_active = 1 LIMIT 1").bind(famePlanId).first()
+          env.DB.prepare("SELECT supplier_plan_id, network, plan_name, data_size, validity, supplier_price_kobo FROM fame_billam_data_plan_catalogue WHERE supplier_plan_id = ? AND is_active = 1 LIMIT 1").bind(billamPlanId).first(),
+          env.DB.prepare("SELECT plan_id, network, plan_name, supplier_price_kobo, vendor_price_kobo, customer_price_kobo FROM fame_data_plan_prices WHERE plan_id = ? AND is_active = 1 LIMIT 1").bind(famePlanId).first()
         ]);
         if (!billamPlan || !famePlan) return jsonError("Both plans must exist in their active supplier catalogues.", 404);
         if (String(billamPlan.network).toLowerCase() !== String(famePlan.network).toLowerCase()) {
           return jsonError("The plans belong to different networks. No mapping was saved.", 409);
+        }
+        const billamCostKobo = Number(billamPlan.supplier_price_kobo);
+        const existingCustomerPriceKobo = famePlan.customer_price_kobo === null ? null : Number(famePlan.customer_price_kobo);
+        const existingVendorPriceKobo = famePlan.vendor_price_kobo === null ? null : Number(famePlan.vendor_price_kobo);
+        if (!Number.isSafeInteger(billamCostKobo) || billamCostKobo <= 0 ||
+            existingCustomerPriceKobo === null || !Number.isSafeInteger(existingCustomerPriceKobo) ||
+            existingCustomerPriceKobo < billamCostKobo ||
+            (existingVendorPriceKobo !== null &&
+              (!Number.isSafeInteger(existingVendorPriceKobo) || existingVendorPriceKobo < billamCostKobo))) {
+          return jsonError("Billam's supplier cost is above an existing FAME customer or vendor price. This plan cannot be mapped for fulfilment without a separately approved pricing review. No prices were changed.", 409);
         }
         await env.DB.prepare(`
           INSERT INTO fame_billam_data_plan_mappings
@@ -12290,11 +12300,23 @@ export default {
             reviewed_by = excluded.reviewed_by,
             updated_at = CURRENT_TIMESTAMP
         `).bind(billamPlanId, famePlanId, String(billamPlan.network), String(admin.id || "")).run();
+        try {
+          await env.DB.prepare(`
+            INSERT INTO admin_audit_logs (id, admin_user_id, action, target_type, target_id, details)
+            VALUES (?, ?, 'billam_data_plan_mapping_saved', 'billam_data_plan', ?, ?)
+          `).bind(
+            crypto.randomUUID(), String(admin.id || ""), billamPlanId,
+            JSON.stringify({ famePlanId, network: billamPlan.network, supplierCostKobo: billamCostKobo, pricesChanged: false })
+          ).run();
+        } catch (auditError) {
+          console.error("FAME Billam plan mapping audit log could not be written:", auditError);
+          return jsonError("The mapping was saved, but its audit record could not be confirmed. Administrator review is required.", 500);
+        }
         return Response.json({
           success: true, saved: true, billamPlanId, famePlanId,
-          network: billamPlan.network, pricesChanged: false,
-          purchasesEnabled: false,
-          message: "The administrator-reviewed Billam mapping was saved. It does not enable purchases or change customer/vendor prices."
+          network: billamPlan.network, supplierCostKobo: billamCostKobo,
+          pricesChanged: false, purchasesEnabled: false,
+          message: "The administrator-reviewed Billam mapping was saved. Billam cost is within existing FAME prices. Purchases remain disabled."
         }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME Billam data mapping save error:", error);
