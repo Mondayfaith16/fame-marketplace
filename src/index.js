@@ -5020,6 +5020,30 @@ export default {
           return new Response("OK",{status:200});
         }
         if(!["AIRTIME","DATA"].includes(productType)) return new Response("Ignored", {status:200});
+        const vtuOrder = await env.DB.prepare(
+          "SELECT id,user_id,status,service_type,network,plan_id,plan_name,recipient_phone,supplier_cost_kobo FROM fame_direct_vtu_orders WHERE supplier_request_ref=? AND UPPER(service_type)=? LIMIT 1"
+        ).bind(reference,productType).first();
+        if(!vtuOrder || vtuOrder.status!=="processing") return new Response("OK",{status:200});
+        const allowedVtuEvents = productType==="DATA"
+          ? ["data.purchase.success","data.purchase.failed","transaction.requery"]
+          : ["airtime.purchase.success","airtime.purchase.failed","airtime.purchase.pending","transaction.requery"];
+        if(!allowedVtuEvents.includes(eventName)) return new Response("Ignored",{status:200});
+        const webhookAmountKobo = Math.round(Number(event.amount)*100);
+        const expectedSupplierCostKobo = Number(vtuOrder.supplier_cost_kobo);
+        if(!Number.isSafeInteger(webhookAmountKobo) || webhookAmountKobo<=0 ||
+           webhookAmountKobo!==expectedSupplierCostKobo) {
+          console.error("FAME VTUAgent webhook amount mismatch; order left processing for reconciliation:",vtuOrder.id);
+          return new Response("OK",{status:200});
+        }
+        if(productType==="DATA" && eventName==="transaction.requery" && event.data && typeof event.data==="object") {
+          const requeryAmount = event.data.amount === undefined ? null : Math.round(Number(event.data.amount)*100);
+          const requeryPhone = event.data.phone === undefined ? null : String(event.data.phone);
+          if((requeryAmount!==null && (!Number.isSafeInteger(requeryAmount) || requeryAmount!==expectedSupplierCostKobo)) ||
+             (requeryPhone!==null && requeryPhone!==vtuOrder.recipient_phone)) {
+            console.error("FAME VTUAgent data requery details mismatch; order left processing:",vtuOrder.id);
+            return new Response("OK",{status:200});
+          }
+        }
         let vtuTransitionChanged = false;
         if(eventStatus==="success" && (eventName.endsWith(".success") || eventName==="transaction.requery")) {
           const vtuSuccessTransition = await env.DB.prepare(`
@@ -5028,22 +5052,20 @@ export default {
                 supplier_transaction_id=COALESCE(NULLIF(?,''),supplier_transaction_id),
                 fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),
                 updated_at=CURRENT_TIMESTAMP,failure_reason=NULL
-            WHERE supplier_request_ref=? AND status='processing'
-              AND UPPER(service_type)=?
-          `).bind(String(event.platform_reference||'').slice(0,150),reference,productType).run();
+            WHERE id=? AND status='processing'
+          `).bind(String(event.platform_reference||'').slice(0,150),vtuOrder.id).run();
           vtuTransitionChanged = Number(vtuSuccessTransition.meta?.changes || 0) === 1;
         } else if(["failed","refunded"].includes(eventStatus) && (eventName.endsWith(".failed") || eventName==="transaction.requery")) {
           const vtuFailureTransition = await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
             SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP
-            WHERE supplier_request_ref=? AND status='processing'
-              AND UPPER(service_type)=?
-          `).bind(String(event.details||"Supplier purchase failed. Customer refund review is required.").slice(0,500),reference,productType).run();
+            WHERE id=? AND status='processing'
+          `).bind(String(event.details||"Supplier purchase failed. Customer refund review is required.").slice(0,500),vtuOrder.id).run();
           vtuTransitionChanged = Number(vtuFailureTransition.meta?.changes || 0) === 1;
         }
         const updatedOrder = await env.DB.prepare(
-          "SELECT id, user_id, status FROM fame_direct_vtu_orders WHERE supplier_request_ref = ? AND UPPER(service_type) = ? LIMIT 1"
-        ).bind(reference, productType).first();
+          "SELECT id, user_id, status FROM fame_direct_vtu_orders WHERE id=? LIMIT 1"
+        ).bind(vtuOrder.id).first();
         if (vtuTransitionChanged && (updatedOrder?.status === "successful" || updatedOrder?.status === "refund_required")) {
           try {
             const notificationType = updatedOrder.status === "successful" ? "direct_vtu_delivered" : "direct_vtu_refund_required";
