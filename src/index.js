@@ -12317,6 +12317,48 @@ export default {
       }
     }
 
+    // BILLAM DATA PURCHASE LEDGER. Durable idempotency records are kept separate from VTUAgent orders.
+    // This endpoint is read-only; creating the table does not submit or enable supplier purchases.
+    if (path === "/api/admin/billam/data-purchase-orders" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_billam_data_purchase_orders (
+            id TEXT PRIMARY KEY,
+            fame_order_id TEXT NOT NULL UNIQUE,
+            billam_supplier_plan_id TEXT NOT NULL,
+            idempotency_key TEXT NOT NULL UNIQUE,
+            supplier_order_uid TEXT UNIQUE,
+            recipient_phone TEXT NOT NULL,
+            amount_kobo INTEGER NOT NULL CHECK(amount_kobo > 0),
+            status TEXT NOT NULL DEFAULT 'prepared'
+              CHECK(status IN ('prepared','submitted','pending','successful','failed','review_required')),
+            supplier_response_json TEXT,
+            failure_reason TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        const rows = await env.DB.prepare(`
+          SELECT id, fame_order_id, billam_supplier_plan_id, supplier_order_uid,
+                 recipient_phone, amount_kobo, status, failure_reason,
+                 created_at, updated_at
+          FROM fame_billam_data_purchase_orders
+          ORDER BY created_at DESC LIMIT 100
+        `).all();
+        return Response.json({
+          success: true,
+          orders: rows.results,
+          purchasesEnabled: false,
+          readOnly: true,
+          message: "Billam purchase ledger is ready for safeguarded order processing. This check did not create a purchase or contact Billam."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Billam data purchase ledger error:", error);
+        return jsonError("Unable to inspect the Billam data purchase ledger.", 500);
+      }
+    }
+
     // ADMIN AUDIT LOGS
     if (path === "/api/admin/audit-logs" && method === "GET") {
       try {
