@@ -1605,57 +1605,72 @@ export default {
           FROM fame_recharge_pin_prices
           ORDER BY network_id, denomination_naira
         `).all();
+        // Pairgate rejects overlapping catalogue calls with HTTP 409. Query only its
+        // documented PIN providers one at a time, with a short gap between requests.
         const networks = [
           { providerId: "mtn", name: "MTN" },
           { providerId: "airtel", name: "Airtel" },
-          { providerId: "glo", name: "Glo" },
-          { providerId: "9mobile", name: "9mobile" }
+          { providerId: "glo", name: "Glo" }
         ];
         const normalize = value => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-        const results = await Promise.all(networks.map(async network => {
-          const response = await fetch(
-            "https://pairgate.com/api/v1/epin/denominations?provider_id=" + encodeURIComponent(network.providerId),
-            { headers: { Authorization: "Bearer " + env.PAIRGATE_API_KEY, "Cache-Control": "no-cache", Accept: "application/json" } }
-          );
-          const payload = await response.json().catch(() => ({}));
-          // Pairgate documents provider-keyed arrays; some API responses wrap these under data.
-          const catalogueData = payload?.data && typeof payload.data === "object" ? payload.data : payload;
-          const rows = Object.entries(catalogueData || {}).find(([key, value]) =>
-            normalize(key) === normalize(network.name) && Array.isArray(value)
-          )?.[1] || [];
-          if (!response.ok || !rows.length) {
-            const detail = payload?.message || payload?.error || payload?.status || "No denomination list returned.";
-            return {
+        const results = [];
+        for (let networkIndex = 0; networkIndex < networks.length; networkIndex++) {
+          const network = networks[networkIndex];
+          if (networkIndex > 0) await new Promise(resolve => setTimeout(resolve, 1500));
+          try {
+            const response = await fetch(
+              "https://pairgate.com/api/v1/epin/denominations?provider_id=" + encodeURIComponent(network.providerId),
+              { headers: { Authorization: "Bearer " + env.PAIRGATE_API_KEY, "Cache-Control": "no-cache", Accept: "application/json" } }
+            );
+            const payload = await response.json().catch(() => ({}));
+            // Pairgate may return provider-keyed arrays at the root or under data.
+            const catalogueData = payload?.data && typeof payload.data === "object" ? payload.data : payload;
+            const rows = Object.entries(catalogueData || {}).find(([key, value]) =>
+              normalize(key) === normalize(network.name) && Array.isArray(value)
+            )?.[1] || [];
+            if (!response.ok || !rows.length) {
+              const detail = payload?.message || payload?.error || payload?.status || "No denomination list returned.";
+              results.push({
+                network: network.name,
+                available: false,
+                http_status: response.status,
+                message: String(detail).slice(0, 180),
+                denominations: []
+              });
+              continue;
+            }
+            const denominations = rows.map(item => {
+              const denomination = Number(item?.denomination);
+              const supplierCost = Number(item?.price);
+              const savedPrice = (saved.results || []).find(row =>
+                normalize(row.network_name) === normalize(network.name) &&
+                Number(row.denomination_naira) === denomination
+              );
+              const supplierCostKobo = Number.isFinite(supplierCost) && supplierCost > 0 ? Math.round(supplierCost * 100) : null;
+              const vendorPriceKobo = savedPrice?.vendor_price_kobo == null ? null : Number(savedPrice.vendor_price_kobo);
+              const customerPriceKobo = savedPrice?.customer_price_kobo == null ? null : Number(savedPrice.customer_price_kobo);
+              return {
+                denomination_naira: Number.isFinite(denomination) ? denomination : null,
+                supplier_cost_kobo: supplierCostKobo,
+                saved_vendor_price_kobo: vendorPriceKobo,
+                saved_customer_price_kobo: customerPriceKobo,
+                saved_active: Number(savedPrice?.is_active || 0) === 1,
+                vendor_price_covers_supplier: vendorPriceKobo !== null && supplierCostKobo !== null && vendorPriceKobo >= supplierCostKobo,
+                customer_price_covers_vendor: customerPriceKobo !== null && vendorPriceKobo !== null && customerPriceKobo >= vendorPriceKobo
+              };
+            }).filter(item => item.denomination_naira !== null && item.supplier_cost_kobo !== null)
+              .sort((a,b) => a.denomination_naira-b.denomination_naira);
+            results.push({ network: network.name, available: denominations.length > 0, http_status: response.status, denominations });
+          } catch (networkError) {
+            results.push({
               network: network.name,
               available: false,
-              http_status: response.status,
-              message: String(detail).slice(0, 180),
+              http_status: 0,
+              message: "Catalogue request failed before a response was received.",
               denominations: []
-            };
+            });
           }
-          const denominations = rows.map(item => {
-            const denomination = Number(item?.denomination);
-            const supplierCost = Number(item?.price);
-            const savedPrice = (saved.results || []).find(row =>
-              normalize(row.network_name) === normalize(network.name) &&
-              Number(row.denomination_naira) === denomination
-            );
-            const supplierCostKobo = Number.isFinite(supplierCost) && supplierCost > 0 ? Math.round(supplierCost * 100) : null;
-            const vendorPriceKobo = savedPrice?.vendor_price_kobo == null ? null : Number(savedPrice.vendor_price_kobo);
-            const customerPriceKobo = savedPrice?.customer_price_kobo == null ? null : Number(savedPrice.customer_price_kobo);
-            return {
-              denomination_naira: Number.isFinite(denomination) ? denomination : null,
-              supplier_cost_kobo: supplierCostKobo,
-              saved_vendor_price_kobo: vendorPriceKobo,
-              saved_customer_price_kobo: customerPriceKobo,
-              saved_active: Number(savedPrice?.is_active || 0) === 1,
-              vendor_price_covers_supplier: vendorPriceKobo !== null && supplierCostKobo !== null && vendorPriceKobo >= supplierCostKobo,
-              customer_price_covers_vendor: customerPriceKobo !== null && vendorPriceKobo !== null && customerPriceKobo >= vendorPriceKobo
-            };
-          }).filter(item => item.denomination_naira !== null && item.supplier_cost_kobo !== null)
-            .sort((a,b) => a.denomination_naira-b.denomination_naira);
-          return { network: network.name, available: denominations.length > 0, denominations };
-        }));
+        }
         return Response.json({
           success: true,
           supplier: "Pairgate",
