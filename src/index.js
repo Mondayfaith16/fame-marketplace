@@ -11961,17 +11961,22 @@ export default {
         const endpoints = {
           airtime: "https://billam.com.ng/api/reseller-airtime-networks.php",
           data: "https://billam.com.ng/api/reseller-plans.php",
+          payTv: "https://billam.com.ng/api/reseller-cable-plans.php",
+          electricity: "https://billam.com.ng/api/reseller-electricity-providers.php",
           rechargePin: "https://billam.com.ng/api/reseller-recharge-pin-plans.php"
         };
         const entries = await Promise.all(Object.entries(endpoints).map(async ([service, endpoint]) => {
           const response = await fetch(endpoint, { method: "GET", headers });
           const body = await response.json().catch(() => ({}));
+          const items = Array.isArray(body?.networks) ? body.networks :
+            Array.isArray(body?.plans) ? body.plans :
+            Array.isArray(body?.providers) ? body.providers : [];
           return [service, {
             httpStatus: response.status,
-            success: response.ok && body?.success === true,
-            items: Array.isArray(body?.networks) ? body.networks :
-              Array.isArray(body?.plans) ? body.plans : [],
-            error: response.ok && body?.success === true ? null : String(body?.error || body?.message || "Catalogue unavailable")
+            success: response.ok && body?.success === true && items.length > 0,
+            items,
+            error: response.ok && body?.success === true && items.length > 0
+              ? null : String(body?.error || body?.message || "Catalogue unavailable or empty")
           }];
         }));
         const catalogues = Object.fromEntries(entries);
