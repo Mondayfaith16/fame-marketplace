@@ -1605,8 +1605,16 @@ export default {
           FROM fame_recharge_pin_prices
           ORDER BY network_id, denomination_naira
         `).all();
-        // Pairgate rejects overlapping catalogue calls with HTTP 409. Query only its
-        // documented PIN providers one at a time, with a short gap between requests.
+        // Pairgate caches e-Pin catalogues for 30 minutes. Persist successful
+        // provider responses in D1 so Admin refreshes do not repeatedly hit its API.
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_pairgate_epin_catalogue_cache (
+            provider_id TEXT PRIMARY KEY,
+            response_json TEXT NOT NULL,
+            fetched_at_ms INTEGER NOT NULL,
+            retry_after_ms INTEGER
+          )
+        `).run();
         const networks = [
           { providerId: "mtn", name: "MTN" },
           { providerId: "airtel", name: "Airtel" },
@@ -1616,26 +1624,65 @@ export default {
         const results = [];
         for (let networkIndex = 0; networkIndex < networks.length; networkIndex++) {
           const network = networks[networkIndex];
-          if (networkIndex > 0) await new Promise(resolve => setTimeout(resolve, 1500));
+          if (networkIndex > 0) await new Promise(resolve => setTimeout(resolve, 2000));
           try {
-            const response = await fetch(
-              "https://pairgate.com/api/v1/epin/denominations?provider_id=" + encodeURIComponent(network.providerId),
-              { headers: { Authorization: "Bearer " + env.PAIRGATE_API_KEY, "Cache-Control": "no-cache", Accept: "application/json" } }
-            );
-            const payload = await response.json().catch(() => ({}));
+            const now = Date.now();
+            const cached = await env.DB.prepare(
+              "SELECT response_json, fetched_at_ms, retry_after_ms FROM fame_pairgate_epin_catalogue_cache WHERE provider_id = ? LIMIT 1"
+            ).bind(network.providerId).first();
+            let payload = null;
+            let httpStatus = 200;
+            let cacheHit = false;
+            if (cached && now - Number(cached.fetched_at_ms) < 30 * 60 * 1000) {
+              payload = JSON.parse(cached.response_json);
+              cacheHit = true;
+            } else if (cached?.retry_after_ms && now < Number(cached.retry_after_ms)) {
+              results.push({
+                network: network.name, available: false, http_status: 429,
+                message: "Pairgate rate limit cooldown is active. Try again after the cooldown.",
+                retry_after_ms: Number(cached.retry_after_ms), denominations: []
+              });
+              continue;
+            } else {
+              const response = await fetch(
+                "https://pairgate.com/api/v1/epin/denominations?provider_id=" + encodeURIComponent(network.providerId),
+                { headers: { Authorization: "Bearer " + env.PAIRGATE_API_KEY, Accept: "application/json" } }
+              );
+              httpStatus = response.status;
+              payload = await response.json().catch(() => ({}));
+              if (response.status === 429) {
+                await env.DB.prepare(`
+                  INSERT INTO fame_pairgate_epin_catalogue_cache (provider_id, response_json, fetched_at_ms, retry_after_ms)
+                  VALUES (?, '{}', 0, ?)
+                  ON CONFLICT(provider_id) DO UPDATE SET retry_after_ms = excluded.retry_after_ms
+                `).bind(network.providerId, now + 60 * 1000).run();
+              } else if (response.ok) {
+                await env.DB.prepare(`
+                  INSERT INTO fame_pairgate_epin_catalogue_cache (provider_id, response_json, fetched_at_ms, retry_after_ms)
+                  VALUES (?, ?, ?, NULL)
+                  ON CONFLICT(provider_id) DO UPDATE SET response_json = excluded.response_json,
+                    fetched_at_ms = excluded.fetched_at_ms, retry_after_ms = NULL
+                `).bind(network.providerId, JSON.stringify(payload), now).run();
+              }
+              if (!response.ok) {
+                const detail = payload?.message || payload?.error || payload?.status || "No denomination list returned.";
+                results.push({
+                  network: network.name, available: false, http_status: response.status,
+                  message: String(detail).slice(0, 180), denominations: []
+                });
+                continue;
+              }
+            }
             // Pairgate may return provider-keyed arrays at the root or under data.
             const catalogueData = payload?.data && typeof payload.data === "object" ? payload.data : payload;
             const rows = Object.entries(catalogueData || {}).find(([key, value]) =>
               normalize(key) === normalize(network.name) && Array.isArray(value)
             )?.[1] || [];
-            if (!response.ok || !rows.length) {
-              const detail = payload?.message || payload?.error || payload?.status || "No denomination list returned.";
+            if (!rows.length) {
               results.push({
-                network: network.name,
-                available: false,
-                http_status: response.status,
-                message: String(detail).slice(0, 180),
-                denominations: []
+                network: network.name, available: false, http_status: httpStatus,
+                message: "Pairgate returned no active, unused denominations for this provider.",
+                cached: cacheHit, denominations: []
               });
               continue;
             }
@@ -1660,12 +1707,13 @@ export default {
               };
             }).filter(item => item.denomination_naira !== null && item.supplier_cost_kobo !== null)
               .sort((a,b) => a.denomination_naira-b.denomination_naira);
-            results.push({ network: network.name, available: denominations.length > 0, http_status: response.status, denominations });
+            results.push({
+              network: network.name, available: denominations.length > 0, http_status: httpStatus,
+              cached: cacheHit, denominations
+            });
           } catch (networkError) {
             results.push({
-              network: network.name,
-              available: false,
-              http_status: 0,
+              network: network.name, available: false, http_status: 0,
               message: "Catalogue request failed before a response was received.",
               denominations: []
             });
