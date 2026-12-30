@@ -5008,14 +5008,34 @@ export default {
                   headers:{"Authorization":`Bearer ${env.VTUAGENT_API_KEY}`,"Content-Type":"application/json","Accept":"application/json"},
                   body:JSON.stringify({plan_id:order.plan_id,phone:order.recipient_phone,request_ref:order.supplier_request_ref})
                 });
-                const supplierResult = await supplierResponse.json().catch(()=>({}));
-                if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful" && supplierResult.reference === order.supplier_request_ref) {
+                let supplierResult = await supplierResponse.json().catch(()=>({}));
+                // VTUAgent can return 202 while a provider is still processing. Reconcile once
+                // using the original request_ref; never submit a second purchase for this order.
+                if ((supplierResponse.status === 202 || String(supplierResult.status || "").toLowerCase() === "pending") &&
+                    supplierResult.reference === order.supplier_request_ref) {
+                  const statusResponse = await fetch("https://api.vtuagent.com/v1/transaction/status", {
+                    method:"POST",
+                    headers:{"Authorization":`Bearer ${env.VTUAGENT_API_KEY}`,"Content-Type":"application/json","Accept":"application/json"},
+                    body:JSON.stringify({request_ref:order.supplier_request_ref})
+                  });
+                  const statusResult = await statusResponse.json().catch(()=>({}));
+                  if (!statusResult.reference || statusResult.reference === order.supplier_request_ref) {
+                    supplierResult = statusResult;
+                  } else {
+                    console.error("FAME VTUAgent data status reference mismatch; order remains processing:", order.id);
+                  }
+                }
+                if ((supplierResponse.ok || supplierResponse.status === 202) &&
+                    supplierResult.status === "successful" &&
+                    supplierResult.reference === order.supplier_request_ref) {
                   await env.DB.prepare(`
                     UPDATE fame_direct_vtu_orders SET status = 'successful', supplier_transaction_id = ?,
                       fulfilled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, failure_reason = NULL
                     WHERE id = ? AND status = 'processing'
                   `).bind(supplierResult.platform_reference || supplierResult.reference, order.id).run();
-                } else if (supplierResponse.status === 424 || ["failed","refunded"].includes(String(supplierResult.status || "").toLowerCase()) || supplierResponse.status === 400 || supplierResponse.status === 401) {
+                } else if (supplierResponse.status === 424 ||
+                    ["failed","refunded"].includes(String(supplierResult.status || "").toLowerCase()) ||
+                    supplierResponse.status === 400 || supplierResponse.status === 401) {
                   await env.DB.prepare(`
                     UPDATE fame_direct_vtu_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP
                     WHERE id = ? AND status = 'processing'
