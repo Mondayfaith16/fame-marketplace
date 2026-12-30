@@ -718,10 +718,11 @@ export default {
           console.error("FAME Pairgate webhook: PAIRGATE_WEBHOOK_SECRET is not configured");
           return new Response("Webhook verification unavailable", { status: 503 });
         }
-        if (!/^\\d{10}$/.test(timestamp) || !/^[a-f0-9]{64}$/.test(suppliedSignature)) {
+        if (!/^(?:\\d{10}|\\d{13})$/.test(timestamp) || !/^[a-f0-9]{64}$/.test(suppliedSignature)) {
           return new Response("Unauthorized", { status: 401 });
         }
-        const timestampSeconds = Number(timestamp);
+        const timestampNumber = Number(timestamp);
+        const timestampSeconds = timestamp.length === 13 ? Math.floor(timestampNumber / 1000) : timestampNumber;
         const nowSeconds = Math.floor(Date.now() / 1000);
         if (!Number.isSafeInteger(timestampSeconds) || Math.abs(nowSeconds - timestampSeconds) > 300) {
           return new Response("Expired webhook", { status: 401 });
