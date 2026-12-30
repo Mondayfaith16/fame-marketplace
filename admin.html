@@ -793,13 +793,13 @@ th,td{padding:14px 12px;line-height:1.5}
           </table>
         </div>
       <div class="panel" style="margin-top:18px">
-        <h3>Pairgate Recharge PIN Supplier Catalogue — Read Only</h3>
-        <p class="muted">Retrieve current Pairgate PIN denominations and supplier costs, then compare them with saved FAME prices. This check never changes customer/vendor prices, activates checkout, or purchases PINs.</p>
-        <button type="button" class="secondary" onclick="loadPairgateRechargePinCatalogue()">Check Pairgate PIN Catalogue</button>
-        <p id="pairgateRechargePinCatalogueMessage" class="muted" role="status">Not checked yet.</p>
+        <h3>Billam Recharge PIN Supplier Catalogue — Read Only</h3>
+        <p class="muted">Retrieve Billam's current PIN denominations and reseller costs, then compare them with saved FAME prices. This check never changes customer/vendor prices, activates checkout, or purchases PINs.</p>
+        <button type="button" class="secondary" onclick="loadBillamRechargePinCatalogue()">Check Billam PIN Catalogue</button>
+        <p id="billamRechargePinCatalogueMessage" class="muted" role="status">Not checked yet.</p>
         <div class="table-wrap">
-          <table id="pairgateRechargePinCatalogueTable">
-            <thead><tr><th>Network</th><th>PIN Value</th><th>Pairgate Cost</th><th>Saved Vendor Price</th><th>Saved Customer Price</th><th>Review</th></tr></thead>
+          <table id="billamRechargePinCatalogueTable">
+            <thead><tr><th>Network</th><th>PIN Value</th><th>Billam Cost</th><th>Saved Vendor Price</th><th>Saved Customer Price</th><th>Review</th></tr></thead>
             <tbody><tr><td colspan="6">Not checked yet.</td></tr></tbody>
           </table>
         </div>
@@ -2308,16 +2308,16 @@ async function databaseTest(){
   }catch(e){$("databaseResult").textContent=e.message}
 }
 
-async function loadPairgateRechargePinCatalogue(){
-  const message=$("pairgateRechargePinCatalogueMessage");
-  const body=$("pairgateRechargePinCatalogueTable")?.querySelector("tbody");
+async function loadBillamRechargePinCatalogue(){
+  const message=$("billamRechargePinCatalogueMessage");
+  const body=$("billamRechargePinCatalogueTable")?.querySelector("tbody");
   if(!message||!body)return;
-  message.textContent="Retrieving Pairgate Recharge PIN denominations and supplier costs...";
-  body.innerHTML='<tr><td colspan="6">Checking Pairgate...</td></tr>';
+  message.textContent="Retrieving Billam Recharge PIN denominations and reseller costs...";
+  body.innerHTML='<tr><td colspan="6">Checking Billam...</td></tr>';
   try{
-    const data=await api("/api/admin/pairgate/recharge-pins/catalogue");
-    if(!data.success||data.supplier!=="Pairgate"||data.readOnly!==true||data.pricesChanged!==false){
-      throw new Error("The Pairgate catalogue result could not be verified as read-only.");
+    const data=await api("/api/admin/billam/recharge-pins/catalogue");
+    if(!data.success||data.supplier!=="Billam"||data.readOnly!==true||data.pricesChanged!==false){
+      throw new Error("The Billam catalogue result could not be verified as read-only.");
     }
     const networks=Array.isArray(data.networks)?data.networks:[];
     const rows=networks.flatMap(network=>(network.denominations||[]).map(item=>{
@@ -2336,12 +2336,12 @@ async function loadPairgateRechargePinCatalogue(){
       '<td>'+(row.saved_customer_price_kobo==null?"Not set":money(row.saved_customer_price_kobo))+'</td>'+
       '<td>'+esc(row.review)+'</td></tr>');
     const failedRows=networks.filter(network=>!network.available).map(network=>'<tr><td>'+esc(network.network)+'</td><td colspan="5">Not returned'+(network.http_status?' (HTTP '+Number(network.http_status)+')':'')+': '+esc(network.message||"No denomination data.")+'</td></tr>');
-    body.innerHTML=denominationRows.concat(failedRows).join("")||'<tr><td colspan="6">Pairgate returned no usable PIN denominations.</td></tr>';
+    body.innerHTML=denominationRows.concat(failedRows).join("")||'<tr><td colspan="6">Billam returned no usable PIN denominations.</td></tr>';
     const available=networks.filter(network=>network.available).length;
-    message.textContent="Pairgate catalogue checked: "+available+" network(s) returned denominations; "+rows.length+" denomination(s) reviewed. "+(data.checkoutEnabled?"Checkout flag is ON (not changed by this check).":"Checkout flag is OFF.")+" No FAME prices were changed and no purchase was made.";
+    message.textContent="Billam catalogue checked: "+available+" network(s) returned denominations; "+rows.length+" denomination(s) reviewed. "+(data.checkoutEnabled?"Checkout flag is ON (not changed by this check).":"Checkout flag is OFF.")+" No FAME prices were changed and no purchase was made.";
   }catch(error){
-    body.innerHTML='<tr><td colspan="6">Unable to retrieve Pairgate PIN catalogue.</td></tr>';
-    message.textContent=error.message||"Unable to check Pairgate Recharge PIN catalogue.";
+    body.innerHTML='<tr><td colspan="6">Unable to retrieve Billam PIN catalogue.</td></tr>';
+    message.textContent=error.message||"Unable to check Billam Recharge PIN catalogue.";
   }
 }
 
@@ -2376,7 +2376,7 @@ async function runPairgateTest(service){
   message.textContent="Running Pairgate "+label+" test endpoint. No live purchase will be made...";
   try{
     const data=await api("/api/admin/pairgate/test",{method:"POST",body:JSON.stringify({service})});
-    if(!data.success||data.supplier!=="Pairgate"||data.mode!=="test"||data.livePurchaseMade!==false||data.liveWalletDebited!==false){
+    if(!data.success||data.supplier!=="Billam"||data.mode!=="test"||data.livePurchaseMade!==false||data.liveWalletDebited!==false){
       throw new Error("Pairgate test result could not be verified as no-debit.");
     }
     const pinInfo=service==="recharge_pin"?(data.pinsReturned===null?"":" PIN records returned: "+data.pinsReturned+"."):"";
@@ -2409,7 +2409,7 @@ async function loadPairgateBalance(){
   balance.textContent="Checking...";
   try{
     const data=await api("/api/admin/pairgate/balance");
-    if(!data.success||data.supplier!=="Pairgate"||data.currency!=="NGN"||!Number.isFinite(Number(data.balance))){
+    if(!data.success||data.supplier!=="Billam"||data.currency!=="NGN"||!Number.isFinite(Number(data.balance))){
       throw new Error("Pairgate did not return a verified NGN wallet balance.");
     }
     balance.textContent="₦"+Number(data.balance).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
