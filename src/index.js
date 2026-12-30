@@ -5025,14 +5025,27 @@ export default {
                     console.error("FAME VTUAgent data status reference mismatch; order remains processing:", order.id);
                   }
                 }
+                const supplierData = supplierResult?.data && typeof supplierResult.data === "object" ? supplierResult.data : {};
+                const supplierAmountKobo = Math.round(Number(supplierResult.amount ?? supplierData.amount) * 100);
+                const supplierAmountMatches = Number.isSafeInteger(supplierAmountKobo) &&
+                  supplierAmountKobo === Number(order.supplier_cost_kobo);
+                const supplierPhoneMatches = supplierData.phone === undefined ||
+                  String(supplierData.phone) === String(order.recipient_phone);
+                const supplierProductType = String(supplierResult.product_type || supplierData.product_type || "").toUpperCase();
+                const supplierProductMatches = !supplierProductType || supplierProductType === "DATA";
+                const supplierSuccess = ["successful","success"].includes(String(supplierResult.status || "").toLowerCase());
                 if ((supplierResponse.ok || supplierResponse.status === 202) &&
-                    supplierResult.status === "successful" &&
-                    supplierResult.reference === order.supplier_request_ref) {
+                    supplierSuccess &&
+                    supplierResult.reference === order.supplier_request_ref &&
+                    supplierAmountMatches && supplierPhoneMatches && supplierProductMatches) {
                   await env.DB.prepare(`
                     UPDATE fame_direct_vtu_orders SET status = 'successful', supplier_transaction_id = ?,
                       fulfilled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, failure_reason = NULL
                     WHERE id = ? AND status = 'processing'
                   `).bind(supplierResult.platform_reference || supplierResult.reference, order.id).run();
+                } else if (supplierSuccess && (!supplierAmountMatches || !supplierPhoneMatches || !supplierProductMatches ||
+                    supplierResult.reference !== order.supplier_request_ref)) {
+                  console.error("FAME VTUAgent data success response failed exact order checks; order remains processing:", order.id);
                 } else if (supplierResponse.status === 424 ||
                     ["failed","refunded"].includes(String(supplierResult.status || "").toLowerCase()) ||
                     supplierResponse.status === 400 || supplierResponse.status === 401) {
