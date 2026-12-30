@@ -759,7 +759,7 @@ th,td{padding:14px 12px;line-height:1.5}
       <h2>Supplier Connections</h2>
       <div class="panel" style="margin-bottom:18px">
         <h3>Pairgate — Airtime & Recharge PINs</h3>
-        <p class="muted">Pairgate is connected only for FAME Airtime and Recharge PINs. Data remains on its existing supplier. This is a read-only wallet check; it does not make purchases or change customer/vendor prices.</p>
+        <p class="muted">Pairgate is connected for FAME Airtime. Billam supplies the Recharge PIN catalogue and is the configured PIN supplier. Data remains on its existing supplier. This is a read-only wallet check; it does not make purchases or change customer/vendor prices.</p>
         <div class="toolbar">
           <button type="button" onclick="loadPairgateBalance()">Check Pairgate Wallet</button>
           <button type="button" onclick="runPairgateTest('airtime')">Test Airtime (No Debit)</button>
@@ -770,7 +770,7 @@ th,td{padding:14px 12px;line-height:1.5}
         <p><strong>Pairgate balance:</strong> <span id="pairgateBalanceValue">Not checked</span></p>
         <p id="pairgateTestMessage" class="muted" role="status">The test buttons call Pairgate test endpoints only. They do not make live purchases or debit the live wallet.</p>
       </div>
-      <p class="muted">Legacy Billam catalogue below is read-only reference only. Billam is not used for FAME Airtime or Recharge PIN purchases.</p>
+      <p class="muted">The general Billam catalogue below is a read-only reference for its available service plans. FAME Recharge PIN denominations and costs are checked separately in the dedicated Billam Recharge PIN Supplier Catalogue section.</p>
       <div class="toolbar">
         <button type="button" onclick="loadBillamCatalogue()">Refresh Billam Catalogue</button>
       </div>
