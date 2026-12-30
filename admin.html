@@ -783,8 +783,8 @@ th,td{padding:14px 12px;line-height:1.5}
       </div>
       <p class="muted">Supplier prices are shown only in this Admin area. They are not published to customers or vendors.</p>
       <div class="panel" style="margin-top:18px">
-        <h3>Recharge PIN Price Setup — Review Only</h3>
-        <p class="muted">Supplier costs are separate from FAME selling prices. Vendor and customer prices are intentionally blank and inactive until the full service is ready and prices are approved. This screen cannot activate checkout.</p>
+        <h3>Recharge PIN Vendor and Customer Prices</h3>
+        <p class="muted">Enter FAME's selling prices for each Billam PIN denomination. Saving activates that price row for catalogue display only; it does not enable checkout or make a supplier purchase. Customer price must be at least the vendor price, and vendor price cannot be below Billam cost.</p>
         <button type="button" class="secondary" onclick="loadRechargePinPriceReview()">Refresh Recharge PIN Price Review</button>
         <p id="rechargePinPriceReviewMessage" class="muted" role="status">Refresh to inspect saved price configuration.</p>
         <div class="table-wrap">
@@ -2420,24 +2420,50 @@ async function loadRechargePinPriceReview(){
   const message=$("rechargePinPriceReviewMessage");
   const body=$("rechargePinPriceReviewTable")?.querySelector("tbody");
   if(!message||!body)return;
-  message.textContent="Loading saved Recharge PIN price settings...";
+  message.textContent="Loading Recharge PIN price rows...";
   body.innerHTML='<tr><td colspan="6">Loading...</td></tr>';
   try{
     const data=await api("/api/admin/recharge-pins/prices");
     const rows=Array.isArray(data.prices)?data.prices:[];
-    body.innerHTML=rows.length?rows.map(row=>`<tr>
-      <td>${esc(row.network_name)}</td>
-      <td>${naira(row.denomination_naira)}</td>
-      <td>${row.supplier_cost_kobo==null?"Not recorded":money(row.supplier_cost_kobo)}</td>
-      <td>${row.vendor_price_kobo==null?"Not set":money(row.vendor_price_kobo)}</td>
-      <td>${row.customer_price_kobo==null?"Not set":money(row.customer_price_kobo)}</td>
-      <td>${Number(row.is_active)===1?"Active":"Inactive"}</td>
-    </tr>`).join(""):'<tr><td colspan="6">No Recharge PIN prices have been configured.</td></tr>';
-    message.textContent=data.message||"Price configuration loaded. No prices were changed.";
+    body.innerHTML=rows.length?rows.map(row=>{
+      const key=String(row.network_id)+"-"+String(row.denomination_naira);
+      const vendor=row.vendor_price_kobo==null?"":(Number(row.vendor_price_kobo)/100).toFixed(2);
+      const customer=row.customer_price_kobo==null?"":(Number(row.customer_price_kobo)/100).toFixed(2);
+      return '<tr><td>'+esc(row.network_name)+'</td><td>'+naira(row.denomination_naira)+'</td><td>'+money(row.supplier_cost_kobo)+'</td>'+
+        '<td><input id="rpin-vendor-'+key+'" type="number" min="0.01" step="0.01" value="'+vendor+'" placeholder="₦ vendor price" style="min-width:110px"></td>'+
+        '<td><input id="rpin-customer-'+key+'" type="number" min="0.01" step="0.01" value="'+customer+'" placeholder="₦ customer price" style="min-width:110px"></td>'+
+        '<td><button type="button" data-network-id="'+Number(row.network_id)+'" data-denomination="'+Number(row.denomination_naira)+'" onclick="saveRechargePinPrice(this)">Save Prices</button> '+(Number(row.is_active)===1?"Active":"Inactive")+'</td></tr>';
+    }).join(""):'<tr><td colspan="6">No PIN price rows exist yet. Refresh the Billam PIN catalogue, then contact support if this remains empty.</td></tr>';
+    message.textContent=rows.length+" Recharge PIN price row(s) loaded. Enter both prices and tap Save Prices on each row. No prices were changed by loading.";
   }catch(error){
     body.innerHTML='<tr><td colspan="6">Unable to load price settings.</td></tr>';
     message.textContent=error.message||"Unable to load Recharge PIN price settings.";
   }
+}
+async function saveRechargePinPrice(button){
+  const networkId=Number(button.dataset.networkId);
+  const denomination=Number(button.dataset.denomination);
+  const key=String(networkId)+"-"+String(denomination);
+  const vendor=Number($("rpin-vendor-"+key)?.value);
+  const customer=Number($("rpin-customer-"+key)?.value);
+  const message=$("rechargePinPriceReviewMessage");
+  if(!Number.isSafeInteger(networkId)||networkId<=0||![100,200,500,1000].includes(denomination)||
+     !Number.isFinite(vendor)||!Number.isFinite(customer)||vendor<=0||customer<vendor){
+    if(message)message.textContent="Enter valid vendor and customer prices. Customer price must be at least the vendor price.";
+    return;
+  }
+  button.disabled=true;
+  if(message)message.textContent="Saving and verifying the selected Recharge PIN prices...";
+  try{
+    const result=await api("/api/admin/recharge-pins/prices/save",{method:"POST",body:JSON.stringify({
+      networkId,denominationNaIra:denomination,vendorPriceKobo:Math.round(vendor*100),customerPriceKobo:Math.round(customer*100)
+    })});
+    if(!result.success)throw new Error(result.message||"Price save could not be verified.");
+    if(message)message.textContent=result.message||"Vendor and customer prices saved and verified.";
+    await loadRechargePinPriceReview();
+  }catch(error){
+    if(message)message.textContent=error.message||"Unable to save Recharge PIN prices.";
+  }finally{button.disabled=false;}
 }
 
 async function runPairgateTest(service){
