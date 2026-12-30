@@ -1988,8 +1988,18 @@ async function loadVendorRechargePins(){
      view.disabled=true;view.textContent="Loading securely...";
      try{
       const data=await apiRequest("/api/vendor/recharge-pins/orders/"+encodeURIComponent(order.id)+"/pins");
-      printVendorRechargePinBatch(order,data.pins||[]);
-      view.textContent="View / Print PINs";
+      const pins=data.pins||[];
+      const list=document.createElement("div");
+      pins.forEach((item,index)=>{
+       const line=document.createElement("p");
+       line.textContent="PIN "+(index+1)+": "+String(item.pin||"")+(item.serial?" · Serial: "+String(item.serial):"");
+       list.appendChild(line);
+      });
+      const print=document.createElement("button");
+      print.type="button";print.className="dark-btn";print.textContent="Print PIN sheet";
+      print.addEventListener("click",()=>printVendorRechargePinBatch(order,pins));
+      actions.appendChild(list);actions.appendChild(print);
+      view.textContent="PINs loaded";
      }catch(error){message.textContent=error.message||"Unable to retrieve PINs.";view.textContent="Retry PIN access";view.disabled=false;}
     });
     actions.appendChild(view);
