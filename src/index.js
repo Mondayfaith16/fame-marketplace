@@ -4345,7 +4345,8 @@ export default {
         const data = await request.json().catch(() => ({}));
         const orderId = String(data.orderId || "").trim();
         const order = await env.DB.prepare(`
-          SELECT id, status, supplier_request_ref
+          SELECT id, status, service_type, supplier_request_ref, supplier_transaction_id,
+                 face_value_kobo, recipient_phone
           FROM fame_direct_vtu_orders
           WHERE id = ? AND user_id = ?
           LIMIT 1
@@ -4354,34 +4355,72 @@ export default {
         if (order.status !== "processing") {
           return Response.json({success:true,orderStatus:order.status,...(order.status === "paid" ? {deliveryStatus:"awaiting_fulfilment"} : {}),message:order.status === "paid" ? "Payment is confirmed. Your order is awaiting supplier fulfilment." : "Order status checked."},{headers:privateHeaders()});
         }
-        if (!env.VTUAGENT_API_KEY) return jsonError("Supplier service is not configured. Your order remains processing and no duplicate purchase was submitted.", 503);
-        const supplierResponse = await fetch("https://api.vtuagent.com/v1/transaction/status",{
-          method:"POST",
-          headers:{"Authorization":`Bearer ${env.VTUAGENT_API_KEY}`,"Content-Type":"application/json","Accept":"application/json"},
-          body:JSON.stringify({request_ref:order.supplier_request_ref})
-        });
-        const supplierResult = await supplierResponse.json().catch(()=>({}));
-        if (supplierResult.reference && supplierResult.reference !== order.supplier_request_ref) {
-          console.error("FAME airtime/data status supplier reference mismatch:", order.id);
-          return jsonError("The supplier returned a different order reference. Your purchase remains processing for review.", 502);
-        }
         let transition = null;
-        if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful" && supplierResult.reference === order.supplier_request_ref) {
-          transition = await env.DB.prepare(`
-            UPDATE fame_direct_vtu_orders
-            SET status='successful',supplier_transaction_id=?,fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),
+        if (order.service_type === "airtime") {
+          if (!env.PAIRGATE_API_KEY) return jsonError("Pairgate is not configured. Your Airtime order remains processing; no duplicate purchase was submitted.", 503);
+          let referenceCode = String(order.supplier_transaction_id || "");
+          if (!referenceCode) {
+            const receipt = await env.DB.prepare("SELECT reference_code FROM fame_pairgate_webhook_receipts WHERE client_reference = ? AND reference_code IS NOT NULL ORDER BY received_at DESC LIMIT 1").bind(order.supplier_request_ref).first();
+            referenceCode = String(receipt?.reference_code || "");
+            if (referenceCode) {
+              await env.DB.prepare("UPDATE fame_direct_vtu_orders SET supplier_transaction_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing' AND (supplier_transaction_id IS NULL OR supplier_transaction_id = ?)").bind(referenceCode, order.id, referenceCode).run();
+            }
+          }
+          if (referenceCode) {
+            const statusUrl = new URL("https://pairgate.com/api/v1/transaction/status");
+            statusUrl.searchParams.set("reference_code", referenceCode);
+            const supplierResponse = await fetch(statusUrl.toString(), {
+              headers: { Authorization: `Bearer ${env.PAIRGATE_API_KEY}`, "Cache-Control": "no-cache", Accept: "application/json" }
+            });
+            const supplierPayload = await supplierResponse.json().catch(() => ({}));
+            const supplierData = supplierPayload?.data || {};
+            if (!supplierResponse.ok || supplierPayload.status !== "success" || String(supplierData.reference_code || "") !== referenceCode ||
+                String(supplierData.type || "").toLowerCase() !== "airtime" ||
+                Math.round(Number(supplierData.amount) * 100) !== Number(order.face_value_kobo) ||
+                String(supplierData.recipient || "") !== String(order.recipient_phone)) {
+              return jsonError("Pairgate's status could not be matched exactly to this Airtime order. It remains processing for review.", 502);
+            }
+            const supplierStatus = String(supplierData.status || "").toLowerCase();
+            if (supplierStatus === "successful") {
+              transition = await env.DB.prepare(`
+                UPDATE fame_direct_vtu_orders SET status='successful', fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),
+                  updated_at=CURRENT_TIMESTAMP, failure_reason=NULL
+                WHERE id=? AND user_id=? AND status='processing' AND supplier_transaction_id=?
+              `).bind(order.id, user.id, referenceCode).run();
+            } else if (supplierStatus === "failed") {
+              transition = await env.DB.prepare(`
+                UPDATE fame_direct_vtu_orders SET status='refund_required', failure_reason=?,
+                  updated_at=CURRENT_TIMESTAMP
+                WHERE id=? AND user_id=? AND status='processing' AND supplier_transaction_id=?
+              `).bind("Pairgate confirmed the Airtime purchase failed and refunded its supplier wallet. FAME customer refund review is required.", order.id, user.id, referenceCode).run();
+            } else if (!["processing","pending"].includes(supplierStatus)) {
+              return jsonError("Pairgate returned an unsupported Airtime status. The order remains processing for review.", 502);
+            }
+          }
+        } else {
+          if (!env.VTUAGENT_API_KEY) return jsonError("Supplier service is not configured. Your order remains processing and no duplicate purchase was submitted.", 503);
+          const supplierResponse = await fetch("https://api.vtuagent.com/v1/transaction/status",{
+            method:"POST",
+            headers:{"Authorization":`Bearer ${env.VTUAGENT_API_KEY}`,"Content-Type":"application/json","Accept":"application/json"},
+            body:JSON.stringify({request_ref:order.supplier_request_ref})
+          });
+          const supplierResult = await supplierResponse.json().catch(()=>({}));
+          if (supplierResult.reference && supplierResult.reference !== order.supplier_request_ref) {
+            console.error("FAME data status supplier reference mismatch:", order.id);
+            return jsonError("The supplier returned a different Data order reference. Your purchase remains processing for review.", 502);
+          }
+          if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful" && supplierResult.reference === order.supplier_request_ref) {
+            transition = await env.DB.prepare(`
+              UPDATE fame_direct_vtu_orders SET status='successful',supplier_transaction_id=?,fulfilled_at=COALESCE(fulfilled_at,CURRENT_TIMESTAMP),
                 updated_at=CURRENT_TIMESTAMP,failure_reason=NULL
-            WHERE id=? AND user_id=? AND status='processing'
-          `).bind(supplierResult.platform_reference || supplierResult.reference,order.id,user.id).run();
-        } else if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful") {
-          console.error("FAME airtime/data status supplier reference missing or mismatched:",order.id);
-          return jsonError("The supplier's success response could not be matched to this Airtime/Data order. It remains processing for review.",502);
-        } else if (supplierResponse.status === 424 || ["failed", "refunded"].includes(String(supplierResult.status || "").toLowerCase())) {
-          transition = await env.DB.prepare(`
-            UPDATE fame_direct_vtu_orders
-            SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP
-            WHERE id=? AND user_id=? AND status='processing'
-          `).bind(String(supplierResult.message || "Supplier purchase failed. Customer refund review is required.").slice(0,500),order.id,user.id).run();
+              WHERE id=? AND user_id=? AND status='processing'
+            `).bind(supplierResult.platform_reference || supplierResult.reference,order.id,user.id).run();
+          } else if (supplierResponse.status === 424 || ["failed","refunded"].includes(String(supplierResult.status || "").toLowerCase())) {
+            transition = await env.DB.prepare(`
+              UPDATE fame_direct_vtu_orders SET status='refund_required',failure_reason=?,updated_at=CURRENT_TIMESTAMP
+              WHERE id=? AND user_id=? AND status='processing'
+            `).bind(String(supplierResult.message || "Data supplier purchase failed. Customer refund review is required.").slice(0,500),order.id,user.id).run();
+          }
         }
         const latest=await env.DB.prepare("SELECT status,failure_reason FROM fame_direct_vtu_orders WHERE id=? AND user_id=?").bind(order.id,user.id).first();
         if (Number(transition?.meta?.changes || 0) === 1 && (latest?.status === "successful" || latest?.status === "refund_required")) {
