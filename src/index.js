@@ -1294,6 +1294,64 @@ export default {
       }
     }
 
+    // VENDOR BILLAM STATUS RECOVERY. Checks the saved supplier UID only; never purchases again.
+    if (path === "/api/vendor/recharge-pins/status" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.",403);
+        if (!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
+        const data=await request.json().catch(()=>({}));
+        const orderId=String(data.orderId||"").trim();
+        if(!orderId||orderId.length>100)return jsonError("A valid Recharge PIN order is required.");
+        await ensureRechargePinOrdersTable(env);
+        const order=await env.DB.prepare(\`
+          SELECT id,network_name,denomination_naira,quantity,status,supplier_order_uid,
+                 supplier_cost_kobo,pin_payload_encrypted
+          FROM fame_recharge_pin_orders
+          WHERE id=? AND user_id=? AND owner_account_type='vendor' LIMIT 1
+        \`).bind(orderId,user.id).first();
+        if(!order)return jsonError("Recharge PIN order not found.",404);
+        if(order.status==="successful"&&order.pin_payload_encrypted)return Response.json({success:true,orderStatus:"successful",message:"Your PINs are ready to view and print."},{headers:privateHeaders()});
+        if(order.status==="refunded")return Response.json({success:true,orderStatus:"refunded",message:"The failed PIN order was refunded to your funded wallet."},{headers:privateHeaders()});
+        if(order.status!=="processing")return Response.json({success:true,orderStatus:order.status,message:"This order is not awaiting supplier fulfilment."},{headers:privateHeaders()});
+        if(!env.BILLAM_API_KEY||!env.FAME_RECHARGE_PIN_ENCRYPTION_KEY)return jsonError("Secure Billam status recovery is not configured.",503);
+        if(!order.supplier_order_uid)return Response.json({success:true,orderStatus:"processing",message:"Billam has not returned an order reference yet. FAME will not send another purchase; support review is needed."},{status:202,headers:privateHeaders()});
+        const checkUrl=new URL("https://billam.com.ng/api/reseller-recharge-pin-order.php");
+        checkUrl.searchParams.set("order_uid",String(order.supplier_order_uid));
+        const response=await fetch(checkUrl.toString(),{headers:{Authorization:"Bearer "+env.BILLAM_API_KEY,"Cache-Control":"no-cache",Accept:"application/json"}});
+        const payload=await response.json().catch(()=>({}));
+        const item=payload?.order||payload||{};
+        const state=String(item?.status||payload?.status||"").toLowerCase();
+        if(response.status===202||state==="pending"||state==="processing")return Response.json({success:true,orderStatus:"processing",message:"Billam is still preparing this batch. Check again later; no second purchase will be sent."},{status:202,headers:privateHeaders()});
+        const pins=Array.isArray(item?.pins)?item.pins:(Array.isArray(payload?.pins)?payload.pins:[]);
+        const amount= item?.amount??payload?.amount;
+        const amountKobo=amount==null?NaN:Math.round(Number(amount)*100);
+        const normalize=value=>String(value||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+        const validPins=pins.length===Number(order.quantity)&&pins.length>0&&pins.every(pin=>pin&&typeof pin.pin==="string"&&/^\d{8,30}$/.test(pin.pin.trim()));
+        const network=normalize(item?.network||payload?.network||order.network_name);
+        const denomination=Number(item?.denomination??payload?.denomination??order.denomination_naira);
+        const quantity=Number(item?.quantity??payload?.quantity??order.quantity);
+        if(response.ok&&payload?.success===true&&state==="completed"&&validPins&&network===normalize(order.network_name)&&denomination===Number(order.denomination_naira)&&quantity===Number(order.quantity)&&Number.isSafeInteger(amountKobo)&&amountKobo===Number(order.supplier_cost_kobo)){
+          const encrypted=await encryptRechargePinPayload(env,order.id,{network,denomination,pins:pins.map(pin=>({pin:pin.pin.trim(),serial:String(pin.serial||pin.serial_number||"")}))});
+          const saved=await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status='successful',pin_payload_encrypted=?,fulfilled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND owner_account_type='vendor' AND status='processing' AND supplier_order_uid=?").bind(encrypted,order.id,user.id,order.supplier_order_uid).run();
+          return Response.json({success:true,orderStatus:Number(saved.meta?.changes||0)===1?"successful":"processing",message:Number(saved.meta?.changes||0)===1?"Your PINs are ready to view and print.":"The order changed during recovery. Refresh your order history."},{headers:privateHeaders()});
+        }
+        if((response.status>=400&&response.status<500)||(state==="failed"||state==="cancelled")){
+          const wallet=await env.DB.prepare("SELECT id FROM wallets WHERE user_id=? AND currency='NGN' AND status='active' LIMIT 1").bind(user.id).first();
+          if(!wallet)return jsonError("Your wallet is unavailable for refund reconciliation.",500);
+          await env.DB.batch([
+            env.DB.prepare("INSERT OR IGNORE INTO wallet_transactions (id,wallet_id,user_id,transaction_type,amount_kobo,status,reference,description) VALUES (?,?,?,'deposit',?,'successful',?,'Refund for failed vendor Recharge PIN order')").bind(crypto.randomUUID(),wallet.id,user.id,Number(order.supplier_cost_kobo)*Number(order.quantity),"FAME-RPIN-VENDOR-REFUND-"+order.id),
+            env.DB.prepare("UPDATE fame_recharge_pin_orders SET status='refunded',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND owner_account_type='vendor' AND status='processing'").bind("Billam confirmed that this PIN batch could not be fulfilled. The funded wallet debit was refunded.",order.id,user.id)
+          ]);
+          return Response.json({success:true,orderStatus:"refunded",message:"Billam could not fulfil this PIN batch. The funded wallet debit has been refunded."},{headers:privateHeaders()});
+        }
+        return Response.json({success:true,orderStatus:"processing",message:"Billam has not returned a fully verified PIN batch yet. The order remains protected from duplicate purchase."},{status:202,headers:privateHeaders()});
+      }catch(error){
+        console.error("FAME vendor Recharge PIN status recovery error:",error);
+        return jsonError("Unable to check this vendor PIN order safely.",500);
+      }
+    }
+
     if (path === "/api/vendor/recharge-pins/orders" && method === "GET") {
       try {
         const user = await getSessionUser(request, env);
