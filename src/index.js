@@ -1337,7 +1337,7 @@ export default {
           const saved=await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status='successful',pin_payload_encrypted=?,fulfilled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND owner_account_type='vendor' AND status='processing' AND supplier_order_uid=?").bind(encrypted,order.id,user.id,order.supplier_order_uid).run();
           return Response.json({success:true,orderStatus:Number(saved.meta?.changes||0)===1?"successful":"processing",message:Number(saved.meta?.changes||0)===1?"Your PINs are ready to view and print.":"The order changed during recovery. Refresh your order history."},{headers:privateHeaders()});
         }
-        if((response.status>=400&&response.status<500)||(state==="failed"||state==="cancelled")){
+        if(response.ok&&payload?.success===true&&(state==="failed"||state==="cancelled")){
           const wallet=await env.DB.prepare("SELECT id FROM wallets WHERE user_id=? AND currency='NGN' AND status='active' LIMIT 1").bind(user.id).first();
           if(!wallet)return jsonError("Your wallet is unavailable for refund reconciliation.",500);
           await env.DB.batch([
