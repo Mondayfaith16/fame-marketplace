@@ -12319,7 +12319,7 @@ export default {
 
     // BILLAM DATA PURCHASE LEDGER. Durable idempotency records are kept separate from VTUAgent orders.
     // This endpoint is read-only; creating the table does not submit or enable supplier purchases.
-    if (path === "/api/admin/billam/data-purchase-orders" && method === "GET") {
+    if (path === "/api/admin/billam/data-purchase-orders" && (method === "GET" || method === "POST")) {
       try {
         if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
         await env.DB.prepare(`
@@ -12339,6 +12339,87 @@ export default {
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
           )
         `).run();
+        if (method === "POST") {
+          if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+          if (!env.BILLAM_API_KEY) return jsonError("Billam status checking is not configured.", 503);
+          const body = await request.json().catch(() => ({}));
+          const ledgerId = String(body.ledgerId || "").trim();
+          if (!ledgerId || ledgerId.length > 100) return jsonError("A valid Billam ledger order ID is required.");
+          const order = await env.DB.prepare(`
+            SELECT id, fame_order_id, billam_supplier_plan_id, supplier_order_uid,
+                   recipient_phone, amount_kobo, status
+            FROM fame_billam_data_purchase_orders WHERE id = ? LIMIT 1
+          `).bind(ledgerId).first();
+          if (!order) return jsonError("Billam ledger order not found.", 404);
+          if (["successful","failed","review_required"].includes(String(order.status))) {
+            return Response.json({success:true,orderStatus:order.status,message:"This Billam order is already in a final or review state. No supplier request was sent."},{headers:privateHeaders()});
+          }
+          if (!order.supplier_order_uid) {
+            return Response.json({success:true,orderStatus:order.status,needsReview:true,message:"Billam has not returned an order UID. FAME will not create another purchase; this order needs reference reconciliation."},{status:202,headers:privateHeaders()});
+          }
+          const statusUrl = new URL("https://billam.com.ng/api/reseller-order-status.php");
+          statusUrl.searchParams.set("order_uid", String(order.supplier_order_uid));
+          let supplierResponse;
+          try {
+            supplierResponse = await fetch(statusUrl.toString(), {
+              method:"GET",
+              headers:{Authorization:"Bearer " + env.BILLAM_API_KEY,"Cache-Control":"no-cache",Accept:"application/json"}
+            });
+          } catch (error) {
+            console.error("FAME Billam data status connection uncertain:", order.id, error);
+            return Response.json({success:true,orderStatus:order.status,message:"Billam status could not be reached. The existing order remains unchanged; no replacement purchase was sent."},{status:202,headers:privateHeaders()});
+          }
+          const supplierPayload = await supplierResponse.json().catch(()=>({}));
+          const supplierOrder = supplierPayload?.order || {};
+          const returnedUid = String(supplierOrder.order_uid || supplierPayload.order_uid || "");
+          const supplierState = String(supplierOrder.status || supplierPayload.status || "").toLowerCase();
+          const amountKobo = Math.round(Number(supplierOrder.amount) * 100);
+          const exactOrder = supplierResponse.ok && supplierPayload.success === true &&
+            returnedUid === String(order.supplier_order_uid) &&
+            Number.isSafeInteger(amountKobo) && amountKobo === Number(order.amount_kobo);
+          if (!exactOrder) {
+            await env.DB.prepare(`
+              UPDATE fame_billam_data_purchase_orders
+              SET status = 'review_required', failure_reason = ?,
+                  supplier_response_json = ?, updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND status IN ('prepared','submitted','pending')
+            `).bind("Billam status response did not match the saved order UID and exact expected amount.", JSON.stringify({httpStatus:supplierResponse.status,success:supplierPayload.success,orderUid:returnedUid,status:supplierState,amount:supplierOrder.amount??null}).slice(0,2000), order.id).run();
+            return Response.json({success:true,orderStatus:"review_required",needsReview:true,message:"Billam's response could not be matched exactly to FAME's saved order. It has been held for admin review; no new purchase was sent."},{status:202,headers:privateHeaders()});
+          }
+          if (["pending","processing"].includes(supplierState) || supplierResponse.status === 202) {
+            await env.DB.prepare(`
+              UPDATE fame_billam_data_purchase_orders
+              SET status = 'pending', supplier_response_json = ?, updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND status IN ('prepared','submitted','pending')
+            `).bind(JSON.stringify({status:supplierState,amount:supplierOrder.amount,order_uid:returnedUid}).slice(0,2000),order.id).run();
+            return Response.json({success:true,orderStatus:"pending",message:"Billam is still processing this same order. Check again later; FAME will not submit another purchase."},{status:202,headers:privateHeaders()});
+          }
+          if (["completed","successful","success"].includes(supplierState)) {
+            await env.DB.prepare(`
+              UPDATE fame_billam_data_purchase_orders
+              SET status = 'successful', supplier_response_json = ?, failure_reason = NULL,
+                  updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND status IN ('prepared','submitted','pending')
+            `).bind(JSON.stringify({status:supplierState,amount:supplierOrder.amount,order_uid:returnedUid}).slice(0,2000),order.id).run();
+            return Response.json({success:true,orderStatus:"successful",message:"Billam confirms this exact order is completed."},{headers:privateHeaders()});
+          }
+          if (["failed","released"].includes(supplierState)) {
+            await env.DB.prepare(`
+              UPDATE fame_billam_data_purchase_orders
+              SET status = 'failed', supplier_response_json = ?, failure_reason = ?,
+                  updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND status IN ('prepared','submitted','pending')
+            `).bind(JSON.stringify({status:supplierState,amount:supplierOrder.amount,order_uid:returnedUid}).slice(0,2000),"Billam confirmed the supplier order failed or was released. Customer refund review is required.",order.id).run();
+            return Response.json({success:true,orderStatus:"failed",refundReviewRequired:true,message:"Billam confirms failure/release. FAME has flagged the order for customer refund review; no automatic wallet credit was made."},{headers:privateHeaders()});
+          }
+          await env.DB.prepare(`
+            UPDATE fame_billam_data_purchase_orders
+            SET status = 'review_required', supplier_response_json = ?,
+                failure_reason = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND status IN ('prepared','submitted','pending')
+          `).bind(JSON.stringify({status:supplierState,amount:supplierOrder.amount,order_uid:returnedUid}).slice(0,2000),"Billam returned an unrecognized order state; manual review required.",order.id).run();
+          return Response.json({success:true,orderStatus:"review_required",needsReview:true,message:"Billam returned an unrecognized state. The order is held for manual review; no new purchase was sent."},{status:202,headers:privateHeaders()});
+        }
         const rows = await env.DB.prepare(`
           SELECT id, fame_order_id, billam_supplier_plan_id, supplier_order_uid,
                  recipient_phone, amount_kobo, status, failure_reason,
