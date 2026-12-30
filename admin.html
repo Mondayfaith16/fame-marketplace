@@ -761,9 +761,12 @@ th,td{padding:14px 12px;line-height:1.5}
         <p class="muted">Pairgate is connected only for FAME Airtime and Recharge PINs. Data remains on its existing supplier. This is a read-only wallet check; it does not make purchases or change customer/vendor prices.</p>
         <div class="toolbar">
           <button type="button" onclick="loadPairgateBalance()">Check Pairgate Wallet</button>
+          <button type="button" onclick="runPairgateTest('airtime')">Test Airtime (No Debit)</button>
+          <button type="button" onclick="runPairgateTest('recharge_pin')">Test Recharge PIN (No Debit)</button>
         </div>
         <p id="pairgateBalanceMessage" class="muted" role="status">Refresh to verify the Pairgate API key and wallet balance.</p>
         <p><strong>Pairgate balance:</strong> <span id="pairgateBalanceValue">Not checked</span></p>
+        <p id="pairgateTestMessage" class="muted" role="status">The test buttons call Pairgate test endpoints only. They do not make live purchases or debit the live wallet.</p>
       </div>
       <p class="muted">Legacy Billam catalogue below is read-only reference only. Billam is not used for FAME Airtime or Recharge PIN purchases.</p>
       <div class="toolbar">
@@ -2313,6 +2316,23 @@ async function loadRechargePinPriceReview(){
   }catch(error){
     body.innerHTML='<tr><td colspan="6">Unable to load price settings.</td></tr>';
     message.textContent=error.message||"Unable to load Recharge PIN price settings.";
+  }
+}
+
+async function runPairgateTest(service){
+  const message=$("pairgateTestMessage");
+  if(!message)return;
+  const label=service==="airtime"?"Airtime":"Recharge PIN";
+  message.textContent="Running Pairgate "+label+" test endpoint. No live purchase will be made...";
+  try{
+    const data=await api("/api/admin/pairgate/test",{method:"POST",body:JSON.stringify({service})});
+    if(!data.success||data.supplier!=="Pairgate"||data.mode!=="test"||data.livePurchaseMade!==false||data.liveWalletDebited!==false){
+      throw new Error("Pairgate test result could not be verified as no-debit.");
+    }
+    const pinInfo=service==="recharge_pin"?(data.pinsReturned===null?"":" PIN records returned: "+data.pinsReturned+"."):"";
+    message.textContent=label+" test endpoint accepted the request. "+(data.supplierMessage||"")+" Live purchase: No. Live wallet debit: No."+pinInfo;
+  }catch(error){
+    message.textContent=label+" test did not pass: "+(error.message||"Please try again.");
   }
 }
 
