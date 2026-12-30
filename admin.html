@@ -2647,8 +2647,8 @@ async function loadBillamDataMappingPreview(){
     }
     billamDataMappingPreviewPlans=Array.isArray(data.plans)?data.plans:[];
     body.innerHTML=billamDataMappingPreviewPlans.map((plan,index)=>{
-      const options=(plan.candidates||[]).map(candidate=>
-        '<option value="'+esc(candidate.vtuAgentPlanId)+'">'+esc(candidate.planName)+' — '+esc(candidate.vtuAgentPlanId)+'</option>'
+      const options=(plan.networkCandidates||plan.candidates||[]).map(candidate=>
+        '<option value="'+esc(candidate.vtuAgentPlanId)+'">'+esc(candidate.planName)+' — '+esc(candidate.reviewHint||"Review")+' — '+esc(candidate.vtuAgentPlanId)+'</option>'
       ).join("");
       const defaultValue=plan.mappingStatus==="single_exact_candidate"&&(plan.candidates||[]).length===1
         ?String(plan.candidates[0].vtuAgentPlanId):"";
