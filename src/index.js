@@ -12379,9 +12379,14 @@ export default {
           const returnedUid = String(supplierOrder.order_uid || supplierPayload.order_uid || "");
           const supplierState = String(supplierOrder.status || supplierPayload.status || "").toLowerCase();
           const amountKobo = Math.round(Number(supplierOrder.amount) * 100);
+          const returnedPhone = supplierOrder.phone ?? supplierOrder.recipient ?? supplierOrder.mobile;
+          const returnedPlanId = supplierOrder.plan_id ?? supplierOrder.planId;
+          const exactPhone = returnedPhone === undefined || String(returnedPhone) === String(order.recipient_phone);
+          const exactPlan = returnedPlanId === undefined || String(returnedPlanId) === String(order.billam_supplier_plan_id);
           const exactOrder = supplierResponse.ok && supplierPayload.success === true &&
             returnedUid === String(order.supplier_order_uid) &&
-            Number.isSafeInteger(amountKobo) && amountKobo === Number(order.amount_kobo);
+            Number.isSafeInteger(amountKobo) && amountKobo === Number(order.amount_kobo) &&
+            exactPhone && exactPlan;
           if (!exactOrder) {
             await env.DB.prepare(`
               UPDATE fame_billam_data_purchase_orders
