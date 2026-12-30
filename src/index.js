@@ -2377,6 +2377,88 @@ export default {
       }
     }
 
+    // ADMIN-ONLY, READ-ONLY PAIRGATE STATUS LOOKUP.
+    // Only checks reference codes already received through the verified webhook.
+    // Never submits purchases or changes FAME orders, ledgers, or wallets.
+    if (path === "/api/admin/pairgate/status" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        if (!env.PAIRGATE_API_KEY) return jsonError("Pairgate API key is not configured.", 503);
+        const referenceCode = String(url.searchParams.get("reference_code") || "").trim();
+        if (!/^[A-Za-z0-9_-]{6,160}$/.test(referenceCode)) {
+          return jsonError("A valid Pairgate reference_code is required.");
+        }
+        const receipt = await env.DB.prepare(`
+          SELECT reference_code, client_reference, transaction_status, amount_text,
+                 recipient, item_name, plan_name, received_at
+          FROM fame_pairgate_webhook_receipts
+          WHERE reference_code = ?
+          ORDER BY received_at DESC LIMIT 1
+        `).bind(referenceCode).first();
+        if (!receipt) return jsonError("This reference has no verified Pairgate webhook receipt in FAME.", 404);
+
+        const statusUrl = new URL("https://pairgate.com/api/v1/transaction/status");
+        statusUrl.searchParams.set("reference_code", referenceCode);
+        const supplierResponse = await fetch(statusUrl.toString(), {
+          method: "GET",
+          headers: {
+            "Authorization": `Bearer ${env.PAIRGATE_API_KEY}`,
+            "Cache-Control": "no-cache",
+            "Accept": "application/json"
+          }
+        });
+        const supplierData = await supplierResponse.json().catch(() => ({}));
+        const data = supplierData?.data || {};
+        if (!supplierResponse.ok || supplierData?.status !== "success" ||
+            String(data.reference_code || "") !== referenceCode) {
+          console.error("FAME Pairgate status lookup failed or reference mismatch:", supplierResponse.status);
+          return jsonError(
+            supplierResponse.status === 404 ? "Pairgate could not find this transaction reference." :
+            supplierResponse.status === 401 ? "Pairgate rejected the configured API key." :
+            "Pairgate status could not be verified. No FAME records were changed.",
+            supplierResponse.status === 404 ? 404 : 502
+          );
+        }
+        const supplierStatus = String(data.status || "").toLowerCase();
+        const supplierAmount = Number(data.amount);
+        const receivedAmount = Number(receipt.amount_text);
+        const amountMatches = Number.isFinite(supplierAmount) &&
+          Number.isFinite(receivedAmount) && Math.abs(supplierAmount - receivedAmount) < 0.005;
+        const recipientMatches = String(data.recipient || "") === String(receipt.recipient || "");
+        const itemMatches = String(data.item || data.plan || "") ===
+          String(receipt.item_name || receipt.plan_name || "");
+        const allowedStatuses = ["processing", "successful", "failed", "pending"];
+        if (!allowedStatuses.includes(supplierStatus) || !Number.isFinite(supplierAmount)) {
+          return jsonError("Pairgate returned an incomplete or unsupported status response. No FAME records were changed.", 502);
+        }
+        return Response.json({
+          success: true,
+          supplier: "Pairgate",
+          readOnly: true,
+          automaticProcessingEnabled: false,
+          referenceCode,
+          supplierStatus,
+          supplierAmount,
+          supplierType: String(data.type || ""),
+          supplierPlan: String(data.plan || ""),
+          supplierItem: String(data.item || ""),
+          supplierRecipient: String(data.recipient || ""),
+          receiptChecks: {
+            amountMatches,
+            recipientMatches,
+            itemMatches,
+            webhookStatus: receipt.transaction_status,
+            webhookReceivedAt: receipt.received_at
+          },
+          allReceiptChecksMatch: amountMatches && recipientMatches && itemMatches,
+          message: "Supplier status verified for this reference only. No FAME order, wallet, or ledger was changed."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Pairgate status lookup error:", error);
+        return jsonError("Unable to verify Pairgate transaction status.", 502);
+      }
+    }
+
     // ADMIN-ONLY, READ-ONLY PAIRGATE WALLET CHECK. Never makes a purchase or returns the API key.
     if (path === "/api/admin/pairgate/balance" && method === "GET") {
       try {
