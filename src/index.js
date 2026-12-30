@@ -1179,8 +1179,9 @@ export default {
           .bind(supplierUnitKobo,Number(price.network_id),denomination,supplierUnitKobo).run();
         const wallet = await env.DB.prepare("SELECT id FROM wallets WHERE user_id = ? AND currency = 'NGN' AND status = 'active' LIMIT 1").bind(user.id).first();
         if(!wallet)return jsonError("Your FAME wallet is unavailable.",404);
-        const totalDebit = supplierUnitKobo*quantity;
-        if(!Number.isSafeInteger(totalDebit)||totalDebit<=0)return jsonError("The supplier cost calculation is invalid.",409);
+        const supplierTotalKobo = supplierUnitKobo*quantity;
+        const totalDebit = Number(price.vendor_price_kobo)*quantity;
+        if(!Number.isSafeInteger(totalDebit)||totalDebit<=0||!Number.isSafeInteger(supplierTotalKobo)||supplierTotalKobo<=0)return jsonError("The vendor price or supplier cost calculation is invalid.",409);
         const orderId=crypto.randomUUID();
         const debitReference="FAME-RPIN-VENDOR-DEBIT-"+orderId;
         const supplierKey="FAME-RPIN-VENDOR-"+orderId;
@@ -1208,7 +1209,7 @@ export default {
                supplier_idempotency_key,vendor_request_key,status,paid_at)
             SELECT ?,?,'vendor','airtime',?,?,?,?,?,?,?,?,?,?,'processing',CURRENT_TIMESTAMP
             WHERE EXISTS (SELECT 1 FROM wallet_transactions WHERE reference=? AND user_id=? AND status='successful' AND transaction_type='recharge_pin_purchase')
-          \`).bind(orderId,user.id,Number(price.network_id),String(price.network_name),denomination,quantity,deliveryFormat,Number(price.vendor_price_kobo)*quantity,totalDebit,supplierRequestRef,supplierKey,requestKey,debitReference,user.id)
+          \`).bind(orderId,user.id,Number(price.network_id),String(price.network_name),denomination,quantity,deliveryFormat,totalDebit,supplierTotalKobo,supplierRequestRef,supplierKey,requestKey,debitReference,user.id)
         ]);
         const order = await env.DB.prepare("SELECT id,status,amount_kobo,network_name,denomination_naira,quantity FROM fame_recharge_pin_orders WHERE id=? AND user_id=? AND owner_account_type='vendor'").bind(orderId,user.id).first();
         if(!order)return jsonError("Your funded wallet balance is insufficient, or the order could not be safely reserved. No supplier purchase was sent.",409);
@@ -1235,7 +1236,7 @@ export default {
         const returnedDenom=Number(item?.denomination??payload?.denomination??denomination);
         const returnedQty=Number(item?.quantity??payload?.quantity??quantity);
         const validPins=pins.length===quantity&&pins.every(pin=>pin&&typeof pin.pin==="string"&&/^\\d{8,30}$/.test(pin.pin.trim()));
-        if(supplierResponse.ok&&payload?.success===true&&state==="completed"&&uid&&returnedNetwork===network&&returnedDenom===denomination&&returnedQty===quantity&&validPins&&Number.isSafeInteger(amountKobo)&&amountKobo===totalDebit){
+        if(supplierResponse.ok&&payload?.success===true&&state==="completed"&&uid&&returnedNetwork===network&&returnedDenom===denomination&&returnedQty===quantity&&validPins&&Number.isSafeInteger(amountKobo)&&amountKobo===supplierTotalKobo){
           const encrypted=await encryptRechargePinPayload(env,orderId,{network,denomination,pins:pins.map(pin=>({pin:pin.pin.trim(),serial:String(pin.serial||pin.serial_number||"")}))});
           await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status='successful',supplier_order_uid=?,supplier_transaction_id=?,pin_payload_encrypted=?,fulfilled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND owner_account_type='vendor' AND status='processing' AND supplier_order_uid=?")
             .bind(uid,uid,encrypted,orderId,user.id,uid).run();
