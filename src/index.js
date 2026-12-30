@@ -12062,6 +12062,76 @@ export default {
       }
     }
 
+    // ADMIN-ONLY, READ-ONLY BILLAM DATA PLAN CATALOGUE.
+    // Keep Billam's numeric plan IDs separate from VTUAgent's plan IDs.
+    // This endpoint never writes prices or enables purchases.
+    if (path === "/api/admin/billam/data-plans" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!env.BILLAM_API_KEY) return jsonError("Billam API key is not configured.", 503);
+        const supplierResponse = await fetch("https://billam.com.ng/api/reseller-plans.php", {
+          method: "GET",
+          headers: {
+            "Authorization": `Bearer ${env.BILLAM_API_KEY}`,
+            "Accept": "application/json",
+            "Cache-Control": "no-cache"
+          }
+        });
+        const supplierData = await supplierResponse.json().catch(() => ({}));
+        if (!supplierResponse.ok || supplierData?.success !== true || !Array.isArray(supplierData?.plans)) {
+          console.error("FAME Billam data catalogue request failed:", supplierResponse.status, supplierData?.error || supplierData?.message);
+          return jsonError(
+            supplierResponse.status === 401
+              ? "Billam rejected the API key. Check that the key is active."
+              : supplierResponse.status === 403
+                ? "Billam requires the plans:read permission for its data catalogue."
+                : "Billam could not return its data plans. Try again later.",
+            supplierResponse.status === 401 || supplierResponse.status === 403 ? 502 : 503
+          );
+        }
+        const plans = supplierData.plans
+          .filter(plan => plan && plan.plan_id !== undefined && plan.plan_id !== null)
+          .map(plan => {
+            const rawNetwork = String(plan.network || "").trim().toLowerCase();
+            const network = rawNetwork === "9mobile" || rawNetwork === "9 mobile" ? "etisalat" : rawNetwork;
+            const priceNaira = Number(plan.price);
+            return {
+              supplier: "Billam",
+              supplierPlanId: String(plan.plan_id),
+              network,
+              planType: String(plan.plan_type || "").trim(),
+              name: String(plan.name || "").trim(),
+              size: String(plan.size || "").trim(),
+              validity: String(plan.validity || "").trim(),
+              supplierPriceNaira: priceNaira,
+              supplierPriceKobo: Number.isFinite(priceNaira) && priceNaira > 0
+                ? Math.round(priceNaira * 100)
+                : null
+            };
+          })
+          .filter(plan =>
+            /^[a-z0-9_-]{1,30}$/.test(plan.network) &&
+            plan.supplierPlanId.length <= 80 &&
+            plan.name &&
+            Number.isSafeInteger(plan.supplierPriceKobo) &&
+            plan.supplierPriceKobo > 0
+          );
+        return Response.json({
+          success: true,
+          supplier: "Billam",
+          readOnly: true,
+          purchasesEnabled: false,
+          total: plans.length,
+          plans,
+          message: "Billam data plans loaded for supplier mapping. No FAME selling prices or VTUAgent plans were changed."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Billam data catalogue connection error:", error);
+        return jsonError("Unable to connect to the Billam data catalogue.", 502);
+      }
+    }
+
     // ADMIN AUDIT LOGS
     if (path === "/api/admin/audit-logs" && method === "GET") {
       try {
