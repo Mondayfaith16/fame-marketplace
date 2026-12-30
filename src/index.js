@@ -1593,6 +1593,75 @@ export default {
       }
     }
 
+    // ADMIN-ONLY READ-ONLY PAIRGATE RECHARGE PIN CATALOGUE CHECK. Never updates FAME prices or orders.
+    if (path === "/api/admin/pairgate/recharge-pins/catalogue" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        if (!env.PAIRGATE_API_KEY) return jsonError("Pairgate API key is not configured in Cloudflare.", 503);
+        await ensureRechargePinOrdersTable(env);
+        const saved = await env.DB.prepare(`
+          SELECT network_id, network_name, denomination_naira, supplier_cost_kobo,
+                 vendor_price_kobo, customer_price_kobo, is_active
+          FROM fame_recharge_pin_prices
+          ORDER BY network_id, denomination_naira
+        `).all();
+        const networks = [
+          { providerId: "mtn", name: "MTN" },
+          { providerId: "airtel", name: "Airtel" },
+          { providerId: "glo", name: "Glo" },
+          { providerId: "9mobile", name: "9mobile" }
+        ];
+        const normalize = value => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+        const results = await Promise.all(networks.map(async network => {
+          const response = await fetch(
+            "https://pairgate.com/api/v1/epin/denominations?provider_id=" + encodeURIComponent(network.providerId),
+            { headers: { Authorization: "Bearer " + env.PAIRGATE_API_KEY, "Cache-Control": "no-cache", Accept: "application/json" } }
+          );
+          const payload = await response.json().catch(() => ({}));
+          const rows = Object.entries(payload || {}).find(([key, value]) =>
+            normalize(key) === normalize(network.name) && Array.isArray(value)
+          )?.[1] || [];
+          if (!response.ok || !rows.length) {
+            return { network: network.name, available: false, message: String(payload?.message || "No denomination list returned.").slice(0, 180), denominations: [] };
+          }
+          const denominations = rows.map(item => {
+            const denomination = Number(item?.denomination);
+            const supplierCost = Number(item?.price);
+            const savedPrice = (saved.results || []).find(row =>
+              normalize(row.network_name) === normalize(network.name) &&
+              Number(row.denomination_naira) === denomination
+            );
+            const supplierCostKobo = Number.isFinite(supplierCost) && supplierCost > 0 ? Math.round(supplierCost * 100) : null;
+            const vendorPriceKobo = savedPrice?.vendor_price_kobo == null ? null : Number(savedPrice.vendor_price_kobo);
+            const customerPriceKobo = savedPrice?.customer_price_kobo == null ? null : Number(savedPrice.customer_price_kobo);
+            return {
+              denomination_naira: Number.isFinite(denomination) ? denomination : null,
+              supplier_cost_kobo: supplierCostKobo,
+              saved_vendor_price_kobo: vendorPriceKobo,
+              saved_customer_price_kobo: customerPriceKobo,
+              saved_active: Number(savedPrice?.is_active || 0) === 1,
+              vendor_price_covers_supplier: vendorPriceKobo !== null && supplierCostKobo !== null && vendorPriceKobo >= supplierCostKobo,
+              customer_price_covers_vendor: customerPriceKobo !== null && vendorPriceKobo !== null && customerPriceKobo >= vendorPriceKobo
+            };
+          }).filter(item => item.denomination_naira !== null && item.supplier_cost_kobo !== null)
+            .sort((a,b) => a.denomination_naira-b.denomination_naira);
+          return { network: network.name, available: denominations.length > 0, denominations };
+        }));
+        return Response.json({
+          success: true,
+          supplier: "Pairgate",
+          readOnly: true,
+          pricesChanged: false,
+          checkoutEnabled: env.FAME_RECHARGE_PIN_PURCHASES_ENABLED === "true",
+          networks: results,
+          message: "Pairgate Recharge PIN denominations and supplier costs retrieved for review only. FAME customer/vendor prices and checkout settings were not changed."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Pairgate Recharge PIN catalogue review failed:", error);
+        return jsonError("Unable to retrieve the Pairgate Recharge PIN catalogue.", 502);
+      }
+    }
+
     // ADMIN-ONLY RECHARGE PIN PRICE REVIEW. Customer/vendor prices remain unset until approved.
     if (path === "/api/admin/recharge-pins/prices" && method === "GET") {
       try {
