@@ -707,6 +707,83 @@ export default {
     const path = url.pathname;
     const method = request.method;
 
+    // PAIRGATE SIGNED WEBHOOK RECEIVER. Authenticates and records notifications only;
+    // it does not credit wallets, fulfil orders, or initiate supplier purchases.
+    if (path === "/api/webhooks/pairgate" && method === "POST") {
+      try {
+        const webhookSecret = String(env.PAIRGATE_WEBHOOK_SECRET || "");
+        const timestamp = String(request.headers.get("X-Pairgate-Timestamp") || "");
+        const suppliedSignature = String(request.headers.get("X-Pairgate-Signature") || "").toLowerCase();
+        if (!webhookSecret) {
+          console.error("FAME Pairgate webhook: PAIRGATE_WEBHOOK_SECRET is not configured");
+          return new Response("Webhook verification unavailable", { status: 503 });
+        }
+        if (!/^\\d{10}$/.test(timestamp) || !/^[a-f0-9]{64}$/.test(suppliedSignature)) {
+          return new Response("Unauthorized", { status: 401 });
+        }
+        const timestampSeconds = Number(timestamp);
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        if (!Number.isSafeInteger(timestampSeconds) || Math.abs(nowSeconds - timestampSeconds) > 300) {
+          return new Response("Expired webhook", { status: 401 });
+        }
+        const rawBody = await request.text();
+        if (rawBody.length > 1048576) return new Response("Payload too large", { status: 413 });
+
+        // Pairgate specifies SHA256_hex(secret) as the HMAC key (the 64-character hex text).
+        const secretDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(webhookSecret));
+        const hmacKeyText = Array.from(new Uint8Array(secretDigest), byte => byte.toString(16).padStart(2, "0")).join("");
+        const hmacKey = await crypto.subtle.importKey(
+          "raw",
+          new TextEncoder().encode(hmacKeyText),
+          { name: "HMAC", hash: "SHA-256" },
+          false,
+          ["sign"]
+        );
+        const signatureBytes = await crypto.subtle.sign(
+          "HMAC",
+          hmacKey,
+          new TextEncoder().encode(timestamp + "." + rawBody)
+        );
+        const expectedSignature = Array.from(new Uint8Array(signatureBytes), byte => byte.toString(16).padStart(2, "0")).join("");
+        if (!constantTimeEqual(suppliedSignature, expectedSignature)) {
+          return new Response("Unauthorized", { status: 401 });
+        }
+
+        let payload;
+        try { payload = JSON.parse(rawBody); } catch {
+          return new Response("Invalid JSON", { status: 400 });
+        }
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_pairgate_webhook_receipts (
+            signature TEXT PRIMARY KEY,
+            event_type TEXT,
+            event_reference TEXT,
+            received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        const eventType = String(payload?.event || payload?.type || "unknown").slice(0, 120);
+        const eventReference = String(payload?.data?.id || payload?.data?.reference || payload?.id || "").slice(0, 160) || null;
+        const recorded = await env.DB.prepare(`
+          INSERT OR IGNORE INTO fame_pairgate_webhook_receipts (signature, event_type, event_reference)
+          VALUES (?, ?, ?)
+        `).bind(suppliedSignature, eventType, eventReference).run();
+        const duplicate = Number(recorded?.meta?.changes || 0) === 0;
+        return Response.json({
+          success: true,
+          verified: true,
+          duplicate,
+          received: true,
+          processingEnabled: false,
+          message: duplicate
+            ? "Verified Pairgate webhook was already received."
+            : "Verified Pairgate webhook received. No wallet or order changes were made."
+        }, { status: 200, headers: { "Cache-Control": "no-store" } });
+      } catch (error) {
+        console.error("FAME Pairgate webhook verification error:", error);
+        return new Response("Webhook processing unavailable", { status: 503 });
+      }
+    }
+
     // FLUTTERWAVE WALLET FUNDING WEBHOOK. Handles both customer and vendor wallets.
     // The shared secret authenticates the sender; the transaction is then re-verified
     // directly with Flutterwave before any wallet ledger credit is created.
