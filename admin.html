@@ -2328,13 +2328,15 @@ async function loadPairgateRechargePinCatalogue(){
       }
       return {network:network.network, ...item, review};
     }));
-    body.innerHTML=rows.length?rows.map(row=>'<tr>'+
+    const denominationRows=rows.map(row=>'<tr>'+
       '<td>'+esc(row.network)+'</td>'+
       '<td>'+naira(row.denomination_naira)+'</td>'+
       '<td>'+money(row.supplier_cost_kobo)+'</td>'+
       '<td>'+(row.saved_vendor_price_kobo==null?"Not set":money(row.saved_vendor_price_kobo))+'</td>'+
       '<td>'+(row.saved_customer_price_kobo==null?"Not set":money(row.saved_customer_price_kobo))+'</td>'+
-      '<td>'+esc(row.review)+'</td></tr>').join(""):'<tr><td colspan="6">Pairgate returned no usable PIN denominations.</td></tr>';
+      '<td>'+esc(row.review)+'</td></tr>');
+    const failedRows=networks.filter(network=>!network.available).map(network=>'<tr><td>'+esc(network.network)+'</td><td colspan="5">Not returned'+(network.http_status?' (HTTP '+Number(network.http_status)+')':'')+': '+esc(network.message||"No denomination data.")+'</td></tr>');
+    body.innerHTML=denominationRows.concat(failedRows).join("")||'<tr><td colspan="6">Pairgate returned no usable PIN denominations.</td></tr>';
     const available=networks.filter(network=>network.available).length;
     message.textContent="Pairgate catalogue checked: "+available+" network(s) returned denominations; "+rows.length+" denomination(s) reviewed. "+(data.checkoutEnabled?"Checkout flag is ON (not changed by this check).":"Checkout flag is OFF.")+" No FAME prices were changed and no purchase was made.";
   }catch(error){
