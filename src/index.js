@@ -2215,6 +2215,53 @@ export default {
       }
     }
 
+    // ADMIN-ONLY, READ-ONLY PAIRGATE WALLET CHECK. Never makes a purchase or returns the API key.
+    if (path === "/api/admin/pairgate/balance" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!env.PAIRGATE_API_KEY) return jsonError("Pairgate API key is not configured in Cloudflare.", 503);
+
+        const supplierResponse = await fetch("https://pairgate.com/api/v1/wallet/balance", {
+          method: "GET",
+          headers: {
+            "Authorization": `Bearer ${env.PAIRGATE_API_KEY}`,
+            "Cache-Control": "no-cache",
+            "Accept": "application/json"
+          }
+        });
+        const supplierData = await supplierResponse.json().catch(() => ({}));
+        if (!supplierResponse.ok || supplierData?.status !== "success" || !supplierData?.data) {
+          console.error("FAME Pairgate balance check failed:", supplierResponse.status, String(supplierData?.message || "Supplier error").slice(0, 160));
+          return jsonError(
+            supplierResponse.status === 401
+              ? "Pairgate rejected the API key. Check the PAIRGATE_API_KEY Cloudflare secret."
+              : supplierResponse.status === 403
+                ? "Pairgate account access is restricted or the key lacks permission."
+                : "Pairgate could not return the wallet balance. Please try again later.",
+            supplierResponse.status === 401 ? 502 : 503
+          );
+        }
+        const balance = Number(supplierData.data.balance);
+        const currency = String(supplierData.data.currency || "");
+        if (!Number.isFinite(balance) || currency !== "NGN") {
+          return jsonError("Pairgate returned an unexpected wallet balance response.", 502);
+        }
+        return Response.json({
+          success: true,
+          supplier: "Pairgate",
+          readOnly: true,
+          purchasesEnabled: false,
+          balance,
+          currency,
+          retrievedAt: supplierData.data.retrieved_at || null
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Pairgate balance check error:", error);
+        return jsonError("Unable to check the Pairgate wallet balance.", 502);
+      }
+    }
+
     if (path === "/api/health" && method === "GET") {
       return Response.json({ success: true, message: "FAME backend is running" });
     }
