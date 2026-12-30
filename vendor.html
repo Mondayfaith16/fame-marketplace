@@ -692,7 +692,7 @@ main{padding-top:28px}
 <div class="table-wrap"><table><thead><tr><th>Network</th><th>PIN value</th><th>Vendor price</th></tr></thead><tbody id="vendorRechargePinCatalogueRows"><tr><td colspan="3">Loading...</td></tr></tbody></table></div>
 <div class="notice">The catalogue and saved vendor prices are displayed without changing them. Secure wallet purchases and PIN printing are being connected next; no money is deducted from this page yet.</div>
 <h3>My Recharge PIN Orders</h3>
-<div class="table-wrap"><table><thead><tr><th>Network</th><th>PIN value</th><th>Quantity</th><th>Status</th><th>Date</th></tr></thead><tbody id="vendorRechargePinOrderRows"><tr><td colspan="5">Loading...</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Network</th><th>PIN value</th><th>Quantity</th><th>Status</th><th>Date</th><th>PINs</th></tr></thead><tbody id="vendorRechargePinOrderRows"><tr><td colspan="5">Loading...</td></tr></tbody></table></div>
 <button class="dark-btn" type="button" onclick="loadVendorRechargePins()">Refresh Recharge PINs</button>
 </section>
 
@@ -1928,6 +1928,17 @@ window.addEventListener("popstate", () => {
 
 
 
+function vendorPrintEscape(value){
+ return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+function printVendorRechargePinBatch(order,pins){
+ if(!Array.isArray(pins)||!pins.length){alert("No PINs are available to print.");return;}
+ const popup=window.open("","_blank","width=420,height=720");
+ if(!popup){alert("Allow pop-ups for FAME to print your PIN sheet.");return;}
+ const rows=pins.map((item,index)=>'<article class="pin"><b>PIN '+(index+1)+'</b><strong>'+vendorPrintEscape(item.pin)+'</strong>'+(item.serial?'<small>Serial: '+vendorPrintEscape(item.serial)+'</small>':'')+'</article>').join("");
+ popup.document.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FAME Recharge PINs</title><style>body{font:14px Arial,sans-serif;color:#111;margin:10px}.tools{display:flex;gap:8px;margin-bottom:12px}select,button{font-size:14px;padding:8px}.sheet{max-width:100%;margin:auto}.brand{text-align:center;border-bottom:2px solid #54208b;padding-bottom:8px;margin-bottom:10px}.brand b{font-size:22px;letter-spacing:2px}.meta{font-size:12px;line-height:1.5}.pin{border:1px dashed #777;padding:8px;margin:7px 0;break-inside:avoid}.pin strong{display:block;font-size:20px;letter-spacing:1px;overflow-wrap:anywhere;margin:5px 0}.pin small{display:block;font-size:10px}.foot{text-align:center;font-size:10px;margin-top:12px}@media print{.tools{display:none}body{margin:2mm}.sheet{width:100%}.pin{break-inside:avoid}}@page{margin:3mm}</style></head><body><div class="tools"><label>Paper <select onchange="setPaper(this.value)"><option value="58mm">58mm mini</option><option value="80mm">80mm mini</option><option value="A4">A4</option></select></label><button onclick="window.print()">Print PINs</button></div><main class="sheet"><header class="brand"><b>FAME</b><div>EXCELLENCE WITHOUT LIMITS</div></header><div class="meta"><b>'+vendorPrintEscape(order.network_name)+' '+vendorPrintEscape(order.pin_type==="data"?"Data":"Airtime")+' Recharge PIN</b><br>Value: ₦'+vendorPrintEscape(Number(order.denomination_naira||0).toLocaleString("en-NG"))+'<br>Quantity: '+pins.length+'<br>Order: '+vendorPrintEscape(order.id)+'</div>'+rows+'<div class="foot">Keep PINs secure. FAME support: use your dashboard.</div></main><script>function setPaper(v){document.getElementById("print-style")?.remove();const s=document.createElement("style");s.id="print-style";s.textContent=v==="A4"?"@media print{@page{size:A4;margin:12mm}}":"@media print{@page{size:"+v+" auto;margin:3mm}}";document.head.appendChild(s)}</script></body></html>');
+ popup.document.close();
+}
 async function loadVendorRechargePins(){
  const message=$("vendorRechargePinMessage");
  if(!message)return;
@@ -1942,13 +1953,31 @@ async function loadVendorRechargePins(){
   $("vendorRechargePinCatalogueRows").innerHTML=catalogue.map(function(x){
    return "<tr><td>"+walletSafe(x.network_name)+"</td><td>"+walletSafe(x.denomination_naira)+"</td><td>"+formatKobo(x.vendor_price_kobo)+"</td></tr>";
   }).join("")||'<tr><td colspan="3">No approved vendor PIN prices are available yet.</td></tr>';
-  $("vendorRechargePinOrderRows").innerHTML=(results[1].orders||[]).map(function(x){
-   return "<tr><td>"+walletSafe(x.network_name)+"</td><td>"+walletSafe(x.denomination_naira)+"</td><td>"+walletSafe(x.quantity)+"</td><td>"+walletSafe(String(x.status||"").replaceAll("_"," "))+"</td><td>"+walletSafe(x.created_at||"—")+"</td></tr>";
-  }).join("")||'<tr><td colspan="5">No Recharge PIN orders yet.</td></tr>';
+  const orders=results[1].orders||[];
+  const tbody=$("vendorRechargePinOrderRows");
+  tbody.replaceChildren();
+  for(const order of orders){
+   const tr=document.createElement("tr");
+   [order.network_name,order.denomination_naira,order.quantity,String(order.status||"").replaceAll("_"," "),order.created_at||"—"].forEach(value=>tr.appendChild(vendorCell(value)));
+   const actions=vendorCell("");
+   if(order.status==="successful"){
+    const view=document.createElement("button");view.type="button";view.className="dark-btn";view.textContent="View / Print PINs";
+    view.addEventListener("click",async()=>{
+     view.disabled=true;view.textContent="Loading securely...";
+     try{
+      const data=await apiRequest("/api/vendor/recharge-pins/orders/"+encodeURIComponent(order.id)+"/pins");
+      printVendorRechargePinBatch(order,data.pins||[]);
+      view.textContent="View / Print PINs";
+     }catch(error){message.textContent=error.message||"Unable to retrieve PINs.";view.textContent="Retry PIN access";view.disabled=false;}
+    });
+    actions.appendChild(view);
+   }else actions.textContent="Available after fulfilment";
+   tr.appendChild(actions);tbody.appendChild(tr);
+  }
+  if(!orders.length){const tr=document.createElement("tr");const td=vendorCell("No Recharge PIN orders yet.");td.colSpan=6;tr.appendChild(td);tbody.appendChild(tr);}
   message.textContent=results[0].message||"Recharge PIN catalogue loaded.";
  }catch(error){message.textContent=error.message||"Unable to load Recharge PINs.";}
 }
-
 function vendorCell(value){const td=document.createElement("td");td.textContent=String(value??"—");return td;}
 async function loadVendorRecentTransactionsPreview(){
  const message=$("vendorRecentTransactionsMessage"),list=$("vendorRecentTransactionsRows");
