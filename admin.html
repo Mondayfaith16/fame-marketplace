@@ -2399,13 +2399,16 @@ async function loadBillamRechargePinCatalogue(){
       }
       return {network:network.network, ...item, review};
     }));
-    const denominationRows=rows.map(row=>'<tr>'+
-      '<td>'+esc(row.network)+'</td>'+
-      '<td>'+naira(row.denomination_naira)+'</td>'+
-      '<td>'+money(row.supplier_cost_kobo)+'</td>'+
-      '<td>'+(row.saved_vendor_price_kobo==null?"Not set":money(row.saved_vendor_price_kobo))+'</td>'+
-      '<td>'+(row.saved_customer_price_kobo==null?"Not set":money(row.saved_customer_price_kobo))+'</td>'+
-      '<td>'+esc(row.review)+'</td></tr>');
+    const denominationRows=rows.map(row=>{
+      const networkKey=String(row.network).toLowerCase().replace(/[^a-z0-9]/g,"");
+      const key=networkKey+"-"+String(row.denomination_naira);
+      const vendor=row.saved_vendor_price_kobo==null?"":(Number(row.saved_vendor_price_kobo)/100).toFixed(2);
+      const customer=row.saved_customer_price_kobo==null?"":(Number(row.saved_customer_price_kobo)/100).toFixed(2);
+      return '<tr><td>'+esc(row.network)+'</td><td>'+naira(row.denomination_naira)+'</td><td>'+money(row.supplier_cost_kobo)+'</td>'+
+        '<td><input id="billam-rpin-vendor-'+key+'" type="number" min="0.01" step="0.01" value="'+vendor+'" placeholder="₦ vendor" style="min-width:105px"></td>'+
+        '<td><input id="billam-rpin-customer-'+key+'" type="number" min="0.01" step="0.01" value="'+customer+'" placeholder="₦ customer" style="min-width:105px"></td>'+
+        '<td><button type="button" data-network="'+esc(row.network)+'" data-denomination="'+Number(row.denomination_naira)+'" onclick="saveBillamRechargePinPrice(this)">Save Prices</button></td></tr>';
+    });
     const failedRows=networks.filter(network=>!network.available).map(network=>'<tr><td>'+esc(network.network)+'</td><td colspan="5">Not returned'+(network.http_status?' (HTTP '+Number(network.http_status)+')':'')+': '+esc(network.message||"No denomination data.")+'</td></tr>');
     body.innerHTML=denominationRows.concat(failedRows).join("")||'<tr><td colspan="6">Billam returned no usable PIN denominations.</td></tr>';
     const available=networks.filter(network=>network.available).length;
@@ -2414,6 +2417,32 @@ async function loadBillamRechargePinCatalogue(){
     body.innerHTML='<tr><td colspan="6">Unable to retrieve Billam PIN catalogue.</td></tr>';
     message.textContent=error.message||"Unable to check Billam Recharge PIN catalogue.";
   }
+}
+
+async function saveBillamRechargePinPrice(button){
+  const network=String(button.dataset.network||"");
+  const denomination=Number(button.dataset.denomination);
+  const key=network.toLowerCase().replace(/[^a-z0-9]/g,"")+"-"+denomination;
+  const vendor=Number($("billam-rpin-vendor-"+key)?.value);
+  const customer=Number($("billam-rpin-customer-"+key)?.value);
+  const message=$("billamRechargePinCatalogueMessage");
+  if(!["MTN","Airtel","Glo","9mobile"].includes(network)||![100,200,500,1000].includes(denomination)||
+     !Number.isFinite(vendor)||!Number.isFinite(customer)||vendor<=0||customer<vendor){
+    if(message)message.textContent="Enter both prices. Customer price must be at least the vendor price.";
+    return;
+  }
+  button.disabled=true;
+  if(message)message.textContent="Saving "+network+" ₦"+denomination+" prices...";
+  try{
+    const result=await api("/api/admin/recharge-pins/prices/save",{method:"POST",body:JSON.stringify({
+      networkName:network,denominationNaIra:denomination,vendorPriceKobo:Math.round(vendor*100),customerPriceKobo:Math.round(customer*100)
+    })});
+    if(!result.success)throw new Error(result.message||"Price save could not be verified.");
+    if(message)message.textContent=result.message||"Prices saved and verified.";
+    await loadBillamRechargePinCatalogue();
+    await loadRechargePinPriceReview();
+  }catch(error){if(message)message.textContent=error.message||"Unable to save PIN prices.";}
+  finally{button.disabled=false;}
 }
 
 async function loadRechargePinPriceReview(){
