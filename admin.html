@@ -1785,6 +1785,7 @@ async function loadDirectVtuOrders(){
   try{
     const d=await api("/api/admin/direct-vtu/orders");
     const orders=Array.isArray(d.orders)?d.orders:[];
+    window.__fameDirectVtuOrders=orders;
     setRows("directVtuTable",orders.map(x=>{
       const service=String(x.service_type||"").toUpperCase()+" · "+String(x.network||"").toUpperCase()+(x.plan_name?" · "+x.plan_name:"");
       const action=x.status==="refund_required"
@@ -1802,10 +1803,17 @@ async function loadDirectVtuOrders(){
 }
 
 async function recordDirectVtuRefund(orderId){
-  const reference=prompt("Enter the actual bank or payment refund reference. Only continue after you have sent the refund.");
-  if(reference===null)return;
-  if(reference.trim().length<4){showMessage("A valid refund reference is required.","error");return}
-  if(!confirm("Confirm that the customer has already received the refund and that this reference is correct?"))return;
+  const row=(window.__fameDirectVtuOrders||[]).find(x=>String(x.id)===String(orderId));
+  const walletPaid=String(row?.payment_reference||"").startsWith("FAME-DVTU-WALLET-");
+  let reference="";
+  if(walletPaid){
+    if(!confirm("Credit the customer's FAME wallet with the exact order amount and mark this order refunded? This action is protected against duplicate credits."))return;
+  }else{
+    reference=prompt("Enter the actual bank or payment refund reference. Only continue after you have sent the external refund.");
+    if(reference===null)return;
+    if(reference.trim().length<4){showMessage("A valid refund reference is required.","error");return}
+    if(!confirm("Confirm that the customer has already received the external refund and that this reference is correct?"))return;
+  }
   try{
     const d=await api("/api/admin/direct-vtu/refund-complete",{method:"POST",body:JSON.stringify({orderId,refundReference:reference.trim()})});
     showMessage(d.message);
