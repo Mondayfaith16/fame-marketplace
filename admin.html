@@ -784,10 +784,14 @@ th,td{padding:14px 12px;line-height:1.5}
         <p class="muted">Review mapped Billam plans against current FAME data plans and existing customer/vendor prices. This check never changes prices, funds Billam, or submits a purchase.</p>
         <div class="toolbar">
           <button type="button" onclick="loadBillamDataReadiness()">Check Data Plan Readiness</button>
+          <button type="button" class="secondary" onclick="loadBillamDataMappingPreview()">Compare Billam Plans with FAME</button>
           <button type="button" class="secondary" onclick="loadBillamDataLedger()">Refresh Data Purchase Ledger</button>
         </div>
         <p id="billamDataReadinessMessage" class="muted" role="status">Readiness has not been checked.</p>
         <pre id="billamDataReadinessDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto">No readiness report loaded.</pre>
+        <h4>Billam and FAME Data Plan Comparison</h4>
+        <p id="billamDataMappingPreviewMessage" class="muted" role="status">Run the comparison to review possible plan matches. No mappings or prices will be changed.</p>
+        <pre id="billamDataMappingPreviewDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto">No comparison loaded.</pre>
         <h4>Existing Billam Data Purchase Records</h4>
         <p id="billamDataLedgerMessage" class="muted" role="status">No ledger check has been run.</p>
         <pre id="billamDataLedgerDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto">No ledger records loaded.</pre>
@@ -2629,6 +2633,30 @@ async function loadBillamDataReadiness(){
   }
 }
 
+async function loadBillamDataMappingPreview(){
+  const message=$("billamDataMappingPreviewMessage");
+  const details=$("billamDataMappingPreviewDetails");
+  if(!message||!details)return;
+  message.textContent="Comparing active Billam data plans with existing FAME plans...";
+  details.textContent="Loading comparison...";
+  try{
+    const data=await api("/api/admin/billam/data-mapping-preview");
+    if(!data.success||data.readOnly!==true||data.pricesChanged!==false||data.mappingsSaved!==false){
+      throw new Error("The comparison could not be verified as read-only.");
+    }
+    details.textContent=JSON.stringify({
+      billamPlans:data.billamPlans,
+      existingFamePlans:data.existingVtuAgentPlans,
+      plans:data.plans,
+      mappingsSaved:data.mappingsSaved,
+      pricesChanged:data.pricesChanged
+    },null,2);
+    message.textContent=(data.message||"Read-only comparison completed.")+" No mappings or prices were changed.";
+  }catch(error){
+    details.textContent="No comparison available.";
+    message.textContent=error.message||"Unable to compare Billam and FAME data plans.";
+  }
+}
 async function loadBillamDataLedger(){
   const message=$("billamDataLedgerMessage");
   const details=$("billamDataLedgerDetails");
