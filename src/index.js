@@ -1122,6 +1122,59 @@ export default {
       }
     }
     // CUSTOMER RECHARGE PIN ORDER HISTORY. PIN values are never included in this list.
+    // VENDOR RECHARGE PIN CATALOGUE AND ORDER HISTORY. Read-only; no wallet debit or supplier purchase.
+    if (path === "/api/vendor/recharge-pins/catalogue" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.", 403);
+        await ensureRechargePinOrdersTable(env);
+        const [rows, wallet] = await Promise.all([
+          env.DB.prepare(`
+            SELECT network_id, network_name, denomination_naira, vendor_price_kobo
+            FROM fame_recharge_pin_prices
+            WHERE is_active = 1 AND vendor_price_kobo IS NOT NULL AND vendor_price_kobo > 0
+              AND supplier_cost_kobo IS NOT NULL AND supplier_cost_kobo > 0
+              AND vendor_price_kobo >= supplier_cost_kobo
+            ORDER BY network_id, denomination_naira
+          `).all(),
+          env.DB.prepare(`
+            SELECT COALESCE(SUM(CASE WHEN transaction_type = 'deposit' THEN amount_kobo ELSE 0 END),0)
+                 - COALESCE(SUM(CASE WHEN transaction_type = 'recharge_pin_purchase' THEN amount_kobo ELSE 0 END),0) AS balance
+            FROM wallet_transactions
+            WHERE user_id = ? AND status = 'successful'
+              AND transaction_type IN ('deposit','recharge_pin_purchase')
+          `).bind(user.id).first()
+        ]);
+        return Response.json({
+          success: true, catalogue: rows.results || [],
+          fundedBalanceKobo: Math.max(0, Number(wallet?.balance || 0)),
+          purchaseEnabled: false,
+          message: "Vendor Recharge PIN catalogue loaded. Purchases remain disabled until the secure wallet debit and Billam recovery flow is verified."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME vendor Recharge PIN catalogue error:", error);
+        return jsonError("Unable to load the vendor Recharge PIN catalogue.", 500);
+      }
+    }
+
+    if (path === "/api/vendor/recharge-pins/orders" && method === "GET") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.", 403);
+        await ensureRechargePinOrdersTable(env);
+        const rows = await env.DB.prepare(`
+          SELECT id, network_name, denomination_naira, quantity, delivery_format,
+                 amount_kobo, status, created_at, paid_at, fulfilled_at, pin_delivered_at
+          FROM fame_recharge_pin_orders
+          WHERE user_id = ? ORDER BY created_at DESC LIMIT 100
+        `).bind(user.id).all();
+        return Response.json({ success: true, orders: rows.results || [] }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME vendor Recharge PIN history error:", error);
+        return jsonError("Unable to load your Recharge PIN order history.", 500);
+      }
+    }
+
     if (path === "/api/customer/recharge-pins/orders" && method === "GET") {
       try {
         const user = await getSessionUser(request, env);
