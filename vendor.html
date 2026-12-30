@@ -1965,7 +1965,7 @@ async function loadVendorRechargePins(){
   select.replaceChildren(new Option("Choose PIN denomination",""));
   catalogue.forEach(x=>{
    const option=new Option(x.network_name+" · ₦"+Number(x.denomination_naira).toLocaleString("en-NG"),x.network_name+"|"+x.denomination_naira);
-   option.dataset.price=String(Number(x.vendor_price_kobo||0)/100);
+   option.dataset.price=String(Number(x.vendor_price_kobo||0));
    select.add(option);
   });
   const canPurchase=results[0].purchaseEnabled===true&&catalogue.length>0;
