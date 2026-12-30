@@ -12289,29 +12289,22 @@ export default {
               (!Number.isSafeInteger(existingVendorPriceKobo) || existingVendorPriceKobo < billamCostKobo))) {
           return jsonError("Billam's supplier cost is above an existing FAME customer or vendor price. This plan cannot be mapped for fulfilment without a separately approved pricing review. No prices were changed.", 409);
         }
-        await env.DB.prepare(`
-          INSERT INTO fame_billam_data_plan_mappings
-            (billam_supplier_plan_id, fame_plan_id, network, is_active, reviewed_by, updated_at)
-          VALUES (?, ?, ?, 1, ?, CURRENT_TIMESTAMP)
-          ON CONFLICT(billam_supplier_plan_id) DO UPDATE SET
-            fame_plan_id = excluded.fame_plan_id,
-            network = excluded.network,
-            is_active = 1,
-            reviewed_by = excluded.reviewed_by,
-            updated_at = CURRENT_TIMESTAMP
-        `).bind(billamPlanId, famePlanId, String(billamPlan.network), String(admin.id || "")).run();
-        try {
-          await env.DB.prepare(`
-            INSERT INTO admin_audit_logs (id, admin_user_id, action, target_type, target_id, details)
-            VALUES (?, ?, 'billam_data_plan_mapping_saved', 'billam_data_plan', ?, ?)
-          `).bind(
-            crypto.randomUUID(), String(admin.id || ""), billamPlanId,
-            JSON.stringify({ famePlanId, network: billamPlan.network, supplierCostKobo: billamCostKobo, pricesChanged: false })
-          ).run();
-        } catch (auditError) {
-          console.error("FAME Billam plan mapping audit log could not be written:", auditError);
-          return jsonError("The mapping was saved, but its audit record could not be confirmed. Administrator review is required.", 500);
-        }
+        await env.DB.batch([
+          env.DB.prepare(`
+            INSERT INTO fame_billam_data_plan_mappings
+              (billam_supplier_plan_id, fame_plan_id, network, is_active, reviewed_by, updated_at)
+            VALUES (?, ?, ?, 1, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(billam_supplier_plan_id) DO UPDATE SET
+              fame_plan_id = excluded.fame_plan_id,
+              network = excluded.network,
+              is_active = 1,
+              reviewed_by = excluded.reviewed_by,
+              updated_at = CURRENT_TIMESTAMP
+          `).bind(billamPlanId, famePlanId, String(billamPlan.network), String(admin.id || "")),
+          auditInsert(env, admin.id, "billam_data_plan_mapping_saved", "billam_data_plan", billamPlanId, {
+            famePlanId, network: billamPlan.network, supplierCostKobo: billamCostKobo, pricesChanged: false
+          })
+        ]);
         return Response.json({
           success: true, saved: true, billamPlanId, famePlanId,
           network: billamPlan.network, supplierCostKobo: billamCostKobo,
