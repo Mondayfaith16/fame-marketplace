@@ -1187,13 +1187,13 @@ export default {
         const orderId = decodeURIComponent(match?.[2] || "");
         if (!orderId || orderId.length > 100 || orderId.includes("/")) return jsonError("Invalid Recharge PIN order.", 400);
         await ensureRechargePinOrdersTable(env);
-        const order = await env.DB.prepare(\`
+        const order = await env.DB.prepare(`
           SELECT id, network_name, denomination_naira, quantity, pin_type,
                  delivery_format, status, pin_payload_encrypted, pin_delivered_at
           FROM fame_recharge_pin_orders
           WHERE id = ? AND user_id = ? AND owner_account_type = ?
           LIMIT 1
-        \`).bind(orderId, user.id, accountType).first();
+        `).bind(orderId, user.id, accountType).first();
         if (!order) return jsonError("Recharge PIN order not found.", 404);
         if (order.status !== "successful" || !order.pin_payload_encrypted) {
           return jsonError("Your Recharge PINs are not ready for secure delivery yet.", 409);
