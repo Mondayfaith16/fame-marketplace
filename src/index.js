@@ -12234,6 +12234,74 @@ export default {
       }
     }
 
+    // ADMIN-APPROVED BILLAM DATA PLAN MAPPINGS. This never edits FAME selling prices.
+    if (path === "/api/admin/billam/data-mappings" && (method === "GET" || method === "POST")) {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_billam_data_plan_mappings (
+            billam_supplier_plan_id TEXT PRIMARY KEY,
+            fame_plan_id TEXT NOT NULL,
+            network TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)),
+            reviewed_by TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        if (method === "GET") {
+          const rows = await env.DB.prepare(`
+            SELECT m.billam_supplier_plan_id, m.fame_plan_id, m.network,
+                   m.is_active, m.created_at, m.updated_at,
+                   b.plan_name AS billam_plan_name, b.supplier_price_kobo AS billam_supplier_cost_kobo,
+                   f.plan_name AS fame_plan_name, f.supplier_price_kobo AS vtuagent_supplier_cost_kobo,
+                   f.vendor_price_kobo, f.customer_price_kobo
+            FROM fame_billam_data_plan_mappings m
+            LEFT JOIN fame_billam_data_plan_catalogue b ON b.supplier_plan_id = m.billam_supplier_plan_id
+            LEFT JOIN fame_data_plan_prices f ON f.plan_id = m.fame_plan_id
+            ORDER BY m.network, m.billam_supplier_plan_id
+          `).all();
+          return Response.json({ success: true, mappings: rows.results, pricesChanged: false }, { headers: privateHeaders() });
+        }
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const body = await request.json().catch(() => ({}));
+        const billamPlanId = String(body.billamPlanId || "").trim();
+        const famePlanId = String(body.famePlanId || "").trim();
+        if (!billamPlanId || billamPlanId.length > 160 || !famePlanId || famePlanId.length > 160) {
+          return jsonError("Both supplier plan IDs are required.");
+        }
+        const [billamPlan, famePlan] = await Promise.all([
+          env.DB.prepare("SELECT supplier_plan_id, network FROM fame_billam_data_plan_catalogue WHERE supplier_plan_id = ? AND is_active = 1 LIMIT 1").bind(billamPlanId).first(),
+          env.DB.prepare("SELECT plan_id, network FROM fame_data_plan_prices WHERE plan_id = ? AND is_active = 1 LIMIT 1").bind(famePlanId).first()
+        ]);
+        if (!billamPlan || !famePlan) return jsonError("Both plans must exist in their active supplier catalogues.", 404);
+        if (String(billamPlan.network).toLowerCase() !== String(famePlan.network).toLowerCase()) {
+          return jsonError("The plans belong to different networks. No mapping was saved.", 409);
+        }
+        await env.DB.prepare(`
+          INSERT INTO fame_billam_data_plan_mappings
+            (billam_supplier_plan_id, fame_plan_id, network, is_active, reviewed_by, updated_at)
+          VALUES (?, ?, ?, 1, ?, CURRENT_TIMESTAMP)
+          ON CONFLICT(billam_supplier_plan_id) DO UPDATE SET
+            fame_plan_id = excluded.fame_plan_id,
+            network = excluded.network,
+            is_active = 1,
+            reviewed_by = excluded.reviewed_by,
+            updated_at = CURRENT_TIMESTAMP
+        `).bind(billamPlanId, famePlanId, String(billamPlan.network), String(admin.id || "")).run();
+        return Response.json({
+          success: true, saved: true, billamPlanId, famePlanId,
+          network: billamPlan.network, pricesChanged: false,
+          purchasesEnabled: false,
+          message: "The administrator-reviewed Billam mapping was saved. It does not enable purchases or change customer/vendor prices."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Billam data mapping save error:", error);
+        return jsonError("Unable to save or load Billam data plan mappings.", 500);
+      }
+    }
+
     // ADMIN AUDIT LOGS
     if (path === "/api/admin/audit-logs" && method === "GET") {
       try {
