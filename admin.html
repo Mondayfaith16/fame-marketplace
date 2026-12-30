@@ -763,7 +763,7 @@ th,td{padding:14px 12px;line-height:1.5}
         <div class="toolbar"><button type="button" onclick="checkVtuAgentConnection()">Check VTUAgent Connection</button></div>
         <p id="vtuAgentConnectionMessage" class="muted" role="status">Refresh to verify the saved VTUAgent API key and data catalogue access.</p>
         <p><strong>API key:</strong> <span id="vtuAgentKeyStatus">Not checked</span> &nbsp; <strong>Data catalogue:</strong> <span id="vtuAgentDataStatus">Not checked</span> &nbsp; <strong>Plans:</strong> <span id="vtuAgentPlanCount">—</span></p>
-        <p><strong>Purchase switch:</strong> <span id="vtuAgentPurchaseSwitch">Not checked</span></p>
+        <p><strong>Data purchase switch:</strong> <span id="vtuAgentPurchaseSwitch">Not checked</span></p>
         <p class="muted">Wallet balance is not queried here: the documented VTUAgent read-only API flow does not provide a standalone wallet-balance endpoint. No test purchase will be used to check funds.</p>
       </div>
       <div class="panel" style="margin-bottom:18px">
@@ -1717,7 +1717,7 @@ async function checkVtuAgentConnection(){
     if(key)key.textContent=d.apiKeyConfigured?"Configured":"Not configured";
     if(catalogue)catalogue.textContent=d.connection==="authenticated"?"Connected":"Unavailable";
     if(count)count.textContent=Number.isFinite(Number(d.planCount))?String(d.planCount):"—";
-    if(purchaseSwitch)purchaseSwitch.textContent=d.purchasesEnabled?"Enabled":"Disabled";
+    if(purchaseSwitch)purchaseSwitch.textContent=d.dataPurchasesEnabled?"Enabled":"Disabled";
     if(message){
       message.textContent=d.message||"VTUAgent connection check completed.";
       message.className=d.connection==="authenticated"?"notice success":"notice";
