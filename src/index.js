@@ -2436,7 +2436,7 @@ export default {
         if (!admin) return jsonError("Administrator access required.", 403);
         const configured = Boolean(env.FAME_RECHARGE_PIN_ENCRYPTION_KEY);
         if (!configured) {
-          return jsonResponse({
+          return Response.json({
             success: true,
             configured: false,
             usable: false,
@@ -2447,14 +2447,14 @@ export default {
           await rechargePinEncryptionKey(env, "encrypt");
           await rechargePinEncryptionKey(env, "decrypt");
         } catch (error) {
-          return jsonResponse({
+          return Response.json({
             success: true,
             configured: true,
             usable: false,
             message: "The recharge PIN encryption key is present but could not be prepared for encryption and decryption."
           }, { headers: privateHeaders() });
         }
-        return jsonResponse({
+        return Response.json({
           success: true,
           configured: true,
           usable: true,
