@@ -2429,6 +2429,44 @@ export default {
       }
     }
 
+    // ADMIN-ONLY RECHARGE PIN ENCRYPTION CONFIGURATION CHECK. Never returns the secret or derived key.
+    if (path === "/api/admin/pairgate/encryption-check" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        const configured = Boolean(env.FAME_RECHARGE_PIN_ENCRYPTION_KEY);
+        if (!configured) {
+          return jsonResponse({
+            success: true,
+            configured: false,
+            usable: false,
+            message: "FAME_RECHARGE_PIN_ENCRYPTION_KEY is not configured in Cloudflare."
+          }, { headers: privateHeaders() });
+        }
+        try {
+          await rechargePinEncryptionKey(env, "encrypt");
+          await rechargePinEncryptionKey(env, "decrypt");
+        } catch (error) {
+          return jsonResponse({
+            success: true,
+            configured: true,
+            usable: false,
+            message: "The recharge PIN encryption key is present but could not be prepared for encryption and decryption."
+          }, { headers: privateHeaders() });
+        }
+        return jsonResponse({
+          success: true,
+          configured: true,
+          usable: true,
+          algorithm: "AES-GCM",
+          message: "Recharge PIN encryption key is configured and usable. The secret was not returned."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME recharge PIN encryption configuration check failed:", error);
+        return jsonError("Unable to check recharge PIN encryption configuration.", 500);
+      }
+    }
+
     // ADMIN-ONLY, READ-ONLY PAIRGATE WALLET CHECK. Never makes a purchase or returns the API key.
     if (path === "/api/admin/pairgate/balance" && method === "GET") {
       try {
