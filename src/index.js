@@ -2207,6 +2207,60 @@ export default {
       }
     }
 
+
+    // ADMIN-ONLY RECHARGE PIN SUPPLIER FUNDING RECONCILIATION. Read-only; no transfers or balance changes.
+    if (path === "/api/admin/recharge-pins/funding-reconciliation" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await ensureRechargePinOrdersTable(env);
+        const summary = await env.DB.prepare(`
+          SELECT f.owner_account_type, f.funding_source, o.status AS order_status,
+                 COUNT(*) AS order_count,
+                 SUM(f.collected_amount_kobo) AS collected_amount_kobo,
+                 SUM(f.supplier_cost_kobo) AS supplier_cost_kobo,
+                 SUM(f.gross_margin_kobo) AS gross_margin_kobo
+          FROM fame_recharge_pin_supplier_funding f
+          LEFT JOIN fame_recharge_pin_orders o ON o.id = f.order_id
+          GROUP BY f.owner_account_type, f.funding_source, o.status
+          ORDER BY f.owner_account_type, f.funding_source, o.status
+        `).all();
+        const orders = await env.DB.prepare(`
+          SELECT f.order_id, f.owner_account_type, f.funding_source,
+                 f.collected_amount_kobo, f.supplier_cost_kobo, f.gross_margin_kobo,
+                 f.created_at, o.network_name, o.denomination_naira, o.quantity,
+                 o.status AS order_status, o.supplier_order_uid, o.fulfilled_at,
+                 o.refund_reference, u.full_name AS account_name, u.email AS account_email
+          FROM fame_recharge_pin_supplier_funding f
+          LEFT JOIN fame_recharge_pin_orders o ON o.id = f.order_id
+          LEFT JOIN users u ON u.id = o.user_id
+          ORDER BY f.created_at DESC LIMIT 300
+        `).all();
+        const totals = (summary.results || []).reduce((acc, row) => {
+          const key = row.order_status === "successful" || row.order_status === "fulfilled" ? "fulfilled" :
+            row.order_status === "refunded" ? "refunded" :
+            row.order_status === "refund_required" ? "refund_review" :
+            row.order_status === "failed" || row.order_status === "cancelled" ? "failed" : "pending";
+          acc[key].orders += Number(row.order_count || 0);
+          acc[key].collected_kobo += Number(row.collected_amount_kobo || 0);
+          acc[key].supplier_cost_kobo += Number(row.supplier_cost_kobo || 0);
+          acc[key].gross_margin_kobo += Number(row.gross_margin_kobo || 0);
+          return acc;
+        }, {
+          fulfilled:{orders:0,collected_kobo:0,supplier_cost_kobo:0,gross_margin_kobo:0},
+          refunded:{orders:0,collected_kobo:0,supplier_cost_kobo:0,gross_margin_kobo:0},
+          refund_review:{orders:0,collected_kobo:0,supplier_cost_kobo:0,gross_margin_kobo:0},
+          failed:{orders:0,collected_kobo:0,supplier_cost_kobo:0,gross_margin_kobo:0},
+          pending:{orders:0,collected_kobo:0,supplier_cost_kobo:0,gross_margin_kobo:0}
+        });
+        return Response.json({success:true,readOnly:true,totals,summary:summary.results||[],orders:orders.results||[],
+          note:"Customer amounts are verified Flutterwave collections. Vendor amounts are debits from vendors' funded FAME wallets, not new Flutterwave collections. Supplier costs are reserved estimates until Billam fulfilment is confirmed. Gross margin is before Flutterwave/payment fees. This report does not transfer or top up money."},
+          {headers:privateHeaders()});
+      } catch (error) {
+        console.error("FAME Recharge PIN funding reconciliation failed:", error);
+        return jsonError("Unable to load Recharge PIN supplier funding reconciliation.", 500);
+      }
+    }
+
     // RECORD AN ADMIN-CONFIRMED RECHARGE PIN REFUND. This records evidence only; it does not send money.
     if (path === "/api/admin/recharge-pins/refund-complete" && method === "POST") {
       try {
