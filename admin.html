@@ -2358,7 +2358,7 @@ async function loadRechargePinFunding(){
     if(data.readOnly!==true)throw new Error("The response was not confirmed read-only.");
     const totals=data.totals||{};
     const customer=(data.summary||[]).filter(x=>x.funding_source==="flutterwave").reduce((s,x)=>s+Number(x.collected_amount_kobo||0),0);
-    const vendor=Number(data.summary||[]).filter(x=>x.funding_source==="vendor_wallet").reduce((s,x)=>s+Number(x.collected_amount_kobo||0),0);
+    const vendor=(data.summary||[]).filter(x=>x.funding_source==="vendor_wallet").reduce((s,x)=>s+Number(x.collected_amount_kobo||0),0);
     const supplier=Object.values(totals).reduce((s,x)=>s+Number(x.supplier_cost_kobo||0),0);
     const margin=Object.values(totals).reduce((s,x)=>s+Number(x.gross_margin_kobo||0),0);
     $("pinFundingFulfilled").textContent=Number(totals.fulfilled?.orders||0).toLocaleString();
@@ -2369,8 +2369,8 @@ async function loadRechargePinFunding(){
     $("pinFundingVendorCollected").textContent=money(vendor);
     $("pinFundingSupplierCost").textContent=money(supplier);
     $("pinFundingMargin").textContent=money(margin);
-    setRows("pinFundingSummaryTable",(data.summary||[]).map(x=>`<tr><td>${esc(x.owner_account_type)}</td><td>${esc(x.funding_source)}</td><td>${statusBadge(x.order_status||"order_missing")}</td><td>${Number(x.order_count||0)}</td><td>${money(x.collected_amount_kobo)}</td><td>${money(x.supplier_cost_kobo)}</td><td>${money(x.gross_margin_kobo)}</td></tr>`).join(""));
-    setRows("pinFundingOrdersTable",(data.orders||[]).map(x=>`<tr><td>${date(x.created_at)}</td><td>${esc(x.account_name||x.account_email||"Account unavailable")}<small>${esc(x.account_email||"")}</small></td><td>${esc(x.owner_account_type)}<small>${esc(x.funding_source)}</small></td><td>${esc(x.network_name||"—")} ${naira(x.denomination_naira)}<small>Qty: ${Number(x.quantity||0)}</small></td><td>${statusBadge(x.order_status||"order_missing")}</td><td>${money(x.collected_amount_kobo)}</td><td>${money(x.supplier_cost_kobo)}</td><td>${money(x.gross_margin_kobo)}</td><td>${esc(x.supplier_order_uid||"Not assigned")}</td></tr>`).join(""));
+    setRows("pinFundingSummaryTable",(data.summary||[]).length?(data.summary||[]).map(x=>`<tr><td>${esc(x.owner_account_type)}</td><td>${esc(x.funding_source)}</td><td>${statusBadge(x.order_status||"order_missing")}</td><td>${Number(x.order_count||0)}</td><td>${money(x.collected_amount_kobo)}</td><td>${money(x.supplier_cost_kobo)}</td><td>${money(x.gross_margin_kobo)}</td></tr>`).join(""):'<tr><td colspan="7">No Recharge PIN funding records yet. Records will appear after a PIN order is paid or a vendor wallet purchase is processed.</td></tr>');
+    setRows("pinFundingOrdersTable",(data.orders||[]).length?(data.orders||[]).map(x=>`<tr><td>${date(x.created_at)}</td><td>${esc(x.account_name||x.account_email||"Account unavailable")}<small>${esc(x.account_email||"")}</small></td><td>${esc(x.owner_account_type)}<small>${esc(x.funding_source)}</small></td><td>${esc(x.network_name||"—")} ${naira(x.denomination_naira)}<small>Qty: ${Number(x.quantity||0)}</small></td><td>${statusBadge(x.order_status||"order_missing")}</td><td>${money(x.collected_amount_kobo)}</td><td>${money(x.supplier_cost_kobo)}</td><td>${money(x.gross_margin_kobo)}</td><td>${esc(x.supplier_order_uid||"Not assigned")}</td></tr>`).join(""):'<tr><td colspan="9">No PIN orders have been recorded yet.</td></tr>');
     message.textContent=(data.note||"Funding reconciliation loaded.")+" "+(data.orders||[]).length+" latest record(s) shown.";
   }catch(error){
     message.textContent=error.message||"Unable to load funding reconciliation.";
