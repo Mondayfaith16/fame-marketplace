@@ -3160,6 +3160,60 @@ export default {
       }
     }
 
+    // ADMIN-ONLY, READ-ONLY VTUAGENT CONNECTION CHECK. Fetching plans does not spend wallet funds.
+    if (path === "/api/admin/vtuagent/connection-status" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        const purchasesEnabled = env.FAME_VTU_PURCHASES_ENABLED === "true";
+        if (!env.VTUAGENT_API_KEY) {
+          return Response.json({
+            success: true,
+            supplier: "VTUAgent",
+            apiKeyConfigured: false,
+            connection: "not_configured",
+            planCount: null,
+            purchasesEnabled,
+            readOnly: true,
+            message: "VTUAgent API key is not configured in Cloudflare. No supplier request was made."
+          }, { headers: privateHeaders() });
+        }
+        const response = await fetch("https://api.vtuagent.com/v1/data/plans", {
+          method: "GET",
+          headers: {
+            "Authorization": "Bearer " + env.VTUAGENT_API_KEY,
+            "Accept": "application/json",
+            "Cache-Control": "no-cache"
+          }
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || String(result.status || "").toLowerCase() !== "success" || !Array.isArray(result.data)) {
+          console.error("FAME VTUAgent read-only connection check failed:", response.status, String(result?.message || "Supplier response invalid").slice(0, 160));
+          return jsonError(
+            response.status === 401
+              ? "VTUAgent rejected the saved API key. Check the VTUAGENT_API_KEY Cloudflare secret."
+              : response.status === 403
+                ? "VTUAgent denied access to the data catalogue. Check the API account permissions."
+                : "VTUAgent did not return a valid data catalogue. No purchase was made.",
+            response.status === 401 ? 502 : 503
+          );
+        }
+        return Response.json({
+          success: true,
+          supplier: "VTUAgent",
+          apiKeyConfigured: true,
+          connection: "authenticated",
+          planCount: result.data.length,
+          purchasesEnabled,
+          readOnly: true,
+          message: "VTUAgent API authentication and data catalogue access verified. This check did not make a purchase or debit the supplier wallet."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME VTUAgent read-only connection check error:", error);
+        return jsonError("Unable to verify the VTUAgent connection. No purchases or settings were changed.", 502);
+      }
+    }
+
     // ADMIN-ONLY, READ-ONLY PAIRGATE WALLET CHECK. Never makes a purchase or returns the API key.
     if (path === "/api/admin/pairgate/balance" && method === "GET") {
       try {
