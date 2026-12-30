@@ -481,6 +481,21 @@ async function ensureRechargePinOrdersTable(env) {
   await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_recharge_pin_vendor_request_key ON fame_recharge_pin_orders(vendor_request_key) WHERE vendor_request_key IS NOT NULL").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_recharge_pin_user_created ON fame_recharge_pin_orders(user_id, created_at)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_recharge_pin_status_created ON fame_recharge_pin_orders(status, created_at)").run();
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS fame_recharge_pin_supplier_funding (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL UNIQUE,
+      owner_account_type TEXT NOT NULL CHECK(owner_account_type IN ('customer','vendor')),
+      funding_source TEXT NOT NULL CHECK(funding_source IN ('flutterwave','vendor_wallet')),
+      collected_amount_kobo INTEGER NOT NULL,
+      supplier_cost_kobo INTEGER NOT NULL,
+      gross_margin_kobo INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'reserved',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_rpin_supplier_funding_status ON fame_recharge_pin_supplier_funding(status, created_at)").run();
   await ensureRechargePinPricingTable(env);
 }
 
@@ -1213,6 +1228,13 @@ export default {
         ]);
         const order = await env.DB.prepare("SELECT id,status,amount_kobo,network_name,denomination_naira,quantity FROM fame_recharge_pin_orders WHERE id=? AND user_id=? AND owner_account_type='vendor'").bind(orderId,user.id).first();
         if(!order)return jsonError("Your funded wallet balance is insufficient, or the order could not be safely reserved. No supplier purchase was sent.",409);
+        // Vendor purchases are funded from the vendor's FAME wallet, never from withdrawable earnings.
+        await env.DB.prepare(`
+          INSERT OR IGNORE INTO fame_recharge_pin_supplier_funding
+            (id, order_id, owner_account_type, funding_source, collected_amount_kobo,
+             supplier_cost_kobo, gross_margin_kobo, status)
+          VALUES (?, ?, 'vendor', 'vendor_wallet', ?, ?, ?, 'reserved')
+        `).bind(crypto.randomUUID(), orderId, totalDebit, supplierTotalKobo, totalDebit - supplierTotalKobo).run();
         let supplierResponse;
         try {
           supplierResponse=await fetch("https://billam.com.ng/api/reseller-recharge-pin-purchase.php",{
@@ -1703,6 +1725,14 @@ export default {
           const latest = await env.DB.prepare("SELECT status FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
           return Response.json({ success: true, paymentStatus: "successful", orderStatus: latest?.status || "processing", message: "Payment is confirmed; your Recharge PIN order is being processed." }, { headers: privateHeaders() });
         }
+        // Reserve the verified customer collection against this order's Billam supplier cost.
+        await env.DB.prepare(`
+          INSERT OR IGNORE INTO fame_recharge_pin_supplier_funding
+            (id, order_id, owner_account_type, funding_source, collected_amount_kobo,
+             supplier_cost_kobo, gross_margin_kobo, status)
+          VALUES (?, ?, 'customer', 'flutterwave', ?, ?, ?, 'reserved')
+        `).bind(crypto.randomUUID(), order.id, Number(order.amount_kobo),
+          Number(order.supplier_cost_kobo), Number(order.amount_kobo) - Number(order.supplier_cost_kobo)).run();
         let notificationState = null;
         const normalizeNetwork = value => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
         const network = normalizeNetwork(order.network_name);
