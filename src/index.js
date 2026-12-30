@@ -1593,6 +1593,80 @@ export default {
       }
     }
 
+    // ADMIN-ONLY READ-ONLY BILLAM RECHARGE PIN CATALOGUE. Does not change FAME prices or make purchases.
+    if (path === "/api/admin/billam/recharge-pins/catalogue" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        if (!env.BILLAM_API_KEY) return jsonError("Billam API key is not configured in Cloudflare.", 503);
+        await ensureRechargePinOrdersTable(env);
+        const response = await fetch("https://billam.com.ng/api/reseller-recharge-pin-plans.php", {
+          headers: { Authorization: "Bearer " + env.BILLAM_API_KEY, Accept: "application/json" },
+          cache: "no-store"
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload?.success !== true || !Array.isArray(payload.plans)) {
+          const code = String(payload?.error || payload?.message || "Catalogue request was not accepted.");
+          console.error("Billam Recharge PIN catalogue check failed:", response.status, code);
+          return jsonError(
+            response.status === 401 ? "Billam rejected the saved API key. Check its validity." :
+            response.status === 403 ? "Billam API key needs the plans:read permission." :
+            "Billam Recharge PIN catalogue could not be verified (" + response.status + ").",
+            502
+          );
+        }
+        const saved = await env.DB.prepare(`
+          SELECT network_id, network_name, denomination_naira, supplier_cost_kobo,
+                 vendor_price_kobo, customer_price_kobo, is_active
+          FROM fame_recharge_pin_prices
+          ORDER BY network_id, denomination_naira
+        `).all();
+        const normalize = value => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+        const grouped = new Map();
+        for (const plan of payload.plans) {
+          const networkKey = normalize(plan?.network);
+          const networkName = ({ MTN: "MTN", AIRTEL: "Airtel", GLO: "Glo", "9MOBILE": "9mobile" })[networkKey];
+          const denomination = Number(plan?.denomination);
+          const unitPrice = Number(plan?.unit_price);
+          const supplierCostKobo = Number.isFinite(unitPrice) && unitPrice > 0 ? Math.round(unitPrice * 100) : null;
+          if (!networkName || ![100,200,500,1000].includes(denomination) || supplierCostKobo === null) continue;
+          const savedPrice = (saved.results || []).find(row =>
+            normalize(row.network_name) === networkKey && Number(row.denomination_naira) === denomination
+          );
+          const vendorPriceKobo = savedPrice?.vendor_price_kobo == null ? null : Number(savedPrice.vendor_price_kobo);
+          const customerPriceKobo = savedPrice?.customer_price_kobo == null ? null : Number(savedPrice.customer_price_kobo);
+          if (!grouped.has(networkName)) grouped.set(networkName, []);
+          grouped.get(networkName).push({
+            denomination_naira: denomination,
+            supplier_cost_kobo: supplierCostKobo,
+            discount_percent: String(plan.discount_percent ?? ""),
+            min_quantity: Number(plan.min_quantity || 1),
+            max_quantity: Number(plan.max_quantity || 60),
+            saved_vendor_price_kobo: vendorPriceKobo,
+            saved_customer_price_kobo: customerPriceKobo,
+            saved_active: Number(savedPrice?.is_active || 0) === 1,
+            vendor_price_covers_supplier: vendorPriceKobo !== null && vendorPriceKobo >= supplierCostKobo,
+            customer_price_covers_vendor: customerPriceKobo !== null && vendorPriceKobo !== null && customerPriceKobo >= vendorPriceKobo
+          });
+        }
+        const networks = ["MTN","Airtel","Glo","9mobile"].map(network => {
+          const denominations = (grouped.get(network) || []).sort((a,b)=>a.denomination_naira-b.denomination_naira);
+          return { network, available: denominations.length > 0, http_status: response.status,
+            message: denominations.length ? "" : "Billam did not return available denominations for this network.",
+            denominations };
+        });
+        const count = networks.reduce((sum,item)=>sum+item.denominations.length,0);
+        return Response.json({
+          success: true, supplier: "Billam", readOnly: true, pricesChanged: false,
+          checkoutEnabled: env.FAME_RECHARGE_PIN_PURCHASES_ENABLED === "true",
+          networks, denominationCount: count,
+          message: "Billam Recharge PIN catalogue retrieved for review only. FAME selling prices and checkout settings were not changed; no purchase was made."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Billam Recharge PIN catalogue review failed:", error);
+        return jsonError("Unable to retrieve the Billam Recharge PIN catalogue.", 502);
+      }
+    }
+
     // ADMIN-ONLY READ-ONLY PAIRGATE RECHARGE PIN CATALOGUE CHECK. Never updates FAME prices or orders.
     if (path === "/api/admin/pairgate/recharge-pins/catalogue" && method === "GET") {
       try {
