@@ -1618,11 +1618,20 @@ export default {
             { headers: { Authorization: "Bearer " + env.PAIRGATE_API_KEY, "Cache-Control": "no-cache", Accept: "application/json" } }
           );
           const payload = await response.json().catch(() => ({}));
-          const rows = Object.entries(payload || {}).find(([key, value]) =>
+          // Pairgate documents provider-keyed arrays; some API responses wrap these under data.
+          const catalogueData = payload?.data && typeof payload.data === "object" ? payload.data : payload;
+          const rows = Object.entries(catalogueData || {}).find(([key, value]) =>
             normalize(key) === normalize(network.name) && Array.isArray(value)
           )?.[1] || [];
           if (!response.ok || !rows.length) {
-            return { network: network.name, available: false, message: String(payload?.message || "No denomination list returned.").slice(0, 180), denominations: [] };
+            const detail = payload?.message || payload?.error || payload?.status || "No denomination list returned.";
+            return {
+              network: network.name,
+              available: false,
+              http_status: response.status,
+              message: String(detail).slice(0, 180),
+              denominations: []
+            };
           }
           const denominations = rows.map(item => {
             const denomination = Number(item?.denomination);
