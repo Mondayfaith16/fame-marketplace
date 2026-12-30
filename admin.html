@@ -763,6 +763,7 @@ th,td{padding:14px 12px;line-height:1.5}
           <button type="button" onclick="loadPairgateBalance()">Check Pairgate Wallet</button>
           <button type="button" onclick="runPairgateTest('airtime')">Test Airtime (No Debit)</button>
           <button type="button" onclick="runPairgateTest('recharge_pin')">Test Recharge PIN (No Debit)</button>
+          <button type="button" onclick="checkRechargePinEncryption()">Check PIN Encryption</button>
         </div>
         <p id="pairgateBalanceMessage" class="muted" role="status">Refresh to verify the Pairgate API key and wallet balance.</p>
         <p><strong>Pairgate balance:</strong> <span id="pairgateBalanceValue">Not checked</span></p>
@@ -2333,6 +2334,21 @@ async function runPairgateTest(service){
     message.textContent=label+" test endpoint accepted the request. "+(data.supplierMessage||"")+" Live purchase: No. Live wallet debit: No."+pinInfo;
   }catch(error){
     message.textContent=label+" test did not pass: "+(error.message||"Please try again.");
+  }
+}
+
+async function checkRechargePinEncryption(){
+  const message=$("pairgateTestMessage");
+  if(!message)return;
+  message.textContent="Checking FAME recharge PIN encryption configuration...";
+  try{
+    const data=await api("/api/admin/pairgate/encryption-check");
+    if(!data.success||data.configured!==true||data.usable!==true){
+      throw new Error(data.message||"Recharge PIN encryption is not ready.");
+    }
+    message.textContent="Recharge PIN encryption check passed. AES-GCM key is configured and usable. Secret value was not exposed.";
+  }catch(error){
+    message.textContent=error.message||"Unable to verify recharge PIN encryption.";
   }
 }
 
