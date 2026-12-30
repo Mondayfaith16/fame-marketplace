@@ -1307,7 +1307,7 @@ export default {
         await ensureRechargePinOrdersTable(env);
         const order=await env.DB.prepare(\`
           SELECT id,network_name,denomination_naira,quantity,status,supplier_order_uid,
-                 supplier_cost_kobo,pin_payload_encrypted
+                 amount_kobo,supplier_cost_kobo,pin_payload_encrypted
           FROM fame_recharge_pin_orders
           WHERE id=? AND user_id=? AND owner_account_type='vendor' LIMIT 1
         \`).bind(orderId,user.id).first();
@@ -1341,7 +1341,7 @@ export default {
           const wallet=await env.DB.prepare("SELECT id FROM wallets WHERE user_id=? AND currency='NGN' AND status='active' LIMIT 1").bind(user.id).first();
           if(!wallet)return jsonError("Your wallet is unavailable for refund reconciliation.",500);
           await env.DB.batch([
-            env.DB.prepare("INSERT OR IGNORE INTO wallet_transactions (id,wallet_id,user_id,transaction_type,amount_kobo,status,reference,description) VALUES (?,?,?,'deposit',?,'successful',?,'Refund for failed vendor Recharge PIN order')").bind(crypto.randomUUID(),wallet.id,user.id,Number(order.supplier_cost_kobo)*Number(order.quantity),"FAME-RPIN-VENDOR-REFUND-"+order.id),
+            env.DB.prepare("INSERT OR IGNORE INTO wallet_transactions (id,wallet_id,user_id,transaction_type,amount_kobo,status,reference,description) VALUES (?,?,?,'deposit',?,'successful',?,'Refund for failed vendor Recharge PIN order')").bind(crypto.randomUUID(),wallet.id,user.id,Number(order.amount_kobo),"FAME-RPIN-VENDOR-REFUND-"+order.id),
             env.DB.prepare("UPDATE fame_recharge_pin_orders SET status='refunded',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND owner_account_type='vendor' AND status='processing'").bind("Billam confirmed that this PIN batch could not be fulfilled. The funded wallet debit was refunded.",order.id,user.id)
           ]);
           return Response.json({success:true,orderStatus:"refunded",message:"Billam could not fulfil this PIN batch. The funded wallet debit has been refunded."},{headers:privateHeaders()});
