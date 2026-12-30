@@ -759,15 +759,52 @@ export default {
             signature TEXT PRIMARY KEY,
             event_type TEXT,
             event_reference TEXT,
+            reference_code TEXT,
+            client_reference TEXT,
+            transaction_status TEXT,
+            amount_text TEXT,
+            recipient TEXT,
+            item_name TEXT,
+            plan_name TEXT,
             received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
           )
         `).run();
+        const receiptColumnsResult = await env.DB.prepare("PRAGMA table_info(fame_pairgate_webhook_receipts)").all();
+        const receiptColumns = new Set((receiptColumnsResult.results || []).map(column => column.name));
+        const receiptAdditions = [
+          ["reference_code", "TEXT"],
+          ["client_reference", "TEXT"],
+          ["transaction_status", "TEXT"],
+          ["amount_text", "TEXT"],
+          ["recipient", "TEXT"],
+          ["item_name", "TEXT"],
+          ["plan_name", "TEXT"]
+        ];
+        for (const [columnName, columnType] of receiptAdditions) {
+          if (!receiptColumns.has(columnName)) {
+            await env.DB.prepare(`ALTER TABLE fame_pairgate_webhook_receipts ADD COLUMN ${columnName} ${columnType}`).run();
+          }
+        }
         const eventType = String(payload?.event || payload?.type || "unknown").slice(0, 120);
-        const eventReference = String(payload?.data?.id || payload?.data?.reference || payload?.id || "").slice(0, 160) || null;
+        // Pairgate's documented transaction identifier is top-level reference_code.
+        const referenceCode = String(payload?.reference_code || "").trim().slice(0, 160) || null;
+        const clientReference = String(payload?.reference || "").trim().slice(0, 160) || null;
+        const transactionStatus = String(payload?.status || "").trim().toLowerCase().slice(0, 40) || null;
+        const amountText = payload?.amount === undefined || payload?.amount === null
+          ? null : String(payload.amount).slice(0, 40);
+        const recipient = String(payload?.recipient || "").trim().slice(0, 160) || null;
+        const itemName = String(payload?.item || "").trim().slice(0, 160) || null;
+        const planName = String(payload?.plan || "").trim().slice(0, 160) || null;
+        const eventReference = referenceCode || clientReference;
         const recorded = await env.DB.prepare(`
-          INSERT OR IGNORE INTO fame_pairgate_webhook_receipts (signature, event_type, event_reference)
-          VALUES (?, ?, ?)
-        `).bind(suppliedSignature, eventType, eventReference).run();
+          INSERT OR IGNORE INTO fame_pairgate_webhook_receipts
+            (signature, event_type, event_reference, reference_code, client_reference,
+             transaction_status, amount_text, recipient, item_name, plan_name)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          suppliedSignature, eventType, eventReference, referenceCode, clientReference,
+          transactionStatus, amountText, recipient, itemName, planName
+        ).run();
         const duplicate = Number(recorded?.meta?.changes || 0) === 0;
         return Response.json({
           success: true,
