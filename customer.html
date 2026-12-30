@@ -2227,10 +2227,13 @@ async function startDirectVtuPurchase(serviceType, item, phoneInputId="directVtu
     if(serviceType==="data") orderPayload.planId=item.planId;
     else orderPayload.amountNaira=item.amountNaira;
     const created=await apiRequest("/api/customer/direct-vtu/orders",{method:"POST",body:JSON.stringify(orderPayload)});
-    const checkout=await apiRequest("/api/customer/direct-vtu/checkout",{method:"POST",body:JSON.stringify({orderId:created.order.id})});
-    if(!checkout.checkoutUrl||!checkout.checkoutUrl.startsWith("https://")) throw new Error("Secure payment link was not returned. Your order has not been paid.");
-    message.textContent="Opening secure payment...";
-    window.location.assign(checkout.checkoutUrl);
+    const walletPayment=await apiRequest("/api/customer/direct-vtu/wallet-pay",{method:"POST",body:JSON.stringify({orderId:created.order.id})});
+    if(!walletPayment?.success||!walletPayment.paymentReference) throw new Error(walletPayment?.message||"FAME wallet payment could not be completed.");
+    message.textContent="FAME wallet payment confirmed. Sending your order to the supplier...";
+    const delivery=await apiRequest("/api/customer/direct-vtu/verify",{method:"POST",body:JSON.stringify({tx_ref:walletPayment.paymentReference})});
+    message.textContent=delivery.message||"Your FAME wallet payment has been confirmed and your order is processing.";
+    message.className=delivery.orderStatus==="successful"?"notice success":"notice";
+    await loadDirectVtuOrders();
   }catch(error){
     message.textContent=error.message||"Unable to start this purchase.";
     message.className="notice error";
