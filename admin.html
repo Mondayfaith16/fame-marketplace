@@ -171,7 +171,7 @@ th,td{padding:14px 12px;line-height:1.5}
     <button data-section="platformWallet">FAME Revenue Wallet</button>
     <button data-section="tickets">Support Tickets</button>
     <button data-section="audit">Audit Logs</button>
-    <button data-section="billamCatalogue">Billam Catalogue</button>
+    <button data-section="billamCatalogue">Supplier Connections</button>
     <button data-section="adminManagement">Admin Management</button>
     <button data-section="settings">Settings</button>
   </nav>
@@ -755,8 +755,17 @@ th,td{padding:14px 12px;line-height:1.5}
 
   <section id="billamCatalogue" class="section">
     <div class="panel">
-      <h2>Billam Supplier Catalogue</h2>
-      <p class="muted">Read-only supplier check. This page retrieves Billam airtime discounts, data reseller prices and Recharge PIN denominations. It does not purchase services, fund the Billam wallet or change FAME customer/vendor prices.</p>
+      <h2>Supplier Connections</h2>
+      <div class="panel" style="margin-bottom:18px">
+        <h3>Pairgate — Airtime & Recharge PINs</h3>
+        <p class="muted">Pairgate is connected only for FAME Airtime and Recharge PINs. Data remains on its existing supplier. This is a read-only wallet check; it does not make purchases or change customer/vendor prices.</p>
+        <div class="toolbar">
+          <button type="button" onclick="loadPairgateBalance()">Check Pairgate Wallet</button>
+        </div>
+        <p id="pairgateBalanceMessage" class="muted" role="status">Refresh to verify the Pairgate API key and wallet balance.</p>
+        <p><strong>Pairgate balance:</strong> <span id="pairgateBalanceValue">Not checked</span></p>
+      </div>
+      <p class="muted">Legacy Billam catalogue below is read-only reference only. Billam is not used for FAME Airtime or Recharge PIN purchases.</p>
       <div class="toolbar">
         <button type="button" onclick="loadBillamCatalogue()">Refresh Billam Catalogue</button>
       </div>
@@ -2304,6 +2313,25 @@ async function loadRechargePinPriceReview(){
   }catch(error){
     body.innerHTML='<tr><td colspan="6">Unable to load price settings.</td></tr>';
     message.textContent=error.message||"Unable to load Recharge PIN price settings.";
+  }
+}
+
+async function loadPairgateBalance(){
+  const message=$("pairgateBalanceMessage");
+  const balance=$("pairgateBalanceValue");
+  if(!message||!balance)return;
+  message.textContent="Checking Pairgate API access and wallet balance...";
+  balance.textContent="Checking...";
+  try{
+    const data=await api("/api/admin/pairgate/balance");
+    if(!data.success||data.supplier!=="Pairgate"||data.currency!=="NGN"||!Number.isFinite(Number(data.balance))){
+      throw new Error("Pairgate did not return a verified NGN wallet balance.");
+    }
+    balance.textContent="₦"+Number(data.balance).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
+    message.textContent="Pairgate API key accepted. Read-only balance retrieved at "+(data.retrievedAt||"the current check")+". No purchase was made.";
+  }catch(error){
+    balance.textContent="Unavailable";
+    message.textContent=error.message||"Unable to check Pairgate right now.";
   }
 }
 
