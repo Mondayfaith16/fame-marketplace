@@ -779,6 +779,19 @@ th,td{padding:14px 12px;line-height:1.5}
         <p><strong>Pairgate balance:</strong> <span id="pairgateBalanceValue">Not checked</span></p>
         <p id="pairgateTestMessage" class="muted" role="status">The test buttons call Pairgate test endpoints only. They do not make live purchases or debit the live wallet.</p>
       </div>
+      <div class="panel" style="margin:18px 0">
+        <h3>Billam Data Fulfilment Readiness — Read Only</h3>
+        <p class="muted">Review mapped Billam plans against current FAME data plans and existing customer/vendor prices. This check never changes prices, funds Billam, or submits a purchase.</p>
+        <div class="toolbar">
+          <button type="button" onclick="loadBillamDataReadiness()">Check Data Plan Readiness</button>
+          <button type="button" class="secondary" onclick="loadBillamDataLedger()">Refresh Data Purchase Ledger</button>
+        </div>
+        <p id="billamDataReadinessMessage" class="muted" role="status">Readiness has not been checked.</p>
+        <pre id="billamDataReadinessDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto">No readiness report loaded.</pre>
+        <h4>Existing Billam Data Purchase Records</h4>
+        <p id="billamDataLedgerMessage" class="muted" role="status">No ledger check has been run.</p>
+        <pre id="billamDataLedgerDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto">No ledger records loaded.</pre>
+      </div>
       <p class="muted">The general Billam catalogue below is a read-only reference for its available service plans. FAME Recharge PIN denominations and costs are checked separately in the dedicated Billam Recharge PIN Supplier Catalogue section.</p>
       <div class="toolbar">
         <button type="button" onclick="loadBillamCatalogue()">Refresh Billam Catalogue</button>
@@ -2592,6 +2605,41 @@ async function loadPairgateBalance(){
   }catch(error){
     balance.textContent="Unavailable";
     message.textContent=error.message||"Unable to check Pairgate right now.";
+  }
+}
+
+async function loadBillamDataReadiness(){
+  const message=$("billamDataReadinessMessage");
+  const details=$("billamDataReadinessDetails");
+  message.textContent="Checking mapped Billam plans against FAME's existing prices...";
+  try{
+    const data=await api("/api/admin/billam/data-fulfilment-readiness");
+    details.textContent=JSON.stringify({
+      totalMappedPlans:data.totalMappedPlans,
+      readyPlans:data.readyPlans,
+      blockedPlans:data.blockedPlans,
+      purchasesEnabled:data.purchasesEnabled,
+      supplierWalletFunded:data.supplierWalletFunded,
+      plans:data.plans
+    },null,2);
+    message.textContent=(data.message||"Readiness check completed.")+" No prices or supplier funds were changed.";
+  }catch(error){
+    details.textContent="No report available.";
+    message.textContent=error.message||"Unable to check Billam data readiness.";
+  }
+}
+
+async function loadBillamDataLedger(){
+  const message=$("billamDataLedgerMessage");
+  const details=$("billamDataLedgerDetails");
+  message.textContent="Loading saved Billam data purchase records...";
+  try{
+    const data=await api("/api/admin/billam/data-purchase-orders");
+    details.textContent=JSON.stringify(data.orders||data.records||data,null,2);
+    message.textContent=data.message||"Saved Billam data ledger loaded. This is a read-only check; no purchase was submitted.";
+  }catch(error){
+    details.textContent="No ledger records available.";
+    message.textContent=error.message||"Unable to load Billam data purchase records.";
   }
 }
 
