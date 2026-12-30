@@ -1441,7 +1441,6 @@ export default {
       try {
         const user = await getSessionUser(request, env);
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
-        await ensureRechargePinOrdersTable(env);
         const rows = await env.DB.prepare(`
           SELECT id, pin_type, network_name, denomination_naira, quantity,
                  delivery_format, amount_kobo, status, failure_reason,
@@ -1463,7 +1462,6 @@ export default {
       try {
         const user = await getSessionUser(request, env);
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
-        await ensureRechargePinOrdersTable(env);
         const rows = await env.DB.prepare(`
           SELECT network_id, network_name, denomination_naira, customer_price_kobo
           FROM fame_recharge_pin_prices
