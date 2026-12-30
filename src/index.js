@@ -466,7 +466,8 @@ async function ensureRechargePinOrdersTable(env) {
     ["supplier_idempotency_key", "TEXT"],
     ["flutterwave_transaction_id", "TEXT"],
     ["customer_request_key", "TEXT"],
-    ["owner_account_type", "TEXT NOT NULL DEFAULT 'customer'"]
+    ["owner_account_type", "TEXT NOT NULL DEFAULT 'customer'"],
+    ["vendor_request_key", "TEXT"]
   ];
   for (const [columnName, columnType] of rechargeAdditions) {
     if (!rechargeColumns.has(columnName)) {
@@ -477,6 +478,7 @@ async function ensureRechargePinOrdersTable(env) {
   await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_recharge_pin_flutterwave_id ON fame_recharge_pin_orders(flutterwave_transaction_id) WHERE flutterwave_transaction_id IS NOT NULL").run();
   await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_recharge_pin_supplier_idempotency ON fame_recharge_pin_orders(supplier_idempotency_key) WHERE supplier_idempotency_key IS NOT NULL").run();
   await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_recharge_pin_customer_request_key ON fame_recharge_pin_orders(customer_request_key) WHERE customer_request_key IS NOT NULL").run();
+  await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_fame_recharge_pin_vendor_request_key ON fame_recharge_pin_orders(vendor_request_key) WHERE vendor_request_key IS NOT NULL").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_recharge_pin_user_created ON fame_recharge_pin_orders(user_id, created_at)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_fame_recharge_pin_status_created ON fame_recharge_pin_orders(status, created_at)").run();
   await ensureRechargePinPricingTable(env);
@@ -1122,6 +1124,137 @@ export default {
         return jsonError("Unable to load the Nigerian bank list.", 502);
       }
     }
+    // VENDOR RECHARGE PIN PURCHASE. Debits funded deposits only, never vendor earnings.
+    if (path === "/api/vendor/recharge-pins/orders" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (env.FAME_VENDOR_RECHARGE_PIN_PURCHASES_ENABLED !== "true") return jsonError("Vendor Recharge PIN purchasing is not activated yet. No wallet money has been deducted.", 503);
+        if (!env.BILLAM_API_KEY || !env.FAME_RECHARGE_PIN_ENCRYPTION_KEY) return jsonError("Billam or secure PIN storage is not configured.", 503);
+        const data = await request.json().catch(() => ({}));
+        const networkName = String(data.network || "").trim();
+        const denomination = Number(data.denomination);
+        const quantity = Number(data.quantity);
+        const deliveryFormat = String(data.deliveryFormat || "printable");
+        const requestKey = String(data.requestKey || "").trim();
+        if (!networkName || networkName.length > 40) return jsonError("Choose a valid mobile network.");
+        if (![100,200,500,1000].includes(denomination)) return jsonError("Choose a supported Recharge PIN denomination.");
+        if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 60) return jsonError("Choose a quantity from 1 to 60.");
+        if (!["digital","printable"].includes(deliveryFormat)) return jsonError("Choose a valid PIN delivery format.");
+        if (!/^[A-Za-z0-9_-]{16,100}$/.test(requestKey)) return jsonError("A valid order request key is required.");
+        await ensureRechargePinOrdersTable(env);
+        const existing = await env.DB.prepare("SELECT id, status FROM fame_recharge_pin_orders WHERE vendor_request_key = ? LIMIT 1").bind(requestKey).first();
+        if (existing) {
+          const owned = await env.DB.prepare("SELECT id FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ? AND owner_account_type = 'vendor'").bind(existing.id,user.id).first();
+          if (!owned) return jsonError("This order request key is already in use.",409);
+          return Response.json({success:true,order:existing,reused:true,message:"Your existing vendor PIN order was retrieved; no second debit or supplier purchase was made."},{headers:privateHeaders()});
+        }
+        const normalize = value => String(value||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+        const priceRows = await env.DB.prepare(\`
+          SELECT network_id, network_name, denomination_naira, supplier_cost_kobo, vendor_price_kobo
+          FROM fame_recharge_pin_prices
+          WHERE denomination_naira = ? AND is_active = 1
+            AND vendor_price_kobo IS NOT NULL AND vendor_price_kobo > 0
+            AND supplier_cost_kobo IS NOT NULL AND supplier_cost_kobo > 0
+            AND vendor_price_kobo >= supplier_cost_kobo
+        \`).bind(denomination).all();
+        const price = (priceRows.results||[]).find(row=>normalize(row.network_name)===normalize(networkName));
+        if(!price)return jsonError("No approved FAME vendor price exists for this PIN selection.",409);
+        const network = normalize(price.network_name);
+        if(!["MTN","AIRTEL","GLO","9MOBILE"].includes(network))return jsonError("This network is not supported by Billam.",409);
+        const plansResponse = await fetch("https://billam.com.ng/api/reseller-recharge-pin-plans.php?network="+encodeURIComponent(network),{
+          headers:{Authorization:"Bearer "+env.BILLAM_API_KEY,"Cache-Control":"no-cache",Accept:"application/json"}
+        });
+        const plansPayload = await plansResponse.json().catch(()=>({}));
+        const plan = (Array.isArray(plansPayload?.plans)?plansPayload.plans:[]).find(item=>
+          normalize(item?.network)===network && Number(item?.denomination)===denomination &&
+          Number.isFinite(Number(item?.unit_price)) && Number(item.unit_price)>0
+        );
+        const supplierUnitKobo = plan ? Math.round(Number(plan.unit_price)*100) : 0;
+        if(!plansResponse.ok||plansPayload?.success!==true||!plan)return jsonError("Billam does not currently confirm this PIN denomination. No wallet debit was made.",409);
+        if(!Number.isSafeInteger(supplierUnitKobo)||supplierUnitKobo<=0||Number(price.vendor_price_kobo)<supplierUnitKobo)
+          return jsonError("Billam's current cost is above the saved vendor price. No wallet debit was made and FAME prices were not changed.",409);
+        await env.DB.prepare("UPDATE fame_recharge_pin_prices SET supplier_cost_kobo = ?, supplier_name = 'Billam', updated_at = CURRENT_TIMESTAMP WHERE network_id = ? AND denomination_naira = ? AND is_active = 1 AND vendor_price_kobo >= ?")
+          .bind(supplierUnitKobo,Number(price.network_id),denomination,supplierUnitKobo).run();
+        const wallet = await env.DB.prepare("SELECT id FROM wallets WHERE user_id = ? AND currency = 'NGN' AND status = 'active' LIMIT 1").bind(user.id).first();
+        if(!wallet)return jsonError("Your FAME wallet is unavailable.",404);
+        const totalDebit = supplierUnitKobo*quantity;
+        if(!Number.isSafeInteger(totalDebit)||totalDebit<=0)return jsonError("The supplier cost calculation is invalid.",409);
+        const orderId=crypto.randomUUID();
+        const debitReference="FAME-RPIN-VENDOR-DEBIT-"+orderId;
+        const supplierKey="FAME-RPIN-VENDOR-"+orderId;
+        const supplierRequestRef="FAME-RPIN-VENDOR-"+crypto.randomUUID();
+        const batch=await env.DB.batch([
+          env.DB.prepare(\`
+            INSERT INTO wallet_transactions
+              (id,wallet_id,user_id,transaction_type,amount_kobo,status,reference,description)
+            SELECT ?,?,?, 'recharge_pin_purchase',?,'successful',?,'Recharge PIN purchase from funded vendor wallet'
+            WHERE EXISTS (
+              SELECT 1 FROM wallets WHERE id=? AND user_id=? AND currency='NGN' AND status='active'
+            )
+            AND (
+              SELECT COALESCE(SUM(CASE WHEN transaction_type='deposit' THEN amount_kobo ELSE 0 END),0)
+                   - COALESCE(SUM(CASE WHEN transaction_type='recharge_pin_purchase' THEN amount_kobo ELSE 0 END),0)
+              FROM wallet_transactions WHERE user_id=? AND status='successful'
+                AND transaction_type IN ('deposit','recharge_pin_purchase')
+            ) >= ?
+            AND NOT EXISTS (SELECT 1 FROM wallet_transactions WHERE reference=?)
+          \`).bind(crypto.randomUUID(),wallet.id,user.id,totalDebit,debitReference,wallet.id,user.id,user.id,totalDebit,debitReference),
+          env.DB.prepare(\`
+            INSERT INTO fame_recharge_pin_orders
+              (id,user_id,owner_account_type,pin_type,network_id,network_name,denomination_naira,
+               quantity,delivery_format,amount_kobo,supplier_cost_kobo,supplier_request_ref,
+               supplier_idempotency_key,vendor_request_key,status,paid_at)
+            SELECT ?,?,'vendor','airtime',?,?,?,?,?,?,?,?,?,?,'processing',CURRENT_TIMESTAMP
+            WHERE EXISTS (SELECT 1 FROM wallet_transactions WHERE reference=? AND user_id=? AND status='successful' AND transaction_type='recharge_pin_purchase')
+          \`).bind(orderId,user.id,Number(price.network_id),String(price.network_name),denomination,quantity,deliveryFormat,Number(price.vendor_price_kobo)*quantity,totalDebit,supplierRequestRef,supplierKey,requestKey,debitReference,user.id)
+        ]);
+        const order = await env.DB.prepare("SELECT id,status,amount_kobo,network_name,denomination_naira,quantity FROM fame_recharge_pin_orders WHERE id=? AND user_id=? AND owner_account_type='vendor'").bind(orderId,user.id).first();
+        if(!order)return jsonError("Your funded wallet balance is insufficient, or the order could not be safely reserved. No supplier purchase was sent.",409);
+        let supplierResponse;
+        try {
+          supplierResponse=await fetch("https://billam.com.ng/api/reseller-recharge-pin-purchase.php",{
+            method:"POST",headers:{Authorization:"Bearer "+env.BILLAM_API_KEY,"Content-Type":"application/json",Accept:"application/json"},
+            body:JSON.stringify({network,denomination,quantity,idempotency_key:supplierKey})
+          });
+        } catch(error) {
+          console.error("FAME vendor Billam PIN purchase outcome uncertain; do not repeat:",error);
+          return Response.json({success:true,orderStatus:"processing",order,message:"The wallet debit is recorded. Billam's response is uncertain; use Check order status. FAME will not submit another purchase."},{status:202,headers:privateHeaders()});
+        }
+        const payload=await supplierResponse.json().catch(()=>({}));
+        const item=payload?.order||payload||{};
+        const uid=String(payload?.order_uid||item?.order_uid||"").trim();
+        if(uid)await env.DB.prepare("UPDATE fame_recharge_pin_orders SET supplier_order_uid=?,supplier_transaction_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND owner_account_type='vendor' AND status='processing' AND (supplier_order_uid IS NULL OR supplier_order_uid=?)").bind(uid,uid,orderId,user.id,uid).run();
+        const state=String(item?.status||payload?.status||"").toLowerCase();
+        if(supplierResponse.status===202||state==="pending"||state==="processing"||payload?.error==="purchase_processing")
+          return Response.json({success:true,orderStatus:"processing",order,message:"Billam is processing this batch. Check status later; FAME will not submit another purchase."},{status:202,headers:privateHeaders()});
+        const pins=Array.isArray(item?.pins)?item.pins:(Array.isArray(payload?.pins)?payload.pins:[]);
+        const amountKobo=payload?.amount==null&&item?.amount==null?NaN:Math.round(Number(item?.amount??payload?.amount)*100);
+        const returnedNetwork=normalize(item?.network||payload?.network||network);
+        const returnedDenom=Number(item?.denomination??payload?.denomination??denomination);
+        const returnedQty=Number(item?.quantity??payload?.quantity??quantity);
+        const validPins=pins.length===quantity&&pins.every(pin=>pin&&typeof pin.pin==="string"&&/^\\d{8,30}$/.test(pin.pin.trim()));
+        if(supplierResponse.ok&&payload?.success===true&&state==="completed"&&uid&&returnedNetwork===network&&returnedDenom===denomination&&returnedQty===quantity&&validPins&&Number.isSafeInteger(amountKobo)&&amountKobo===totalDebit){
+          const encrypted=await encryptRechargePinPayload(env,orderId,{network,denomination,pins:pins.map(pin=>({pin:pin.pin.trim(),serial:String(pin.serial||pin.serial_number||"")}))});
+          await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status='successful',supplier_order_uid=?,supplier_transaction_id=?,pin_payload_encrypted=?,fulfilled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND owner_account_type='vendor' AND status='processing' AND supplier_order_uid=?")
+            .bind(uid,uid,encrypted,orderId,user.id,uid).run();
+          return Response.json({success:true,orderStatus:"successful",order,message:"Your Recharge PINs are ready to view and print."},{headers:privateHeaders()});
+        }
+        if(supplierResponse.status>=400&&supplierResponse.status<500&&payload?.error!=="idempotency_conflict"&&payload?.error!=="purchase_processing"){
+          await env.DB.batch([
+            env.DB.prepare("INSERT OR IGNORE INTO wallet_transactions (id,wallet_id,user_id,transaction_type,amount_kobo,status,reference,description) VALUES (?,?,?,'deposit',?,'successful',?,'Refund for rejected vendor Recharge PIN purchase')").bind(crypto.randomUUID(),wallet.id,user.id,totalDebit,"FAME-RPIN-VENDOR-REFUND-"+orderId),
+            env.DB.prepare("UPDATE fame_recharge_pin_orders SET status='refunded',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND owner_account_type='vendor' AND status='processing'").bind("Billam definitively rejected this PIN purchase. The funded wallet debit was refunded.",orderId,user.id)
+          ]);
+          return Response.json({success:true,orderStatus:"refunded",message:"Billam rejected the PIN order. The funded wallet debit has been refunded."},{headers:privateHeaders()});
+        }
+        return Response.json({success:true,orderStatus:"processing",message:"Billam's result needs status recovery. The order is locked against duplicate purchases."},{status:202,headers:privateHeaders()});
+      } catch(error) {
+        console.error("FAME vendor Recharge PIN purchase error:",error);
+        return jsonError("Unable to process the vendor Recharge PIN order safely.",500);
+      }
+    }
+
     // CUSTOMER RECHARGE PIN ORDER HISTORY. PIN values are never included in this list.
     // VENDOR RECHARGE PIN CATALOGUE AND ORDER HISTORY. Read-only; no wallet debit or supplier purchase.
     if (path === "/api/vendor/recharge-pins/catalogue" && method === "GET") {
@@ -1149,8 +1282,11 @@ export default {
         return Response.json({
           success: true, catalogue: rows.results || [],
           fundedBalanceKobo: Math.max(0, Number(wallet?.balance || 0)),
-          purchaseEnabled: false,
-          message: "Vendor Recharge PIN catalogue loaded. Purchases remain disabled until the secure wallet debit and Billam recovery flow is verified."
+          purchaseEnabled: env.FAME_VENDOR_RECHARGE_PIN_PURCHASES_ENABLED === "true" &&
+            Boolean(env.BILLAM_API_KEY && env.FAME_RECHARGE_PIN_ENCRYPTION_KEY),
+          message: env.FAME_VENDOR_RECHARGE_PIN_PURCHASES_ENABLED === "true"
+            ? "Vendor Recharge PIN catalogue loaded."
+            : "Vendor PIN purchases are not activated yet. Your funded wallet and saved prices remain unchanged."
         }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME vendor Recharge PIN catalogue error:", error);
