@@ -12192,21 +12192,26 @@ export default {
         const billamPlans = (billam.results || []).map(plan => {
           const targetNetwork = String(plan.network || "").toLowerCase();
           const targetName = normalize([plan.plan_name, plan.data_size, plan.validity].filter(Boolean).join(" "));
-          const candidates = famePlans.filter(existing => {
-            const existingNetwork = String(existing.network || "").toLowerCase();
+          const networkCandidates = famePlans.filter(existing =>
+            String(existing.network || "").toLowerCase() === targetNetwork
+          ).map(existing => {
             const existingName = normalize(existing.plan_name);
-            return existingNetwork === targetNetwork &&
-              (existingName === targetName ||
-               (normalize(plan.data_size) && existingName.includes(normalize(plan.data_size)) &&
-                (!normalize(plan.validity) || existingName.includes(normalize(plan.validity)))));
-          }).map(existing => ({
-            vtuAgentPlanId: existing.plan_id,
-            planName: existing.plan_name,
-            vtuAgentSupplierCostKobo: Number(existing.supplier_price_kobo),
-            existingVendorPriceKobo: existing.vendor_price_kobo === null ? null : Number(existing.vendor_price_kobo),
-            existingCustomerPriceKobo: existing.customer_price_kobo === null ? null : Number(existing.customer_price_kobo),
-            exactNameMatch: normalize(existing.plan_name) === targetName
-          }));
+            const exactNameMatch = existingName === targetName;
+            const sizeMatch = Boolean(normalize(plan.data_size) && existingName.includes(normalize(plan.data_size)));
+            const validityMatch = Boolean(normalize(plan.validity) && existingName.includes(normalize(plan.validity)));
+            return {
+              vtuAgentPlanId: existing.plan_id,
+              planName: existing.plan_name,
+              vtuAgentSupplierCostKobo: Number(existing.supplier_price_kobo),
+              existingVendorPriceKobo: existing.vendor_price_kobo === null ? null : Number(existing.vendor_price_kobo),
+              existingCustomerPriceKobo: existing.customer_price_kobo === null ? null : Number(existing.customer_price_kobo),
+              exactNameMatch, sizeMatch, validityMatch,
+              reviewHint: exactNameMatch ? "Exact name" : sizeMatch && validityMatch ? "Size and validity match" : sizeMatch ? "Size match only" : "Manual review required"
+            };
+          }).sort((a,b) => Number(b.exactNameMatch)-Number(a.exactNameMatch) || Number(b.sizeMatch)-Number(a.sizeMatch) || Number(b.validityMatch)-Number(a.validityMatch) || a.planName.localeCompare(b.planName)).slice(0,60);
+          const candidates = networkCandidates.filter(candidate =>
+            candidate.exactNameMatch || (candidate.sizeMatch && (!normalize(plan.validity) || candidate.validityMatch))
+          );
           return {
             billamPlanId: plan.supplier_plan_id,
             network: plan.network,
@@ -12214,8 +12219,9 @@ export default {
             size: plan.data_size,
             validity: plan.validity,
             billamSupplierCostKobo: Number(plan.supplier_price_kobo),
-            mappingStatus: candidates.length === 1 && candidates[0].exactNameMatch ? "single_exact_candidate" : candidates.length ? "review_required" : "no_candidate",
-            candidates
+            mappingStatus: candidates.length === 1 && candidates[0].exactNameMatch ? "single_exact_candidate" : candidates.length ? "review_required" : networkCandidates.length ? "manual_review_required" : "no_same_network_plan",
+            candidates,
+            networkCandidates
           };
         });
         return Response.json({
