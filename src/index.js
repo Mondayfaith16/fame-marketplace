@@ -1257,7 +1257,7 @@ export default {
         const returnedNetwork=normalize(item?.network||payload?.network||network);
         const returnedDenom=Number(item?.denomination??payload?.denomination??denomination);
         const returnedQty=Number(item?.quantity??payload?.quantity??quantity);
-        const validPins=pins.length===quantity&&pins.every(pin=>pin&&typeof pin.pin==="string"&&/^\\d{8,30}$/.test(pin.pin.trim()));
+        const validPins=pins.length===quantity&&pins.every(pin=>pin&&typeof pin.pin==="string"&&/^\d{8,30}$/.test(pin.pin.trim()));
         if(supplierResponse.ok&&payload?.success===true&&state==="completed"&&uid&&returnedNetwork===network&&returnedDenom===denomination&&returnedQty===quantity&&validPins&&Number.isSafeInteger(amountKobo)&&amountKobo===supplierTotalKobo){
           const encrypted=await encryptRechargePinPayload(env,orderId,{network,denomination,pins:pins.map(pin=>({pin:pin.pin.trim(),serial:String(pin.serial||pin.serial_number||"")}))});
           await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status='successful',supplier_order_uid=?,supplier_transaction_id=?,pin_payload_encrypted=?,fulfilled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND owner_account_type='vendor' AND status='processing' AND supplier_order_uid=?")
