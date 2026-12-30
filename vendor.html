@@ -684,9 +684,16 @@ main{padding-top:28px}
 
 <section class="section panel" id="vendorRechargePinsSection" hidden>
 <h2>Recharge PIN Printing</h2>
-<p>FAME is preparing recharge PIN distribution for MTN, Airtel, Glo and 9mobile.</p>
-<div class="notice">This workspace will support PIN stock, printable recharge sheets, digital delivery and order tracking once an authorised PIN supplier is connected. No stock purchase or customer charge is possible yet.</div>
-<button class="gold-btn" type="button" disabled aria-disabled="true">Recharge PIN Vendor Tools — Coming Soon</button>
+<p>View the available MTN, Airtel, Glo and 9mobile denominations and your funded FAME wallet balance.</p>
+<div class="grid">
+ <div class="panel"><div class="small">Funded wallet balance</div><div class="stat-number" id="vendorRechargePinFundedBalance">Loading...</div><p class="small">Only money added to your wallet is intended for PIN purchases. Vendor earnings are separate.</p></div>
+</div>
+<div id="vendorRechargePinMessage" class="message" role="status">Loading Recharge PIN catalogue...</div>
+<div class="table-wrap"><table><thead><tr><th>Network</th><th>PIN value</th><th>Vendor price</th></tr></thead><tbody id="vendorRechargePinCatalogueRows"><tr><td colspan="3">Loading...</td></tr></tbody></table></div>
+<div class="notice">The catalogue and saved vendor prices are displayed without changing them. Secure wallet purchases and PIN printing are being connected next; no money is deducted from this page yet.</div>
+<h3>My Recharge PIN Orders</h3>
+<div class="table-wrap"><table><thead><tr><th>Network</th><th>PIN value</th><th>Quantity</th><th>Status</th><th>Date</th></tr></thead><tbody id="vendorRechargePinOrderRows"><tr><td colspan="5">Loading...</td></tr></tbody></table></div>
+<button class="dark-btn" type="button" onclick="loadVendorRechargePins()">Refresh Recharge PINs</button>
 </section>
 
 <section class="section panel" id="electricitySection" hidden>
@@ -1877,6 +1884,7 @@ const pages = {
 };
 const target = pages[page] || pages.overview;
 if(page==="data")loadFameDataPrices();
+if(page==="recharge-pins")loadVendorRechargePins();
 if(page==="airtime")loadFameAirtimeCatalog();
 if(page==="data-prices"){loadFameAirtimePrices();loadFameCablePrices();}
 if(page==="notifications")loadVendorNotifications();
@@ -1919,6 +1927,27 @@ window.addEventListener("popstate", () => {
 
 
 
+
+async function loadVendorRechargePins(){
+ const message=$("vendorRechargePinMessage");
+ if(!message)return;
+ message.textContent="Loading Recharge PIN catalogue and orders...";
+ try{
+  const results=await Promise.all([
+   apiRequest("/api/vendor/recharge-pins/catalogue"),
+   apiRequest("/api/vendor/recharge-pins/orders")
+  ]);
+  $("vendorRechargePinFundedBalance").textContent=formatKobo(results[0].fundedBalanceKobo);
+  const catalogue=results[0].catalogue||[];
+  $("vendorRechargePinCatalogueRows").innerHTML=catalogue.map(function(x){
+   return "<tr><td>"+walletSafe(x.network_name)+"</td><td>"+walletSafe(x.denomination_naira)+"</td><td>"+formatKobo(x.vendor_price_kobo)+"</td></tr>";
+  }).join("")||'<tr><td colspan="3">No approved vendor PIN prices are available yet.</td></tr>';
+  $("vendorRechargePinOrderRows").innerHTML=(results[1].orders||[]).map(function(x){
+   return "<tr><td>"+walletSafe(x.network_name)+"</td><td>"+walletSafe(x.denomination_naira)+"</td><td>"+walletSafe(x.quantity)+"</td><td>"+walletSafe(String(x.status||"").replaceAll("_"," "))+"</td><td>"+walletSafe(x.created_at||"—")+"</td></tr>";
+  }).join("")||'<tr><td colspan="5">No Recharge PIN orders yet.</td></tr>';
+  message.textContent=results[0].message||"Recharge PIN catalogue loaded.";
+ }catch(error){message.textContent=error.message||"Unable to load Recharge PINs.";}
+}
 
 function vendorCell(value){const td=document.createElement("td");td.textContent=String(value??"—");return td;}
 async function loadVendorRecentTransactionsPreview(){
