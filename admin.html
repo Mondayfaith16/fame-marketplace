@@ -791,7 +791,7 @@ th,td{padding:14px 12px;line-height:1.5}
         <pre id="billamDataReadinessDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto">No readiness report loaded.</pre>
         <h4>Billam and FAME Data Plan Comparison</h4>
         <p id="billamDataMappingPreviewMessage" class="muted" role="status">Run the comparison to review possible plan matches. No mappings or prices will be changed.</p>
-        <pre id="billamDataMappingPreviewDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto">No comparison loaded.</pre>
+        <div class="table-wrap"><table id="billamDataMappingPreviewTable"><thead><tr><th>Billam plan</th><th>Supplier cost</th><th>Possible FAME match</th><th>Review</th></tr></thead><tbody><tr><td colspan="4">Run the comparison to load plans.</td></tr></tbody></table></div>
         <h4>Existing Billam Data Purchase Records</h4>
         <p id="billamDataLedgerMessage" class="muted" role="status">No ledger check has been run.</p>
         <pre id="billamDataLedgerDetails" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto">No ledger records loaded.</pre>
@@ -2633,28 +2633,63 @@ async function loadBillamDataReadiness(){
   }
 }
 
+let billamDataMappingPreviewPlans=[];
 async function loadBillamDataMappingPreview(){
   const message=$("billamDataMappingPreviewMessage");
-  const details=$("billamDataMappingPreviewDetails");
-  if(!message||!details)return;
+  const body=$("billamDataMappingPreviewTable")?.querySelector("tbody");
+  if(!message||!body)return;
   message.textContent="Comparing active Billam data plans with existing FAME plans...";
-  details.textContent="Loading comparison...";
+  body.innerHTML='<tr><td colspan="4">Loading comparison...</td></tr>';
   try{
     const data=await api("/api/admin/billam/data-mapping-preview");
     if(!data.success||data.readOnly!==true||data.pricesChanged!==false||data.mappingsSaved!==false){
       throw new Error("The comparison could not be verified as read-only.");
     }
-    details.textContent=JSON.stringify({
-      billamPlans:data.billamPlans,
-      existingFamePlans:data.existingVtuAgentPlans,
-      plans:data.plans,
-      mappingsSaved:data.mappingsSaved,
-      pricesChanged:data.pricesChanged
-    },null,2);
-    message.textContent=(data.message||"Read-only comparison completed.")+" No mappings or prices were changed.";
+    billamDataMappingPreviewPlans=Array.isArray(data.plans)?data.plans:[];
+    body.innerHTML=billamDataMappingPreviewPlans.map((plan,index)=>{
+      const options=(plan.candidates||[]).map(candidate=>
+        '<option value="'+esc(candidate.vtuAgentPlanId)+'">'+esc(candidate.planName)+' — '+esc(candidate.vtuAgentPlanId)+'</option>'
+      ).join("");
+      const defaultValue=plan.mappingStatus==="single_exact_candidate"&&(plan.candidates||[]).length===1
+        ?String(plan.candidates[0].vtuAgentPlanId):"";
+      const select=options
+        ?'<select id="billamDataMapChoice'+index+'" style="min-width:190px"><option value="">Choose after review</option>'+options+'</select>'
+        :'<span class="muted">No candidate found</span>';
+      const action=options
+        ?'<button type="button" class="secondary" onclick="saveBillamDataPlanMapping('+index+')">Save reviewed mapping</button>'
+        :'<span class="muted">Cannot map automatically</span>';
+      return '<tr><td><strong>'+esc(plan.network)+' — '+esc(plan.planName)+'</strong><br><small>ID: '+esc(plan.billamPlanId)+'</small><br><small>'+esc(plan.size||"")+' '+esc(plan.validity||"")+'</small></td>'+
+        '<td>'+money(plan.billamSupplierCostKobo)+'</td><td>'+select+(defaultValue?'':'<br><small>Review carefully before selecting.</small>')+'</td>'+
+        '<td>'+esc(plan.mappingStatus)+'<br>'+action+'</td></tr>';
+    }).join("")||'<tr><td colspan="4">No active Billam data plans returned.</td></tr>';
+    message.textContent=(data.message||"Read-only comparison completed.")+" Review each match before saving. Prices remain unchanged.";
   }catch(error){
-    details.textContent="No comparison available.";
+    body.innerHTML='<tr><td colspan="4">No comparison available.</td></tr>';
     message.textContent=error.message||"Unable to compare Billam and FAME data plans.";
+  }
+}
+async function saveBillamDataPlanMapping(index){
+  const plan=billamDataMappingPreviewPlans[index];
+  const choice=$("billamDataMapChoice"+index);
+  const message=$("billamDataMappingPreviewMessage");
+  if(!plan||!choice||!choice.value){
+    message.textContent="Choose and verify a matching FAME plan first. Nothing was saved.";
+    return;
+  }
+  if(!confirm("Save this Billam-to-FAME plan mapping? No customer/vendor prices or supplier funds will be changed."))return;
+  message.textContent="Saving the reviewed plan mapping...";
+  try{
+    const result=await api("/api/admin/billam/data-mappings",{
+      method:"POST",
+      body:JSON.stringify({billamPlanId:plan.billamPlanId,famePlanId:choice.value})
+    });
+    if(!result.saved||result.pricesChanged!==false||result.purchasesEnabled!==false){
+      throw new Error("The mapping save could not be verified.");
+    }
+    message.textContent="Mapping saved for "+plan.planName+". Prices unchanged; supplier purchases remain disabled.";
+    await loadBillamDataReadiness();
+  }catch(error){
+    message.textContent=error.message||"Unable to save the mapping. No price changes were made.";
   }
 }
 async function loadBillamDataLedger(){
