@@ -12317,6 +12317,89 @@ export default {
       }
     }
 
+    // BILLAM DATA FULFILMENT READINESS. Read-only checks; never submits a supplier purchase.
+    if (path === "/api/admin/billam/data-fulfilment-readiness" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_billam_data_plan_mappings (
+            billam_supplier_plan_id TEXT PRIMARY KEY,
+            fame_plan_id TEXT NOT NULL,
+            network TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)),
+            reviewed_by TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_billam_data_plan_catalogue (
+            plan_id TEXT PRIMARY KEY,
+            network TEXT NOT NULL,
+            plan_name TEXT NOT NULL,
+            supplier_price_kobo INTEGER NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        const result = await env.DB.prepare(`
+          SELECT m.billam_supplier_plan_id, m.fame_plan_id, m.network,
+                 m.is_active AS mapping_active,
+                 b.plan_name AS billam_plan_name,
+                 b.supplier_price_kobo AS billam_cost_kobo,
+                 b.is_active AS billam_plan_active,
+                 f.plan_name AS fame_plan_name,
+                 f.supplier_price_kobo AS current_supplier_cost_kobo,
+                 f.vendor_price_kobo, f.customer_price_kobo,
+                 f.is_active AS fame_plan_active,
+                 f.network AS fame_network
+          FROM fame_billam_data_plan_mappings m
+          LEFT JOIN fame_billam_data_plan_catalogue b
+            ON b.plan_id = m.billam_supplier_plan_id
+          LEFT JOIN fame_data_plan_prices f
+            ON f.plan_id = m.fame_plan_id
+          ORDER BY LOWER(m.network), m.billam_supplier_plan_id
+        `).all();
+        const plans = (result.results || []).map(row => {
+          const reasons = [];
+          const cost = Number(row.billam_cost_kobo);
+          if (Number(row.mapping_active) !== 1) reasons.push("Mapping is inactive");
+          if (!row.billam_plan_name || Number(row.billam_plan_active) !== 1) reasons.push("Billam plan is missing or inactive");
+          if (!row.fame_plan_name || Number(row.fame_plan_active) !== 1) reasons.push("FAME plan is missing or inactive");
+          if (String(row.network || "").toLowerCase() !== String(row.fame_network || "").toLowerCase()) reasons.push("Network mismatch");
+          if (!Number.isSafeInteger(cost) || cost <= 0) reasons.push("Billam supplier cost is invalid");
+          if (row.customer_price_kobo === null || row.customer_price_kobo === undefined ||
+              Number(row.customer_price_kobo) < cost) reasons.push("Existing customer price is below Billam cost or unset");
+          if (row.vendor_price_kobo !== null && row.vendor_price_kobo !== undefined &&
+              Number(row.vendor_price_kobo) < cost) reasons.push("Existing vendor price is below Billam cost");
+          return {
+            billamPlanId: row.billam_supplier_plan_id,
+            famePlanId: row.fame_plan_id,
+            network: row.network,
+            billamPlanName: row.billam_plan_name,
+            famePlanName: row.fame_plan_name,
+            billamCostKobo: Number.isSafeInteger(cost) ? cost : null,
+            ready: reasons.length === 0,
+            reasons
+          };
+        });
+        const readyCount = plans.filter(plan => plan.ready).length;
+        return Response.json({
+          success: true,
+          purchasesEnabled: false,
+          supplierWalletFunded: false,
+          totalMappedPlans: plans.length,
+          readyPlans: readyCount,
+          blockedPlans: plans.length - readyCount,
+          plans,
+          message: "Readiness only. No supplier purchase was made, no supplier balance was changed, and FAME customer/vendor prices were not modified."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Billam data fulfilment readiness error:", error);
+        return jsonError("Unable to check Billam data fulfilment readiness.", 500);
+      }
+    }
+
     // BILLAM DATA PURCHASE LEDGER. Durable idempotency records are kept separate from VTUAgent orders.
     // This endpoint is read-only; creating the table does not submit or enable supplier purchases.
     if (path === "/api/admin/billam/data-purchase-orders" && (method === "GET" || method === "POST")) {
