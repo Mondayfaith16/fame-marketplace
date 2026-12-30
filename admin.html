@@ -814,7 +814,8 @@ th,td{padding:14px 12px;line-height:1.5}
     <div class="panel">
       <h2>Recharge PIN Supplier Funding Reconciliation</h2>
       <p class="muted">Read-only accounting view. Customer collections and vendor funded-wallet debits are shown separately. Supplier costs are not proof that money has reached Billam. Gross margin is before Flutterwave/payment fees. This page does not move money, top up Billam, change selling prices, or enable purchases.</p>
-      <div class="toolbar"><button type="button" onclick="loadRechargePinFunding()">Refresh Funding Reconciliation</button></div>
+      <div class="toolbar"><button type="button" onclick="loadRechargePinFunding()">Refresh Funding Reconciliation</button><button type="button" class="secondary" onclick="checkPinFundingBillamWallet()">Check Billam Wallet</button></div>
+      <p id="pinFundingBillamWallet" class="muted" role="status">Billam wallet has not been checked from this page yet.</p>
       <p id="pinFundingMessage" class="muted" role="status">Refresh to load Recharge PIN funding records.</p>
       <div class="stats">
         <div class="stat"><span>Fulfilled Orders</span><strong id="pinFundingFulfilled">0</strong></div>
@@ -2333,6 +2334,20 @@ async function databaseTest(){
   }catch(e){$("databaseResult").textContent=e.message}
 }
 
+
+async function checkPinFundingBillamWallet(){
+  const box=$("pinFundingBillamWallet");
+  if(!box)return;
+  box.textContent="Checking Billam developer wallet using its read-only balance endpoint...";
+  try{
+    const data=await api("/api/admin/billam/connection-status");
+    if(data.supplier!=="Billam"||data.connection!=="authenticated"||!data.wallet)throw new Error("Billam wallet response could not be verified.");
+    const w=data.wallet;
+    box.textContent="Billam wallet: "+(w.currency||"NGN")+" "+String(w.available??"unavailable")+" available; "+String(w.held??"unknown")+" held; status: "+String(w.status||"unknown")+". Account environment: "+String(data.environment||"unknown")+". Read-only check; no funds moved.";
+  }catch(error){
+    box.textContent=error.message||"Unable to check Billam wallet.";
+  }
+}
 
 async function loadRechargePinFunding(){
   const message=$("pinFundingMessage");
