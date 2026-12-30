@@ -2371,6 +2371,64 @@ export default {
       }
     }
 
+    // ADMIN-ONLY PAIRGATE TEST-MODE CONNECTIVITY CHECKS. These call only /test endpoints and never debit the live supplier wallet.
+    if (path === "/api/admin/pairgate/test" && method === "POST") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        if (!env.PAIRGATE_API_KEY) return jsonError("Pairgate API key is not configured in Cloudflare.", 503);
+        const body = await request.json().catch(() => ({}));
+        const service = String(body.service || "").trim().toLowerCase();
+        let endpoint = "";
+        let payload = {};
+        const reference = "FAME-TEST-" + crypto.randomUUID();
+        if (service === "airtime") {
+          endpoint = "https://pairgate.com/api/v1/test/airtime/purchase";
+          payload = { provider_id: "mtn", amount: 50, recipient: "08031234567", reference };
+        } else if (service === "recharge_pin") {
+          endpoint = "https://pairgate.com/api/v1/test/epin/purchase";
+          payload = { provider_id: "mtn", quantity: 1, denomination: 100, reference };
+        } else {
+          return jsonError("Choose Airtime or Recharge PIN test.");
+        }
+        const supplierResponse = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + env.PAIRGATE_API_KEY,
+            "Content-Type": "application/json",
+            Accept: "application/json"
+          },
+          body: JSON.stringify(payload)
+        });
+        const supplierResult = await supplierResponse.json().catch(() => ({}));
+        if (!supplierResponse.ok || supplierResult?.status !== "success" || !supplierResult?.data) {
+          console.error("FAME Pairgate test-mode check failed:", service, supplierResponse.status, String(supplierResult?.message || "Supplier error").slice(0, 160));
+          return jsonError(
+            String(supplierResult?.message || "Pairgate test endpoint did not accept the request.").slice(0, 240),
+            supplierResponse.status >= 400 && supplierResponse.status < 500 ? 502 : 503
+          );
+        }
+        const data = supplierResult.data;
+        return Response.json({
+          success: true,
+          supplier: "Pairgate",
+          service,
+          mode: "test",
+          testEndpoint: true,
+          livePurchaseMade: false,
+          liveWalletDebited: false,
+          supplierMessage: String(data.message || supplierResult.message || "Pairgate test endpoint accepted the request.").slice(0, 240),
+          batchReturned: Boolean(data.batch_id),
+          pinsReturned: Array.isArray(data.pins) ? data.pins.length : null,
+          reference
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Pairgate test-mode check error:", error);
+        return jsonError("Unable to run the Pairgate test-mode check right now.", 500);
+      }
+    }
+
     // ADMIN-ONLY, READ-ONLY PAIRGATE WALLET CHECK. Never makes a purchase or returns the API key.
     if (path === "/api/admin/pairgate/balance" && method === "GET") {
       try {
