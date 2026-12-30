@@ -1491,7 +1491,7 @@ export default {
         const finalOrder = await env.DB.prepare("SELECT status FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
         if (notificationState && finalOrder?.status === notificationState) {
           const success = notificationState === "successful";
-          try { await createFameNotification(env, user.id, success ? "recharge_pin_fulfilled" : "recharge_pin_refund_required", success ? "Recharge PINs ready" : "Recharge PIN refund review required", success ? "Your Recharge PINs are ready in your FAME order history." : "Your payment was confirmed, but Billam could not complete the purchase. FAME support must review your refund.", order.id); }
+          try { await createFameNotification(env, user.id, success ? "recharge_pin_fulfilled" : "recharge_pin_refund_required", success ? "Recharge PINs ready" : "Recharge PIN refund review required", success ? "Your Recharge PINs are ready in your FAME order history." : "Your payment was confirmed, but Pairgate could not complete the Recharge PIN purchase. FAME support must review your refund.", order.id); }
           catch (notificationError) { console.error("FAME Recharge PIN result notification error:", notificationError); }
         }
         return Response.json({ success: true, paymentStatus: "successful", orderStatus: finalOrder?.status || "processing", message: finalOrder?.status === "successful" ? "Payment confirmed and your Recharge PINs are ready." : finalOrder?.status === "refund_required" ? "Payment confirmed, but FAME support must review your refund." : "Payment confirmed. Your Recharge PIN order is processing; check your order history for updates." }, { headers: privateHeaders() });
