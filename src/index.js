@@ -2330,6 +2330,53 @@ export default {
       }
     }
 
+    // ADMIN-ONLY, READ-ONLY PAIRGATE WEBHOOK RECONCILIATION.
+    // Matches the signed client reference against existing FAME service transaction references.
+    // This endpoint never calls Pairgate, changes transaction state, credits wallets or fulfils orders.
+    if (path === "/api/admin/pairgate/reconciliation" && method === "GET") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        const result = await env.DB.prepare(`
+          SELECT r.event_type, r.reference_code, r.client_reference,
+                 r.transaction_status, r.amount_text, r.recipient,
+                 r.item_name, r.plan_name, r.received_at,
+                 (SELECT COUNT(*) FROM service_transactions st
+                   WHERE st.provider_reference = r.client_reference
+                      OR st.provider_reference = r.reference_code) AS matching_service_transactions,
+                 (SELECT st.id FROM service_transactions st
+                   WHERE st.provider_reference = r.client_reference
+                      OR st.provider_reference = r.reference_code
+                   ORDER BY st.created_at DESC LIMIT 1) AS matched_transaction_id,
+                 (SELECT st.status FROM service_transactions st
+                   WHERE st.provider_reference = r.client_reference
+                      OR st.provider_reference = r.reference_code
+                   ORDER BY st.created_at DESC LIMIT 1) AS matched_transaction_status,
+                 (SELECT st.amount_kobo FROM service_transactions st
+                   WHERE st.provider_reference = r.client_reference
+                      OR st.provider_reference = r.reference_code
+                   ORDER BY st.created_at DESC LIMIT 1) AS matched_amount_kobo
+          FROM fame_pairgate_webhook_receipts r
+          ORDER BY r.received_at DESC
+          LIMIT 100
+        `).all();
+        const receipts = result.results || [];
+        return Response.json({
+          success: true,
+          readOnly: true,
+          automaticProcessingEnabled: false,
+          total: receipts.length,
+          matched: receipts.filter(row => Number(row.matching_service_transactions) === 1).length,
+          unmatched: receipts.filter(row => Number(row.matching_service_transactions) === 0).length,
+          ambiguous: receipts.filter(row => Number(row.matching_service_transactions) > 1).length,
+          receipts,
+          message: "Read-only reference reconciliation. No supplier status was queried and no FAME records were changed."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Pairgate reconciliation report error:", error);
+        return jsonError("Unable to load Pairgate reconciliation records.", 500);
+      }
+    }
+
     // ADMIN-ONLY, READ-ONLY PAIRGATE WALLET CHECK. Never makes a purchase or returns the API key.
     if (path === "/api/admin/pairgate/balance" && method === "GET") {
       try {
