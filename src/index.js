@@ -1166,7 +1166,7 @@ export default {
           catalogue: rows.results,
           available: rows.results.length > 0,
           checkoutEnabled: env.FAME_RECHARGE_PIN_PURCHASES_ENABLED === "true" &&
-            Boolean(env.FLW_SECRET_KEY && env.BILLAM_API_KEY && env.FAME_RECHARGE_PIN_ENCRYPTION_KEY),
+            Boolean(env.FLW_SECRET_KEY && env.PAIRGATE_API_KEY && env.FAME_RECHARGE_PIN_ENCRYPTION_KEY),
           message: rows.results.length
             ? "Available Recharge PIN denominations and customer prices."
             : "Recharge PIN checkout is not available yet. FAME has not published customer prices."
@@ -1184,7 +1184,7 @@ export default {
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         if (env.FAME_RECHARGE_PIN_PURCHASES_ENABLED !== "true" ||
-            !env.FLW_SECRET_KEY || !env.BILLAM_API_KEY || !env.FAME_RECHARGE_PIN_ENCRYPTION_KEY) {
+            !env.FLW_SECRET_KEY || !env.PAIRGATE_API_KEY || !env.FAME_RECHARGE_PIN_ENCRYPTION_KEY) {
           return jsonError("Recharge PIN checkout is not enabled yet. FAME is completing payment and secure supplier readiness first.", 503);
         }
         const data = await request.json().catch(() => ({}));
@@ -1262,7 +1262,7 @@ export default {
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         if (env.FAME_RECHARGE_PIN_PURCHASES_ENABLED !== "true") return jsonError("Recharge PIN checkout is not enabled yet. FAME is completing payment and supplier readiness first.", 503);
-        if (!env.FLW_SECRET_KEY || !env.BILLAM_API_KEY) return jsonError("Recharge PIN payment or supplier service is not configured.", 503);
+        if (!env.FLW_SECRET_KEY || !env.PAIRGATE_API_KEY) return jsonError("Recharge PIN payment or supplier service is not configured.", 503);
         const data = await request.json().catch(() => ({}));
         const orderId = String(data.orderId || "").trim();
         if (!orderId || orderId.length > 100) return jsonError("A valid Recharge PIN order is required.");
@@ -1318,7 +1318,7 @@ export default {
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         if (env.FAME_RECHARGE_PIN_PURCHASES_ENABLED !== "true") return jsonError("Recharge PIN purchases are not enabled yet.", 503);
-        if (!env.FLW_SECRET_KEY || !env.BILLAM_API_KEY) return jsonError("Recharge PIN payment or supplier service is not configured.", 503);
+        if (!env.FLW_SECRET_KEY || !env.PAIRGATE_API_KEY) return jsonError("Recharge PIN payment or supplier service is not configured.", 503);
         if (!env.FAME_RECHARGE_PIN_ENCRYPTION_KEY) return jsonError("Secure Recharge PIN storage is not configured.", 503);
         const data = await request.json().catch(() => ({}));
         const paymentReference = String(data.tx_ref || "").trim();
@@ -1391,73 +1391,60 @@ export default {
           return Response.json({ success: true, paymentStatus: "successful", orderStatus: latestInvalidOrder?.status || "processing", message: "The order changed during verification. FAME has kept the latest saved status." }, { status: 202, headers: privateHeaders() });
         }
         try {
-          const plansResponse = await fetch("https://billam.com.ng/api/reseller-recharge-pin-plans.php?network=" + encodeURIComponent(network), {
-            headers: { Authorization: "Bearer " + env.BILLAM_API_KEY, Accept: "application/json" }
-          });
-          const plansResult = await plansResponse.json().catch(() => ({}));
-          if (!plansResponse.ok && (plansResponse.status === 429 || plansResponse.status >= 500)) {
-            return Response.json({ success: true, paymentStatus: "successful", orderStatus: "processing", message: "Billam plan pricing is temporarily unavailable. Your paid order remains processing; FAME will retry the supplier check safely." }, { status: 202, headers: privateHeaders() });
-          }
-          const plan = (Array.isArray(plansResult?.plans) ? plansResult.plans : []).find(item =>
-            normalizeNetwork(item.network) === network && Math.round(Number(item.denomination) * 100) === Number(order.denomination_naira) * 100
-          );
-          const currentUnitCostKobo = plan ? Math.round(Number(plan.unit_price) * 100) : NaN;
-          const expectedUnitCostKobo = Number(order.supplier_cost_kobo) / Number(order.quantity);
-          if (!plansResponse.ok || plansResult.success !== true || !Number.isSafeInteger(currentUnitCostKobo) ||
-              currentUnitCostKobo <= 0 || !Number.isInteger(expectedUnitCostKobo) || currentUnitCostKobo !== expectedUnitCostKobo) {
-            const priceMismatchUpdate = await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing'").bind("Billam Recharge PIN plan is unavailable or its supplier price changed. Customer refund review is required.", order.id, user.id).run();
-            if (Number(priceMismatchUpdate.meta?.changes || 0) === 1) {
-              try { await createFameNotification(env, user.id, "recharge_pin_refund_required", "Recharge PIN refund review required", "Your payment is confirmed, but the supplier plan or price needs review. FAME support must review your refund.", order.id); }
-              catch (notificationError) { console.error("FAME Recharge PIN price-check notification error:", notificationError); }
-              return Response.json({ success: true, paymentStatus: "successful", orderStatus: "refund_required", message: "The supplier plan or price changed. FAME support must review your refund." }, { headers: privateHeaders() });
-            }
-            const latestPriceMismatch = await env.DB.prepare("SELECT status FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
-            return Response.json({ success: true, paymentStatus: "successful", orderStatus: latestPriceMismatch?.status || "processing", message: "The order changed during verification. FAME has kept the latest saved status." }, { status: 202, headers: privateHeaders() });
-          }
-          const supplierResponse = await fetch("https://billam.com.ng/api/reseller-recharge-pin-purchase.php", {
+          const providerId = network === "9MOBILE" ? "9mobile" : network.toLowerCase();
+          const purchaseResponse = await fetch("https://pairgate.com/api/v1/epin/purchase", {
             method: "POST",
-            headers: { Authorization: "Bearer " + env.BILLAM_API_KEY, "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify({ network, denomination: Number(order.denomination_naira), quantity: Number(order.quantity), idempotency_key: supplierKey })
+            headers: {
+              Authorization: "Bearer " + env.PAIRGATE_API_KEY,
+              "Content-Type": "application/json",
+              Accept: "application/json"
+            },
+            body: JSON.stringify({
+              provider_id: providerId,
+              quantity: Number(order.quantity),
+              denomination: Number(order.denomination_naira),
+              reference: supplierKey
+            })
           });
-          const supplierResult = await supplierResponse.json().catch(() => ({}));
-          const orderUid = String(supplierResult.order_uid || "").trim();
-          if (orderUid) {
-            await env.DB.prepare("UPDATE fame_recharge_pin_orders SET supplier_order_uid = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing' AND (supplier_order_uid IS NULL OR supplier_order_uid = ?)").bind(orderUid, order.id, orderUid).run();
-          }
-          if (supplierResponse.status === 202 || supplierResponse.status === 409 || supplierResult.status === "pending" || supplierResult.error === "purchase_processing") {
-            return Response.json({ success: true, paymentStatus: "successful", orderStatus: "processing", message: "Billam is confirming your Recharge PIN order. FAME will check the same supplier order without buying again." }, { status: 202, headers: privateHeaders() });
-          }
-          const pins = Array.isArray(supplierResult.pins) ? supplierResult.pins : [];
-          const validPins = pins.length === Number(order.quantity) && pins.length > 0 && pins.length <= 60 && pins.every(pin =>
-            pin && typeof pin.pin === "string" && /^\d{8,30}$/.test(pin.pin.trim()) &&
-            (pin.serial === undefined || (typeof pin.serial === "string" && pin.serial.length <= 120)) &&
-            (pin.serial_number === undefined || (typeof pin.serial_number === "string" && pin.serial_number.length <= 120))
-          );
-          const supplierAmountKobo = Math.round(Number(supplierResult.amount) * 100);
-          if (supplierResponse.ok && supplierResult.success === true && supplierResult.status === "completed" &&
-              orderUid && normalizeNetwork(supplierResult.network) === network &&
-              Math.round(Number(supplierResult.denomination) * 100) === Number(order.denomination_naira) * 100 &&
-              Number(supplierResult.quantity) === Number(order.quantity) &&
-              supplierAmountKobo === Number(order.supplier_cost_kobo) && validPins) {
+          const purchasePayload = await purchaseResponse.json().catch(() => ({}));
+          const purchaseData = purchasePayload?.data || {};
+          const pins = Array.isArray(purchaseData.pins) ? purchaseData.pins : [];
+          const batchId = String(purchaseData.batch_id || "").trim();
+          const validPins = pins.length === Number(order.quantity) && pins.length > 0 &&
+            pins.length <= 60 && pins.every(pin => pin && typeof pin.pin === "string" &&
+              /^\\d{8,30}$/.test(pin.pin.trim()) &&
+              Number(pin.denomination) === Number(order.denomination_naira) &&
+              Number.isFinite(Number(pin.price)) && Number(pin.price) > 0 &&
+              (pin.serial === undefined || (typeof pin.serial === "string" && pin.serial.length <= 120)));
+          const actualSupplierCostKobo = pins.reduce((sum, pin) => sum + Math.round(Number(pin.price) * 100), 0);
+          if (purchaseResponse.ok && purchasePayload.status === "success" &&
+              batchId && Number(purchaseData.quantity) === Number(order.quantity) &&
+              validPins && actualSupplierCostKobo === Number(order.supplier_cost_kobo)) {
             const encryptedPins = await encryptRechargePinPayload(env, order.id, {
               network, denomination: Number(order.denomination_naira),
-              pins: pins.map(pin => ({ pin: pin.pin.trim(), serial: String(pin.serial || pin.serial_number || "") }))
+              pins: pins.map(pin => ({ pin: pin.pin.trim(), serial: String(pin.serial || "") }))
             });
             const saved = await env.DB.prepare(`
               UPDATE fame_recharge_pin_orders SET status = 'successful', supplier_order_uid = ?,
                 supplier_transaction_id = ?, pin_payload_encrypted = ?, fulfilled_at = CURRENT_TIMESTAMP,
                 failure_reason = NULL, updated_at = CURRENT_TIMESTAMP
-              WHERE id = ? AND user_id = ? AND status = 'processing' AND supplier_order_uid = ?
-            `).bind(orderUid, String(supplierResult.reference || orderUid).slice(0, 150), encryptedPins, order.id, user.id, orderUid).run();
+              WHERE id = ? AND user_id = ? AND status = 'processing'
+                AND (supplier_order_uid IS NULL OR supplier_order_uid = ?)
+            `).bind(batchId, batchId, encryptedPins, order.id, user.id, batchId).run();
             if (Number(saved.meta?.changes || 0) === 1) notificationState = "successful";
-          } else if (supplierResponse.status >= 400 && supplierResponse.status < 500) {
-            const supplierFailureUpdate = await env.DB.prepare("UPDATE fame_recharge_pin_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND status = 'processing'").bind("Billam rejected the Recharge PIN purchase (" + supplierResponse.status + "). Customer refund review is required.", order.id, user.id).run();
-            if (Number(supplierFailureUpdate.meta?.changes || 0) === 1) notificationState = "refund_required";
+          } else if (purchaseResponse.status >= 400 && purchaseResponse.status < 500 &&
+              purchasePayload.status !== "success") {
+            const failureUpdate = await env.DB.prepare(`
+              UPDATE fame_recharge_pin_orders SET status = 'refund_required',
+                failure_reason = ?, updated_at = CURRENT_TIMESTAMP
+              WHERE id = ? AND user_id = ? AND status = 'processing'
+            `).bind("Pairgate rejected the Recharge PIN purchase (" + purchaseResponse.status + "). Customer refund review is required.", order.id, user.id).run();
+            if (Number(failureUpdate.meta?.changes || 0) === 1) notificationState = "refund_required";
           } else {
-            console.error("FAME Billam Recharge PIN purchase outcome uncertain:", supplierResponse.status, supplierResult.error || supplierResult.message || "No final response");
+            console.error("FAME Pairgate Recharge PIN purchase outcome uncertain or mismatched:", purchaseResponse.status, purchasePayload.message || "No final response");
           }
         } catch (supplierError) {
-          console.error("FAME Billam Recharge PIN purchase connection error; same idempotency key must be recovered:", supplierError);
+          console.error("FAME Pairgate Recharge PIN purchase connection error; do not submit a duplicate purchase:", supplierError);
         }
         const finalOrder = await env.DB.prepare("SELECT status FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
         if (notificationState && finalOrder?.status === notificationState) {
