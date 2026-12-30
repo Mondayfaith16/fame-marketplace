@@ -1618,7 +1618,10 @@ export default {
         const networks = [
           { providerId: "mtn", name: "MTN" },
           { providerId: "airtel", name: "Airtel" },
-          { providerId: "glo", name: "Glo" }
+          { providerId: "glo", name: "Glo" },
+          // Pairgate's e-PIN documentation explicitly lists this provider slug.
+          // A 422 response will be reported as inactive/unavailable, not hidden.
+          { providerId: "9mobile", name: "9mobile" }
         ];
         const normalize = value => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
         const results = [];
