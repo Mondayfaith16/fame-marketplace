@@ -3749,11 +3749,10 @@ export default {
         const user = await getSessionUser(request, env);
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
-        if (env.FAME_VTU_PURCHASES_ENABLED !== "true" || !env.VTUAGENT_API_KEY) {
-          return jsonError("Airtime and Data ordering is not enabled until supplier delivery is ready. No order or payment has been created.", 503);
-        }
         const data = await request.json().catch(() => ({}));
         const serviceType = String(data.serviceType || "").trim().toLowerCase();
+        if (serviceType === "airtime" && (env.FAME_VTU_PURCHASES_ENABLED !== "true" || !env.PAIRGATE_API_KEY)) return jsonError("Pairgate Airtime ordering is not enabled until its supplier connection is ready.", 503);
+        if (serviceType === "data" && (env.FAME_VTU_PURCHASES_ENABLED !== "true" || !env.VTUAGENT_API_KEY)) return jsonError("Data ordering is not enabled until its existing supplier is ready.", 503);
         const networkInput = String(data.network || "").trim().toLowerCase();
         const network = networkInput === "9mobile" ? "etisalat" : networkInput;
         const phone = String(data.phone || "").replace(/\s+/g, "");
@@ -3857,8 +3856,6 @@ export default {
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         if (!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured yet.", 503);
-        if (env.FAME_VTU_PURCHASES_ENABLED !== "true") return jsonError("Airtime and Data purchases are not enabled yet. Automatic supplier delivery must be ready first.", 503);
-        if (!env.VTUAGENT_API_KEY) return jsonError("The Airtime/Data supplier connection is not ready yet.", 503);
         const data = await request.json().catch(() => ({}));
         const orderId = String(data.orderId || "").trim();
         if (!orderId || orderId.length > 100) return jsonError("A valid Airtime/Data order ID is required.");
@@ -3869,6 +3866,9 @@ export default {
           LIMIT 1
         `).bind(orderId, user.id).first();
         if (!order) return jsonError("Airtime/Data order not found.", 404);
+        const serviceForCheckout = await env.DB.prepare("SELECT service_type FROM fame_direct_vtu_orders WHERE id = ? AND user_id = ? LIMIT 1").bind(order.id, user.id).first();
+        if (serviceForCheckout?.service_type === "airtime" && (!env.PAIRGATE_API_KEY || env.FAME_VTU_PURCHASES_ENABLED !== "true")) return jsonError("Pairgate Airtime purchases are not enabled yet.", 503);
+        if (serviceForCheckout?.service_type === "data" && (!env.VTUAGENT_API_KEY || env.FAME_VTU_PURCHASES_ENABLED !== "true")) return jsonError("Data supplier purchases are not enabled yet.", 503);
         if (order.status !== "pending_payment") {
           return jsonError(order.status === "paid" ? "This order has already been paid." : "This order is not available for payment.", 409);
         }
@@ -3979,7 +3979,9 @@ export default {
 
         // A previously verified paid order may safely resume only the supplier step.
         // The atomic paid -> processing claim below prevents duplicate supplier submissions.
-        if (order.status === "paid" && (env.FAME_VTU_PURCHASES_ENABLED !== "true" || !env.VTUAGENT_API_KEY)) {
+        if (order.status === "paid" && (order.service_type === "airtime"
+            ? (!env.PAIRGATE_API_KEY || env.FAME_VTU_PURCHASES_ENABLED !== "true")
+            : (!env.VTUAGENT_API_KEY || env.FAME_VTU_PURCHASES_ENABLED !== "true"))) {
           return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment is confirmed. Your order is safely recorded and is awaiting supplier fulfilment."},{headers:privateHeaders()});
         }
 
@@ -4038,41 +4040,58 @@ export default {
           WHERE id = ? AND user_id = ? AND status = 'paid'
         `).bind(order.id, user.id).run();
           if (Number(claimed.meta?.changes || 0) === 1) {
-            const supplierUrl = order.service_type === "airtime"
-              ? "https://api.vtuagent.com/v1/airtime/purchase"
-              : "https://api.vtuagent.com/v1/data/purchase";
-            const supplierPayload = order.service_type === "airtime"
-              ? {network:order.network,phone:order.recipient_phone,amount:Number(order.face_value_kobo)/100,request_ref:order.supplier_request_ref}
-              : {plan_id:order.plan_id,phone:order.recipient_phone,request_ref:order.supplier_request_ref};
             try {
-              const supplierResponse = await fetch(supplierUrl,{
-                method:"POST",
-                headers:{"Authorization":`Bearer ${env.VTUAGENT_API_KEY}`,"Content-Type":"application/json","Accept":"application/json"},
-                body:JSON.stringify(supplierPayload)
-              });
-              const supplierResult = await supplierResponse.json().catch(()=>({}));
-              if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful" && supplierResult.reference === order.supplier_request_ref) {
-                await env.DB.prepare(`
-                  UPDATE fame_direct_vtu_orders
-                  SET status = 'successful', supplier_transaction_id = ?, fulfilled_at = CURRENT_TIMESTAMP,
-                      updated_at = CURRENT_TIMESTAMP, failure_reason = NULL
-                  WHERE id = ? AND status = 'processing'
-                `).bind(supplierResult.platform_reference || supplierResult.reference,order.id).run();
-              } else if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful") {
-                console.error("FAME airtime/data supplier reference missing or mismatched:",order.id);
-                // Keep processing until the original request reference can be reconciled.
-              } else if (supplierResponse.status === 202 || supplierResult.status === "pending") {
-                // Leave processing; the status endpoint below safely reconciles this reference.
-              } else if (supplierResponse.status === 424 || ["failed", "refunded"].includes(String(supplierResult.status || "").toLowerCase()) || supplierResponse.status === 400 || supplierResponse.status === 401) {
-                await env.DB.prepare(`
-                  UPDATE fame_direct_vtu_orders
-                  SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP
-                  WHERE id = ? AND status = 'processing'
-                `).bind(String(supplierResult.message || "Supplier could not complete the purchase. Customer refund review is required.").slice(0,500),order.id).run();
+              if (order.service_type === "airtime") {
+                const providerId = order.network === "etisalat" ? "9mobile" : order.network;
+                const supplierResponse = await fetch("https://pairgate.com/api/v1/airtime/purchase", {
+                  method: "POST",
+                  headers: { Authorization: `Bearer ${env.PAIRGATE_API_KEY}`, "Content-Type": "application/json", Accept: "application/json" },
+                  body: JSON.stringify({ provider_id: providerId, amount: Number(order.face_value_kobo) / 100, recipient: order.recipient_phone, reference: order.supplier_request_ref })
+                });
+                const supplierResult = await supplierResponse.json().catch(() => ({}));
+                const data = supplierResult?.data || {};
+                const referenceCode = String(data.reference_code || "");
+                const exactSuccess = supplierResponse.ok && supplierResult.status === "success" &&
+                  data.status === true && referenceCode.length >= 8 &&
+                  Math.round(Number(data.amount) * 100) === Number(order.face_value_kobo) &&
+                  String(data.recipient || "") === String(order.recipient_phone) &&
+                  String(data.plan || "").toLowerCase() === "airtime";
+                if (exactSuccess) {
+                  await env.DB.prepare(`
+                    UPDATE fame_direct_vtu_orders SET status = 'successful', supplier_transaction_id = ?,
+                      fulfilled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, failure_reason = NULL
+                    WHERE id = ? AND status = 'processing'
+                  `).bind(referenceCode, order.id).run();
+                } else if (supplierResponse.status >= 400 && supplierResponse.status < 500 && supplierResult.status !== "success") {
+                  await env.DB.prepare(`
+                    UPDATE fame_direct_vtu_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ? AND status = 'processing'
+                  `).bind(String(supplierResult.message || "Pairgate rejected the Airtime purchase. Customer refund review is required.").slice(0,500), order.id).run();
+                } else {
+                  console.error("FAME Pairgate Airtime response uncertain or mismatched:", order.id, supplierResponse.status);
+                }
+              } else {
+                const supplierResponse = await fetch("https://api.vtuagent.com/v1/data/purchase", {
+                  method:"POST",
+                  headers:{"Authorization":`Bearer ${env.VTUAGENT_API_KEY}`,"Content-Type":"application/json","Accept":"application/json"},
+                  body:JSON.stringify({plan_id:order.plan_id,phone:order.recipient_phone,request_ref:order.supplier_request_ref})
+                });
+                const supplierResult = await supplierResponse.json().catch(()=>({}));
+                if ((supplierResponse.ok || supplierResponse.status === 202) && supplierResult.status === "successful" && supplierResult.reference === order.supplier_request_ref) {
+                  await env.DB.prepare(`
+                    UPDATE fame_direct_vtu_orders SET status = 'successful', supplier_transaction_id = ?,
+                      fulfilled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, failure_reason = NULL
+                    WHERE id = ? AND status = 'processing'
+                  `).bind(supplierResult.platform_reference || supplierResult.reference, order.id).run();
+                } else if (supplierResponse.status === 424 || ["failed","refunded"].includes(String(supplierResult.status || "").toLowerCase()) || supplierResponse.status === 400 || supplierResponse.status === 401) {
+                  await env.DB.prepare(`
+                    UPDATE fame_direct_vtu_orders SET status = 'refund_required', failure_reason = ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = ? AND status = 'processing'
+                  `).bind(String(supplierResult.message || "Data supplier could not complete the purchase. Customer refund review is required.").slice(0,500), order.id).run();
+                }
               }
-              // A timeout or server error remains processing; never submit the purchase twice.
             } catch (supplierError) {
-              console.error("FAME VTUAgent purchase connection error:",supplierError);
+              console.error("FAME supplier purchase connection error; order remains processing to prevent duplicate purchase:", supplierError);
             }
           }
         finalOrder = await env.DB.prepare(`
