@@ -1151,14 +1151,14 @@ export default {
           return Response.json({success:true,order:existing,reused:true,message:"Your existing vendor PIN order was retrieved; no second debit or supplier purchase was made."},{headers:privateHeaders()});
         }
         const normalize = value => String(value||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
-        const priceRows = await env.DB.prepare(\`
+        const priceRows = await env.DB.prepare(`
           SELECT network_id, network_name, denomination_naira, supplier_cost_kobo, vendor_price_kobo
           FROM fame_recharge_pin_prices
           WHERE denomination_naira = ? AND is_active = 1
             AND vendor_price_kobo IS NOT NULL AND vendor_price_kobo > 0
             AND supplier_cost_kobo IS NOT NULL AND supplier_cost_kobo > 0
             AND vendor_price_kobo >= supplier_cost_kobo
-        \`).bind(denomination).all();
+        `).bind(denomination).all();
         const price = (priceRows.results||[]).find(row=>normalize(row.network_name)===normalize(networkName));
         if(!price)return jsonError("No approved FAME vendor price exists for this PIN selection.",409);
         const network = normalize(price.network_name);
@@ -1187,7 +1187,7 @@ export default {
         const supplierKey="FAME-RPIN-VENDOR-"+orderId;
         const supplierRequestRef="FAME-RPIN-VENDOR-"+crypto.randomUUID();
         const batch=await env.DB.batch([
-          env.DB.prepare(\`
+          env.DB.prepare(`
             INSERT INTO wallet_transactions
               (id,wallet_id,user_id,transaction_type,amount_kobo,status,reference,description)
             SELECT ?,?,?, 'recharge_pin_purchase',?,'successful',?,'Recharge PIN purchase from funded vendor wallet'
@@ -1201,15 +1201,15 @@ export default {
                 AND transaction_type IN ('deposit','recharge_pin_purchase')
             ) >= ?
             AND NOT EXISTS (SELECT 1 FROM wallet_transactions WHERE reference=?)
-          \`).bind(crypto.randomUUID(),wallet.id,user.id,totalDebit,debitReference,wallet.id,user.id,user.id,totalDebit,debitReference),
-          env.DB.prepare(\`
+          `).bind(crypto.randomUUID(),wallet.id,user.id,totalDebit,debitReference,wallet.id,user.id,user.id,totalDebit,debitReference),
+          env.DB.prepare(`
             INSERT INTO fame_recharge_pin_orders
               (id,user_id,owner_account_type,pin_type,network_id,network_name,denomination_naira,
                quantity,delivery_format,amount_kobo,supplier_cost_kobo,supplier_request_ref,
                supplier_idempotency_key,vendor_request_key,status,paid_at)
             SELECT ?,?,'vendor','airtime',?,?,?,?,?,?,?,?,?,?,'processing',CURRENT_TIMESTAMP
             WHERE EXISTS (SELECT 1 FROM wallet_transactions WHERE reference=? AND user_id=? AND status='successful' AND transaction_type='recharge_pin_purchase')
-          \`).bind(orderId,user.id,Number(price.network_id),String(price.network_name),denomination,quantity,deliveryFormat,totalDebit,supplierTotalKobo,supplierRequestRef,supplierKey,requestKey,debitReference,user.id)
+          `).bind(orderId,user.id,Number(price.network_id),String(price.network_name),denomination,quantity,deliveryFormat,totalDebit,supplierTotalKobo,supplierRequestRef,supplierKey,requestKey,debitReference,user.id)
         ]);
         const order = await env.DB.prepare("SELECT id,status,amount_kobo,network_name,denomination_naira,quantity FROM fame_recharge_pin_orders WHERE id=? AND user_id=? AND owner_account_type='vendor'").bind(orderId,user.id).first();
         if(!order)return jsonError("Your funded wallet balance is insufficient, or the order could not be safely reserved. No supplier purchase was sent.",409);
@@ -1305,12 +1305,12 @@ export default {
         const orderId=String(data.orderId||"").trim();
         if(!orderId||orderId.length>100)return jsonError("A valid Recharge PIN order is required.");
         await ensureRechargePinOrdersTable(env);
-        const order=await env.DB.prepare(\`
+        const order=await env.DB.prepare(`
           SELECT id,network_name,denomination_naira,quantity,status,supplier_order_uid,
                  amount_kobo,supplier_cost_kobo,pin_payload_encrypted
           FROM fame_recharge_pin_orders
           WHERE id=? AND user_id=? AND owner_account_type='vendor' LIMIT 1
-        \`).bind(orderId,user.id).first();
+        `).bind(orderId,user.id).first();
         if(!order)return jsonError("Recharge PIN order not found.",404);
         if(order.status==="successful"&&order.pin_payload_encrypted)return Response.json({success:true,orderStatus:"successful",message:"Your PINs are ready to view and print."},{headers:privateHeaders()});
         if(order.status==="refunded")return Response.json({success:true,orderStatus:"refunded",message:"The failed PIN order was refunded to your funded wallet."},{headers:privateHeaders()});
