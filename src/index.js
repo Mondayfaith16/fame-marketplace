@@ -12370,6 +12370,11 @@ export default {
             return Response.json({success:true,orderStatus:order.status,message:"Billam status could not be reached. The existing order remains unchanged; no replacement purchase was sent."},{status:202,headers:privateHeaders()});
           }
           const supplierPayload = await supplierResponse.json().catch(()=>({}));
+          if (supplierResponse.status === 401 || supplierResponse.status === 403 ||
+              supplierResponse.status === 429 || supplierResponse.status >= 500) {
+            console.error("FAME Billam status endpoint unavailable or scope-limited:", order.id, supplierResponse.status);
+            return Response.json({success:true,orderStatus:order.status,message:"Billam could not provide a reliable status response. FAME left the saved order unchanged and will not submit another purchase."},{status:202,headers:privateHeaders()});
+          }
           const supplierOrder = supplierPayload?.order || {};
           const returnedUid = String(supplierOrder.order_uid || supplierPayload.order_uid || "");
           const supplierState = String(supplierOrder.status || supplierPayload.status || "").toLowerCase();
