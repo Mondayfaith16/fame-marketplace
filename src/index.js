@@ -10806,9 +10806,8 @@ export default {
         if (!validMutationOrigin(request,url)) return jsonError("Request origin is not permitted.",403);
         const data = await request.json().catch(()=>({}));
         const orderId = String(data.orderId||"").trim();
-        const refundReference = String(data.refundReference||"").trim();
+        let refundReference = String(data.refundReference||"").trim();
         if (!orderId || orderId.length>100) return jsonError("A valid order ID is required.");
-        if (refundReference.length<4 || refundReference.length>150) return jsonError("Enter the actual bank or payment refund reference.");
         const vtuColumns = await env.DB.prepare("PRAGMA table_info(fame_direct_vtu_orders)").all();
         if (!(vtuColumns.results || []).some(column => column.name === "refund_reference")) {
           await env.DB.prepare("ALTER TABLE fame_direct_vtu_orders ADD COLUMN refund_reference TEXT").run();
@@ -10817,21 +10816,58 @@ export default {
         if (!order) return jsonError("Airtime/Data order not found.",404);
         if (order.status!=="refund_required") return jsonError("Only orders marked for refund review can be completed.",409);
         if(!order.payment_reference || !order.paid_at || !Number.isSafeInteger(Number(order.amount_kobo)) || Number(order.amount_kobo)<=0) return jsonError("This order has no confirmed payment record or valid paid amount. Review it before recording a refund.",409);
-        const details = JSON.stringify({amountKobo:order.amount_kobo,refundReference});
-        const results = await env.DB.batch([
-          env.DB.prepare("UPDATE fame_direct_vtu_orders SET status='refunded',refund_reference=?,failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='refund_required'").bind(refundReference,"Refund completed. Reference: "+refundReference,orderId),
-          env.DB.prepare("INSERT INTO admin_audit_logs (id,admin_user_id,action,target_type,target_id,details) SELECT ?,?,'direct_vtu_refund_completed','direct_vtu_order',?,? WHERE changes()=1").bind(crypto.randomUUID(),admin.id,orderId,details)
-        ]);
-        if (Number(results?.[0]?.meta?.changes||0)!==1) return jsonError("This refund was already updated. Refresh the order list.",409);
+        const isWalletPayment = String(order.payment_reference).startsWith("FAME-DVTU-WALLET-");
+        if (!isWalletPayment && (refundReference.length<4 || refundReference.length>150)) return jsonError("Enter the actual bank or payment refund reference.");
+        if (isWalletPayment) {
+          refundReference = "FAME-DVTU-REFUND-" + orderId;
+          const wallet = await env.DB.prepare("SELECT id FROM wallets WHERE user_id=? AND currency='NGN' AND status='active' LIMIT 1").bind(order.user_id).first();
+          if (!wallet) return jsonError("Customer FAME wallet is unavailable. No refund was credited.",409);
+          const details = JSON.stringify({amountKobo:order.amount_kobo,refundReference,method:"fame_wallet"});
+          const results = await env.DB.batch([
+            env.DB.prepare(`
+              INSERT OR IGNORE INTO wallet_transactions
+                (id,wallet_id,user_id,transaction_type,amount_kobo,status,reference,description)
+              SELECT ?,?,?, 'refund', ?, 'successful', ?, ?
+              WHERE EXISTS (
+                SELECT 1 FROM fame_direct_vtu_orders
+                WHERE id=? AND user_id=? AND status='refund_required' AND payment_reference=?
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM wallet_transactions WHERE reference=? AND user_id=? AND transaction_type='refund'
+              )
+            `).bind(crypto.randomUUID(),wallet.id,order.user_id,Number(order.amount_kobo),refundReference,"Refund for failed FAME Airtime/Data order "+orderId,orderId,order.user_id,order.payment_reference,refundReference,order.user_id),
+            env.DB.prepare(`
+              UPDATE fame_direct_vtu_orders
+              SET status='refunded',refund_reference=?,failure_reason='Refund credited to the customer FAME wallet.',updated_at=CURRENT_TIMESTAMP
+              WHERE id=? AND user_id=? AND status='refund_required' AND payment_reference=?
+                AND EXISTS (
+                  SELECT 1 FROM wallet_transactions
+                  WHERE reference=? AND user_id=? AND transaction_type='refund'
+                    AND status='successful' AND amount_kobo=?
+                )
+            `).bind(refundReference,orderId,order.user_id,order.payment_reference,refundReference,order.user_id,Number(order.amount_kobo)),
+            env.DB.prepare("INSERT INTO admin_audit_logs (id,admin_user_id,action,target_type,target_id,details) SELECT ?,?,'direct_vtu_wallet_refund_completed','direct_vtu_order',?,? WHERE changes()=1").bind(crypto.randomUUID(),admin.id,orderId,details)
+          ]);
+          if (Number(results?.[1]?.meta?.changes||0)!==1) return jsonError("Wallet refund could not be safely confirmed. Refresh the order and refund integrity report.",409);
+        } else {
+          const details = JSON.stringify({amountKobo:order.amount_kobo,refundReference,method:"external"});
+          const results = await env.DB.batch([
+            env.DB.prepare("UPDATE fame_direct_vtu_orders SET status='refunded',refund_reference=?,failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='refund_required'").bind(refundReference,"External refund completed. Reference: "+refundReference,orderId),
+            env.DB.prepare("INSERT INTO admin_audit_logs (id,admin_user_id,action,target_type,target_id,details) SELECT ?,?,'direct_vtu_refund_completed','direct_vtu_order',?,? WHERE changes()=1").bind(crypto.randomUUID(),admin.id,orderId,details)
+          ]);
+          if (Number(results?.[0]?.meta?.changes||0)!==1) return jsonError("This refund was already updated. Refresh the order list.",409);
+        }
         try {
           await createFameNotification(env, order.user_id, "direct_vtu_refunded",
-            "Airtime/Data refund recorded",
-            "FAME has recorded your completed Airtime/Data refund. Reference: " + refundReference,
+            "Airtime/Data refund completed",
+            isWalletPayment
+              ? "Your failed Airtime/Data purchase has been refunded to your FAME wallet."
+              : "FAME has recorded your completed Airtime/Data refund. Reference: " + refundReference,
             orderId);
         } catch (notificationError) {
           console.error("FAME direct VTU refund notification error; refund record remains saved:", notificationError);
         }
-        return Response.json({success:true,message:"Refund completion recorded. No money was transferred by FAME."},{headers:privateHeaders()});
+        return Response.json({success:true,message:isWalletPayment ? "The customer's FAME wallet has been credited with the exact order amount and the refund was recorded." : "External refund completion recorded. FAME did not transfer the external refund."},{headers:privateHeaders()});
       } catch(error) {
         console.error("FAME direct VTU refund record error:",error);
         return jsonError("Unable to record refund completion.",500);
