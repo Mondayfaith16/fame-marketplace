@@ -1164,7 +1164,7 @@ export default {
         if (!user || user.account_type !== "vendor") return jsonError("Vendor access required.", 403);
         await ensureRechargePinOrdersTable(env);
         const rows = await env.DB.prepare(`
-          SELECT id, network_name, denomination_naira, quantity, delivery_format,
+          SELECT id, network_name, denomination_naira, quantity, pin_type, delivery_format,
                  amount_kobo, status, created_at, paid_at, fulfilled_at, pin_delivered_at
           FROM fame_recharge_pin_orders
           WHERE user_id = ? AND owner_account_type = 'vendor'
