@@ -3165,7 +3165,7 @@ export default {
       try {
         const admin = await requireAdmin(request, env);
         if (!admin) return jsonError("Administrator access required.", 403);
-        const purchasesEnabled = env.FAME_VTU_PURCHASES_ENABLED === "true";
+        const purchasesEnabled = env.FAME_DATA_PURCHASES_ENABLED === "true";
         if (!env.VTUAGENT_API_KEY) {
           return Response.json({
             success: true,
@@ -3174,6 +3174,7 @@ export default {
             connection: "not_configured",
             planCount: null,
             purchasesEnabled,
+            dataPurchasesEnabled: purchasesEnabled,
             readOnly: true,
             message: "VTUAgent API key is not configured in Cloudflare. No supplier request was made."
           }, { headers: privateHeaders() });
@@ -3205,6 +3206,7 @@ export default {
           connection: "authenticated",
           planCount: result.data.length,
           purchasesEnabled,
+          dataPurchasesEnabled: purchasesEnabled,
           readOnly: true,
           message: "VTUAgent API authentication and data catalogue access verified. This check did not make a purchase or debit the supplier wallet."
         }, { headers: privateHeaders() });
@@ -4497,7 +4499,7 @@ export default {
         const data = await request.json().catch(() => ({}));
         const serviceType = String(data.serviceType || "").trim().toLowerCase();
         if (serviceType === "airtime" && (env.FAME_VTU_PURCHASES_ENABLED !== "true" || !env.PAIRGATE_API_KEY)) return jsonError("Pairgate Airtime ordering is not enabled until its supplier connection is ready.", 503);
-        if (serviceType === "data" && (env.FAME_VTU_PURCHASES_ENABLED !== "true" || !env.VTUAGENT_API_KEY)) return jsonError("Data ordering is not enabled until its existing supplier is ready.", 503);
+        if (serviceType === "data" && (env.FAME_DATA_PURCHASES_ENABLED !== "true" || !env.VTUAGENT_API_KEY)) return jsonError("Data ordering is not enabled until its existing supplier is ready.", 503);
         const networkInput = String(data.network || "").trim().toLowerCase();
         const network = networkInput === "9mobile" ? "etisalat" : networkInput;
         const phone = String(data.phone || "").replace(/\s+/g, "");
@@ -4632,7 +4634,7 @@ export default {
         if (!order) return jsonError("Airtime/Data order not found.", 404);
         const serviceForCheckout = await env.DB.prepare("SELECT service_type FROM fame_direct_vtu_orders WHERE id = ? AND user_id = ? LIMIT 1").bind(order.id, user.id).first();
         if (serviceForCheckout?.service_type === "airtime" && (!env.PAIRGATE_API_KEY || env.FAME_VTU_PURCHASES_ENABLED !== "true")) return jsonError("Pairgate Airtime purchases are not enabled yet.", 503);
-        if (serviceForCheckout?.service_type === "data" && (!env.VTUAGENT_API_KEY || env.FAME_VTU_PURCHASES_ENABLED !== "true")) return jsonError("Data supplier purchases are not enabled yet.", 503);
+        if (serviceForCheckout?.service_type === "data" && (!env.VTUAGENT_API_KEY || env.FAME_DATA_PURCHASES_ENABLED !== "true")) return jsonError("Data supplier purchases are not enabled yet.", 503);
         if (order.status !== "pending_payment") {
           return jsonError(order.status === "paid" ? "This order has already been paid." : "This order is not available for payment.", 409);
         }
@@ -4745,7 +4747,7 @@ export default {
         // The atomic paid -> processing claim below prevents duplicate supplier submissions.
         if (order.status === "paid" && (order.service_type === "airtime"
             ? (!env.PAIRGATE_API_KEY || env.FAME_VTU_PURCHASES_ENABLED !== "true")
-            : (!env.VTUAGENT_API_KEY || env.FAME_VTU_PURCHASES_ENABLED !== "true"))) {
+            : (!env.VTUAGENT_API_KEY || env.FAME_DATA_PURCHASES_ENABLED !== "true"))) {
           return Response.json({success:true,paymentStatus:"successful",orderStatus:"paid",deliveryStatus:"awaiting_fulfilment",message:"Payment is confirmed. Your order is safely recorded and is awaiting supplier fulfilment."},{headers:privateHeaders()});
         }
 
