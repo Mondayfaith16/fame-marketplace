@@ -2165,7 +2165,10 @@ export default {
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
         await ensureRechargePinOrdersTable(env);
         const data = await request.json().catch(() => ({}));
-        const networkId = Number(data.networkId);
+        const networkMap = { MTN: 1, Airtel: 2, Glo: 3, "9mobile": 4 };
+        const networkName = String(data.networkName || "").trim();
+        const networkId = Number.isSafeInteger(Number(data.networkId)) ? Number(data.networkId) :
+          (Object.prototype.hasOwnProperty.call(networkMap, networkName) ? networkMap[networkName] : 0);
         const denomination = Number(data.denominationNaIra);
         const vendor = Number(data.vendorPriceKobo);
         const customer = Number(data.customerPriceKobo);
@@ -2179,7 +2182,29 @@ export default {
           SELECT id, supplier_cost_kobo FROM fame_recharge_pin_prices
           WHERE network_id = ? AND denomination_naira = ? LIMIT 1
         `).bind(networkId, denomination).first();
-        if (!current) return jsonError("This PIN denomination is not registered in FAME yet. No price was saved.", 404);
+        if (!current) {
+          const names = { 1: "MTN", 2: "Airtel", 3: "Glo", 4: "9mobile" };
+          const name = names[networkId];
+          if (!name) return jsonError("Unsupported PIN network. No price was saved.", 400);
+          const catalogue = await fetch("https://billam.com.ng/api/reseller-recharge-pin-plans.php", {
+            headers: { Authorization: "Bearer " + env.BILLAM_API_KEY, Accept: "application/json" }, cache: "no-store"
+          });
+          const payload = await catalogue.json().catch(() => ({}));
+          const normalize = value => String(value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+          const plan = catalogue.ok && payload?.success === true && Array.isArray(payload.plans)
+            ? payload.plans.find(item => normalize(item.network) === normalize(name) && Number(item.denomination) === denomination)
+            : null;
+          const supplierCost = plan ? Math.round(Number(plan.unit_price) * 100) : 0;
+          if (!Number.isSafeInteger(supplierCost) || supplierCost <= 0) return jsonError("Billam has not confirmed this PIN denomination. Refresh the Billam catalogue and try again.", 409);
+          if (vendor < supplierCost) return jsonError("Vendor price cannot be below Billam's current supplier cost of ₦" + (supplierCost/100).toFixed(2) + ".", 409);
+          await env.DB.prepare(`INSERT INTO fame_recharge_pin_prices
+            (id,network_id,network_name,denomination_naira,supplier_cost_kobo,vendor_price_kobo,customer_price_kobo,is_active,supplier_name)
+            VALUES (?,?,?,?,?,?,?,1,'Billam')`).bind(crypto.randomUUID(),networkId,name,denomination,supplierCost,vendor,customer).run();
+          const created = await env.DB.prepare("SELECT vendor_price_kobo,customer_price_kobo,is_active FROM fame_recharge_pin_prices WHERE network_id=? AND denomination_naira=? LIMIT 1").bind(networkId,denomination).first();
+          if (!created || Number(created.vendor_price_kobo)!==vendor || Number(created.customer_price_kobo)!==customer || Number(created.is_active)!==1)
+            return jsonError("FAME could not verify the newly saved prices. Refresh and check before retrying.",500);
+          return Response.json({success:true,vendorPriceKobo:vendor,customerPriceKobo:customer,message:"Vendor and customer prices saved and verified for "+name+" ₦"+denomination+". Checkout remains OFF."},{headers:privateHeaders()});
+        }
         if (!Number.isSafeInteger(Number(current.supplier_cost_kobo)) || vendor < Number(current.supplier_cost_kobo)) {
           return jsonError("Vendor price cannot be below the recorded Billam supplier cost. Refresh the Billam PIN catalogue first.", 409);
         }
