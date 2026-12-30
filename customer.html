@@ -3741,6 +3741,59 @@ window.addEventListener("load", function(){
 </script>
 <script src="/fame-theme.js" defer></script>
 
+<script>
+/* Independent Recharge PIN page recovery: this runs even if the main dashboard
+   initializer encounters an unrelated runtime error. It never enables checkout. */
+(function(){
+  if(window.__fameRechargePinRecoveryLoaded)return;
+  window.__fameRechargePinRecoveryLoaded=true;
+  const network=document.getElementById("rechargePinNetwork");
+  const note=document.getElementById("rechargePinMessage");
+  const ordersNote=document.getElementById("rechargePinOrdersMessage");
+  const ordersBox=document.getElementById("rechargePinOrders");
+  const orderButton=document.getElementById("rechargePinOrderButton");
+  if(!network)return;
+  const known=[["MTN","MTN"],["AIRTEL","Airtel"],["GLO","Glo"],["9MOBILE","9mobile"]];
+  const setNetworks=(items)=>{
+    network.replaceChildren(new Option("Choose mobile network",""));
+    items.forEach(([value,label])=>network.add(new Option(label,value)));
+    network.disabled=false;
+  };
+  setNetworks(known);
+  if(orderButton){orderButton.disabled=true;orderButton.setAttribute("aria-disabled","true");orderButton.textContent="Recharge PIN Order — Setup Pending";}
+  const getJson=async(url)=>{
+    const response=await fetch(url,{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||data.message||("Request failed ("+response.status+")"));
+    return data;
+  };
+  getJson("/api/customer/recharge-pins/catalogue").then(data=>{
+    const rows=Array.isArray(data.catalogue)?data.catalogue:[];
+    const available=new Set(rows.map(row=>String(row.network_name||"").trim().toUpperCase()));
+    const labels=known.filter(([value])=>available.has(value));
+    setNetworks(labels);
+    if(note)note.textContent=rows.length
+      ?"Approved FAME Recharge PIN customer prices loaded. Checkout remains locked until supplier and payment readiness are complete."
+      :(data.message||"No active customer-priced Recharge PIN denominations are available yet. No payment or supplier purchase can be made.");
+  }).catch(error=>{
+    setNetworks(known);
+    if(note)note.textContent="The network options are displayed, but FAME could not verify current Recharge PIN prices: "+error.message+". Checkout remains disabled.";
+  });
+  if(ordersNote&&ordersBox){
+    getJson("/api/customer/recharge-pins/orders").then(data=>{
+      const rows=Array.isArray(data.orders)?data.orders:[];
+      ordersBox.replaceChildren();
+      ordersNote.textContent=rows.length
+        ?"Your recent Recharge PIN orders are available below."
+        :"No Recharge PIN orders yet.";
+    }).catch(error=>{
+      ordersBox.replaceChildren();
+      ordersNote.textContent="Recharge PIN order history could not be loaded: "+error.message+".";
+    });
+  }
+})();
+</script>
+
 
 
 <script>
