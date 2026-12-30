@@ -1462,7 +1462,7 @@ export default {
           }
           const pins = Array.isArray(purchaseData?.pins) ? purchaseData.pins : (Array.isArray(purchasePayload?.pins) ? purchasePayload.pins : []);
           const validPins = pins.length === Number(order.quantity) && pins.length > 0 && pins.length <= 60 &&
-            pins.every(pin => pin && typeof pin.pin === "string" && /^\\d{8,30}$/.test(pin.pin.trim()) &&
+            pins.every(pin => pin && typeof pin.pin === "string" && /^\d{8,30}$/.test(pin.pin.trim()) &&
               (pin.serial === undefined || pin.serial === null || (typeof pin.serial === "string" && pin.serial.length <= 120) ||
                (typeof pin.serial_number === "string" && pin.serial_number.length <= 120)));
           const amountValue = purchaseData?.amount ?? purchasePayload?.amount;
@@ -1503,7 +1503,7 @@ export default {
         const finalOrder = await env.DB.prepare("SELECT status FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ?").bind(order.id, user.id).first();
         if (notificationState && finalOrder?.status === notificationState) {
           const success = notificationState === "successful";
-          try { await createFameNotification(env, user.id, success ? "recharge_pin_fulfilled" : "recharge_pin_refund_required", success ? "Recharge PINs ready" : "Recharge PIN refund review required", success ? "Your Recharge PINs are ready in your FAME order history." : "Your payment was confirmed, but Pairgate could not complete the Recharge PIN purchase. FAME support must review your refund.", order.id); }
+          try { await createFameNotification(env, user.id, success ? "recharge_pin_fulfilled" : "recharge_pin_refund_required", success ? "Recharge PINs ready" : "Recharge PIN refund review required", success ? "Your Recharge PINs are ready in your FAME order history." : "Your payment was confirmed, but Billam could not complete the Recharge PIN purchase. FAME support must review your refund.", order.id); }
           catch (notificationError) { console.error("FAME Recharge PIN result notification error:", notificationError); }
         }
         return Response.json({ success: true, paymentStatus: "successful", orderStatus: finalOrder?.status || "processing", message: finalOrder?.status === "successful" ? "Payment confirmed and your Recharge PINs are ready." : finalOrder?.status === "refund_required" ? "Payment confirmed, but FAME support must review your refund." : "Payment confirmed. Your Recharge PIN order is processing; check your order history for updates." }, { headers: privateHeaders() });
@@ -1513,7 +1513,7 @@ export default {
       }
     }
 
-    // PAIRGATE RECHARGE PIN STATUS RECOVERY. Never submits a second purchase.
+    // BILLAM RECHARGE PIN STATUS RECOVERY. Never submits a second purchase.
     if (path === "/api/customer/recharge-pins/status" && method === "POST") {
       try {
         const user = await getSessionUser(request, env);
@@ -1576,7 +1576,7 @@ export default {
         const amountValue = supplierData?.amount ?? supplierPayload?.amount;
         const amountKobo = amountValue == null ? NaN : Math.round(Number(amountValue) * 100);
         const validPins = pins.length === Number(order.quantity) && pins.length > 0 && pins.length <= 60 &&
-          pins.every(pin => pin && typeof pin.pin === "string" && /^\\d{8,30}$/.test(pin.pin.trim()) &&
+          pins.every(pin => pin && typeof pin.pin === "string" && /^\d{8,30}$/.test(pin.pin.trim()) &&
             (pin.serial === undefined || pin.serial === null || (typeof pin.serial === "string" && pin.serial.length <= 120) ||
              (typeof pin.serial_number === "string" && pin.serial_number.length <= 120)));
         if (returnedNetwork !== String(order.network_name).trim().toUpperCase().replace(/[^A-Z0-9]/g, "") ||
@@ -1609,7 +1609,7 @@ export default {
         const latest = await env.DB.prepare("SELECT status FROM fame_recharge_pin_orders WHERE id = ? AND user_id = ? LIMIT 1").bind(order.id, user.id).first();
         return Response.json({
           success: true, orderStatus: latest?.status || "processing",
-          message: latest?.status === "successful" ? "Your Recharge PINs are ready to view." : "FAME is checking the saved Pairgate batch. No second purchase was made."
+          message: latest?.status === "successful" ? "Your Recharge PINs are ready to view." : "FAME is checking the saved Billam batch. No second purchase was made."
         }, { headers: privateHeaders() });
       } catch (error) {
         console.error("FAME Billam Recharge PIN status recovery error:", error);
