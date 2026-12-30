@@ -862,6 +862,11 @@ main>section{margin-bottom:28px}
   <section class="panel" id="dataSection" hidden>
     <h1>Data Bundles</h1>
     <p>Explore FAME data services and find the right bundle for your network.</p>
+    <div class="order-controls">
+      <label for="directVtuDataPhone">Recipient phone number</label>
+      <input id="directVtuDataPhone" type="tel" inputmode="numeric" maxlength="11" placeholder="08012345678" autocomplete="tel">
+    </div>
+    <div id="directVtuDataMessage" class="notice" role="status">Choose a priced bundle to continue to secure payment.</div>
     <div class="fame-pricing-hero">
       <div class="fame-pricing-kicker">FAME · DATA CATALOGUE</div>
       <h2>Choose your data bundle</h2>
@@ -2207,9 +2212,9 @@ async function verifyCableTv(){
   finally{button.disabled=false;button.textContent="Verify Smartcard"}
 }
 
-async function startDirectVtuPurchase(serviceType, item) {
-  const message=document.getElementById("directVtuMessage");
-  const phone=String(document.getElementById("directVtuPhone").value||"").replace(/\s+/g,"");
+async function startDirectVtuPurchase(serviceType, item, phoneInputId="directVtuPhone", messageId="directVtuMessage") {
+  const message=document.getElementById(messageId);
+  const phone=String(document.getElementById(phoneInputId)?.value||"").replace(/\s+/g,"");
   if(!/^0[789][01]\d{8}$/.test(phone)){
     message.textContent="Enter a valid 11-digit Nigerian recipient phone number.";
     message.className="notice error";
@@ -2436,7 +2441,15 @@ function renderFameDataCatalog(plans,message,container){
     const net=document.createElement("div");net.className="fame-data-plan-network";net.textContent=fameDataNetworkName(plan.network).toUpperCase();card.appendChild(net);
     const size=document.createElement("div");size.className="fame-data-plan-size";const match=String(plan.plan_name||"").match(/^\s*(\d+(?:\.\d+)?\s?(?:MB|GB|TB))/i);size.textContent=match?match[1].replace(/\s+/g,""):"Data";card.appendChild(size);
     const name=document.createElement("div");name.className="fame-data-plan-name";name.textContent=plan.plan_name||"Data bundle";card.appendChild(name);
-    const note=document.createElement('div');note.className='fame-data-group-count';note.textContent='Purchases coming soon';card.appendChild(note);
+    const customerPrice=Number(plan.customer_price_kobo);
+    if(Number.isSafeInteger(customerPrice)&&customerPrice>0){
+     const price=document.createElement("div");price.className="fame-data-plan-price";price.textContent="₦"+(customerPrice/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});card.appendChild(price);
+     const buy=document.createElement("button");buy.type="button";buy.className="gold-button";buy.textContent="Buy Data";
+     buy.addEventListener("click",()=>startDirectVtuPurchase("data",{planId:plan.plan_id,network:plan.network,planName:plan.plan_name},"directVtuDataPhone","directVtuDataMessage"));
+     card.appendChild(buy);
+    }else{
+     const note=document.createElement("div");note.className="fame-data-group-count";note.textContent="Price awaiting approval";card.appendChild(note);
+    }
     grid.appendChild(card);
    });
    section.append(heading,grid);results.appendChild(section);
