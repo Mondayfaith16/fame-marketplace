@@ -4717,15 +4717,131 @@ export default {
       }
     }
 
+    // CUSTOMER FAME WALLET PAYMENT FOR AIRTIME/DATA
+    if (path === "/api/customer/direct-vtu/wallet-pay" && method === "POST") {
+      try {
+        const user = await getSessionUser(request, env);
+        if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        const data = await request.json().catch(() => ({}));
+        const orderId = String(data.orderId || "").trim();
+        if (!orderId || orderId.length > 100) return jsonError("A valid Airtime/Data order ID is required.");
+        const order = await env.DB.prepare(`
+          SELECT id, service_type, amount_kobo, status, payment_reference
+          FROM fame_direct_vtu_orders WHERE id = ? AND user_id = ? LIMIT 1
+        `).bind(orderId, user.id).first();
+        if (!order) return jsonError("Airtime/Data order not found.", 404);
+        if (order.service_type === "data" && (!env.VTUAGENT_API_KEY || env.FAME_DATA_PURCHASES_ENABLED !== "true")) {
+          return jsonError("Data supplier fulfilment is not enabled yet. Your FAME wallet has not been charged.", 503);
+        }
+        if (order.service_type === "airtime" && (!env.PAIRGATE_API_KEY || env.FAME_VTU_PURCHASES_ENABLED !== "true")) {
+          return jsonError("Airtime supplier fulfilment is not enabled yet. Your FAME wallet has not been charged.", 503);
+        }
+        if (order.status !== "pending_payment" || order.payment_reference) {
+          return jsonError("This order already has a payment attempt or is no longer payable. Check your order history.", 409);
+        }
+        const amountKobo = Number(order.amount_kobo);
+        if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) return jsonError("The order amount is invalid.", 409);
+        await env.DB.prepare(`
+          INSERT OR IGNORE INTO wallets (id, user_id, currency)
+          VALUES (?, ?, 'NGN')
+        `).bind(crypto.randomUUID(), user.id).run();
+        const wallet = await env.DB.prepare(`
+          SELECT id FROM wallets
+          WHERE user_id = ? AND currency = 'NGN' AND status = 'active' LIMIT 1
+        `).bind(user.id).first();
+        if (!wallet) return jsonError("Your FAME wallet is unavailable.", 404);
+        const reference = "FAME-DVTU-WALLET-" + crypto.randomUUID();
+        const debit = await env.DB.prepare(`
+          INSERT INTO wallet_transactions (
+            id, wallet_id, user_id, transaction_type, amount_kobo,
+            status, reference, description
+          )
+          SELECT ?, ?, ?, 'payment', ?, 'successful', ?, ?
+          WHERE EXISTS (
+            SELECT 1 FROM fame_direct_vtu_orders
+            WHERE id = ? AND user_id = ? AND status = 'pending_payment'
+              AND payment_reference IS NULL AND amount_kobo = ?
+          )
+          AND (
+            SELECT COALESCE(SUM(
+              CASE
+                WHEN transaction_type IN ('deposit','refund','referral_reward') THEN amount_kobo
+                WHEN transaction_type IN ('payment','withdrawal') THEN -amount_kobo
+                ELSE 0
+              END
+            ), 0)
+            FROM wallet_transactions
+            WHERE user_id = ? AND wallet_id = ? AND status = 'successful'
+          ) >= ?
+          AND NOT EXISTS (
+            SELECT 1 FROM wallet_transactions WHERE reference = ?
+          )
+        `).bind(
+          crypto.randomUUID(), wallet.id, user.id, amountKobo, reference,
+          "FAME Airtime/Data order " + orderId, orderId, user.id, amountKobo,
+          user.id, wallet.id, amountKobo, reference
+        ).run();
+        if (Number(debit.meta?.changes || 0) !== 1) {
+          const balance = await env.DB.prepare(`
+            SELECT COALESCE(SUM(
+              CASE
+                WHEN transaction_type IN ('deposit','refund','referral_reward') THEN amount_kobo
+                WHEN transaction_type IN ('payment','withdrawal') THEN -amount_kobo
+                ELSE 0
+              END
+            ), 0) AS balance_kobo
+            FROM wallet_transactions
+            WHERE user_id = ? AND wallet_id = ? AND status = 'successful'
+          `).bind(user.id, wallet.id).first();
+          return jsonError(Number(balance?.balance_kobo || 0) < amountKobo
+            ? "Your FAME wallet balance is insufficient. Fund your wallet and try again. No amount was deducted."
+            : "This order could not be safely paid. No amount was deducted. Refresh your order history.");
+        }
+        const paid = await env.DB.prepare(`
+          UPDATE fame_direct_vtu_orders
+          SET payment_reference = ?, status = 'paid',
+              paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND user_id = ? AND status = 'pending_payment'
+            AND payment_reference IS NULL
+            AND EXISTS (
+              SELECT 1 FROM wallet_transactions
+              WHERE reference = ? AND user_id = ?
+                AND transaction_type = 'payment' AND status = 'successful'
+                AND amount_kobo = ?
+            )
+        `).bind(reference, orderId, user.id, reference, user.id, amountKobo).run();
+        if (Number(paid.meta?.changes || 0) !== 1) {
+          console.error("FAME Airtime/Data wallet payment ledger requires reconciliation:", orderId);
+          return jsonError("Your wallet payment was recorded but the order needs FAME support reconciliation. Do not pay again.", 500);
+        }
+        try {
+          await createFameNotification(env, user.id, "direct_vtu_wallet_payment", "FAME wallet payment successful",
+            "Your FAME wallet payment was confirmed. Your Airtime/Data order is now being sent for supplier fulfilment.", orderId);
+        } catch (notificationError) {
+          console.error("FAME direct VTU wallet payment notification error:", notificationError);
+        }
+        return Response.json({
+          success: true, paymentStatus: "successful", orderStatus: "paid",
+          paymentReference: reference,
+          message: "FAME wallet payment confirmed. Your order is ready for supplier fulfilment."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME direct VTU wallet payment error:", error);
+        return jsonError("Unable to complete your FAME wallet payment. Check your order history before retrying.", 500);
+      }
+    }
+
     // DIRECT AIRTIME/DATA FLUTTERWAVE VERIFICATION
     if (path === "/api/customer/direct-vtu/verify" && method === "POST") {
       try {
         const user = await getSessionUser(request, env);
         if (!user || user.account_type !== "customer") return jsonError("Customer access required.", 403);
         if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
-        if (!env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured yet.", 503);
         const data = await request.json().catch(() => ({}));
         const paymentReference = String(data.tx_ref || "").trim();
+        const isWalletPayment = paymentReference.startsWith("FAME-DVTU-WALLET-");
+        if (!isWalletPayment && !env.FLW_SECRET_KEY) return jsonError("FAME payment service is not configured yet.", 503);
         if (!paymentReference || paymentReference.length > 150 || !paymentReference.startsWith("FAME-DVTU-")) {
           return jsonError("A valid Airtime/Data payment reference is required.");
         }
@@ -4752,7 +4868,28 @@ export default {
         }
 
         let finalOrder;
-        if (order.status === "pending_payment") {
+        if (order.status === "pending_payment" && isWalletPayment) {
+          const walletDebit = await env.DB.prepare(`
+            SELECT amount_kobo FROM wallet_transactions
+            WHERE reference = ? AND user_id = ? AND transaction_type = 'payment'
+              AND status = 'successful' LIMIT 1
+          `).bind(paymentReference, user.id).first();
+          if (!walletDebit || Number(walletDebit.amount_kobo) !== Number(order.amount_kobo)) {
+            return jsonError("FAME wallet payment could not be verified. No supplier request was sent.", 409);
+          }
+          const walletPaid = await env.DB.prepare(`
+            UPDATE fame_direct_vtu_orders
+            SET status = 'paid', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND user_id = ? AND payment_reference = ? AND status = 'pending_payment'
+          `).bind(order.id, user.id, paymentReference).run();
+          finalOrder = await env.DB.prepare("SELECT status FROM fame_direct_vtu_orders WHERE id = ? AND user_id = ? LIMIT 1").bind(order.id, user.id).first();
+          if (!["paid","processing","successful","refund_required"].includes(finalOrder?.status)) {
+            return jsonError("FAME wallet payment was verified, but the order needs support review. Do not pay again.", 500);
+          }
+          if (Number(walletPaid.meta?.changes || 0) !== 1) {
+            return Response.json({success:true,paymentStatus:"successful",orderStatus:finalOrder.status,message:"Your FAME wallet payment is confirmed. Your order status has been refreshed."},{headers:privateHeaders()});
+          }
+        } else if (order.status === "pending_payment") {
           let verificationResponse;
           try {
             verificationResponse = await fetch(
