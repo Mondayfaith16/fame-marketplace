@@ -758,6 +758,15 @@ th,td{padding:14px 12px;line-height:1.5}
     <div class="panel">
       <h2>Supplier Connections</h2>
       <div class="panel" style="margin-bottom:18px">
+        <h3>VTUAgent — Data Supplier (Primary)</h3>
+        <p class="muted">Read-only authentication and data catalogue check. This does not make a purchase, debit the supplier wallet, change prices, or enable ordering.</p>
+        <div class="toolbar"><button type="button" onclick="checkVtuAgentConnection()">Check VTUAgent Connection</button></div>
+        <p id="vtuAgentConnectionMessage" class="muted" role="status">Refresh to verify the saved VTUAgent API key and data catalogue access.</p>
+        <p><strong>API key:</strong> <span id="vtuAgentKeyStatus">Not checked</span> &nbsp; <strong>Data catalogue:</strong> <span id="vtuAgentDataStatus">Not checked</span> &nbsp; <strong>Plans:</strong> <span id="vtuAgentPlanCount">—</span></p>
+        <p><strong>Purchase switch:</strong> <span id="vtuAgentPurchaseSwitch">Not checked</span></p>
+        <p class="muted">Wallet balance is not queried here: the documented VTUAgent read-only API flow does not provide a standalone wallet-balance endpoint. No test purchase will be used to check funds.</p>
+      </div>
+      <div class="panel" style="margin-bottom:18px">
         <h3>Pairgate — Airtime & Recharge PINs</h3>
         <p class="muted">Pairgate is connected for FAME Airtime. Billam supplies the Recharge PIN catalogue and is the configured PIN supplier. Data remains on its existing supplier. This is a read-only wallet check; it does not make purchases or change customer/vendor prices.</p>
         <div class="toolbar">
@@ -1689,6 +1698,38 @@ async function runDirectBillIntegrityCheck(){
   }catch(e){
     if(message)message.textContent=e.message||"Unable to run the bill supplier delivery check.";
     setRows("directBillIntegrityTable",'<tr><td colspan="6">Check could not be completed.</td></tr>');
+  }
+}
+
+async function checkVtuAgentConnection(){
+  const message=$("vtuAgentConnectionMessage");
+  const key=$("vtuAgentKeyStatus");
+  const catalogue=$("vtuAgentDataStatus");
+  const count=$("vtuAgentPlanCount");
+  const purchaseSwitch=$("vtuAgentPurchaseSwitch");
+  if(message)message.textContent="Checking VTUAgent API authentication and read-only data catalogue...";
+  if(key)key.textContent="Checking...";
+  if(catalogue)catalogue.textContent="Checking...";
+  if(count)count.textContent="—";
+  if(purchaseSwitch)purchaseSwitch.textContent="Checking...";
+  try{
+    const d=await api("/api/admin/vtuagent/connection-status");
+    if(key)key.textContent=d.apiKeyConfigured?"Configured":"Not configured";
+    if(catalogue)catalogue.textContent=d.connection==="authenticated"?"Connected":"Unavailable";
+    if(count)count.textContent=Number.isFinite(Number(d.planCount))?String(d.planCount):"—";
+    if(purchaseSwitch)purchaseSwitch.textContent=d.purchasesEnabled?"Enabled":"Disabled";
+    if(message){
+      message.textContent=d.message||"VTUAgent connection check completed.";
+      message.className=d.connection==="authenticated"?"notice success":"notice";
+    }
+  }catch(error){
+    if(key)key.textContent="Not verified";
+    if(catalogue)catalogue.textContent="Unavailable";
+    if(purchaseSwitch)purchaseSwitch.textContent="Not verified";
+    if(message){
+      message.textContent=(error.message||"Unable to verify VTUAgent.")+" No settings, prices or supplier funds were changed.";
+      message.className="notice error";
+    }
   }
 }
 
