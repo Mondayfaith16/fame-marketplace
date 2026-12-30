@@ -12090,6 +12090,22 @@ export default {
             supplierResponse.status === 401 || supplierResponse.status === 403 ? 502 : 503
           );
         }
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS fame_billam_data_plan_catalogue (
+            supplier_plan_id TEXT PRIMARY KEY,
+            network TEXT NOT NULL,
+            plan_type TEXT NOT NULL DEFAULT '',
+            plan_name TEXT NOT NULL,
+            data_size TEXT NOT NULL DEFAULT '',
+            validity TEXT NOT NULL DEFAULT '',
+            supplier_price_kobo INTEGER NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            last_seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        await env.DB.prepare("UPDATE fame_billam_data_plan_catalogue SET is_active = 0, updated_at = CURRENT_TIMESTAMP").run();
         const plans = supplierData.plans
           .filter(plan => plan && plan.plan_id !== undefined && plan.plan_id !== null)
           .map(plan => {
@@ -12117,6 +12133,27 @@ export default {
             Number.isSafeInteger(plan.supplierPriceKobo) &&
             plan.supplierPriceKobo > 0
           );
+        if (plans.length) {
+          await env.DB.batch(plans.map(plan => env.DB.prepare(`
+            INSERT INTO fame_billam_data_plan_catalogue (
+              supplier_plan_id, network, plan_type, plan_name, data_size, validity,
+              supplier_price_kobo, is_active, last_seen_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            ON CONFLICT(supplier_plan_id) DO UPDATE SET
+              network = excluded.network,
+              plan_type = excluded.plan_type,
+              plan_name = excluded.plan_name,
+              data_size = excluded.data_size,
+              validity = excluded.validity,
+              supplier_price_kobo = excluded.supplier_price_kobo,
+              is_active = 1,
+              last_seen_at = CURRENT_TIMESTAMP,
+              updated_at = CURRENT_TIMESTAMP
+          `).bind(
+            plan.supplierPlanId, plan.network, plan.planType, plan.name,
+            plan.size, plan.validity, plan.supplierPriceKobo
+          )));
+        }
         return Response.json({
           success: true,
           supplier: "Billam",
