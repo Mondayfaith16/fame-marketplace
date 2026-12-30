@@ -172,6 +172,7 @@ th,td{padding:14px 12px;line-height:1.5}
     <button data-section="tickets">Support Tickets</button>
     <button data-section="audit">Audit Logs</button>
     <button data-section="billamCatalogue">Supplier Connections</button>
+    <button data-section="pinFunding">Recharge PIN Funding</button>
     <button data-section="adminManagement">Admin Management</button>
     <button data-section="settings">Settings</button>
   </nav>
@@ -805,6 +806,30 @@ th,td{padding:14px 12px;line-height:1.5}
         </div>
       </div>
       </div>
+    </div>
+  </section>
+
+
+  <section id="pinFunding" class="section">
+    <div class="panel">
+      <h2>Recharge PIN Supplier Funding Reconciliation</h2>
+      <p class="muted">Read-only accounting view. Customer collections and vendor funded-wallet debits are shown separately. Supplier costs are not proof that money has reached Billam. Gross margin is before Flutterwave/payment fees. This page does not move money, top up Billam, change selling prices, or enable purchases.</p>
+      <div class="toolbar"><button type="button" onclick="loadRechargePinFunding()">Refresh Funding Reconciliation</button></div>
+      <p id="pinFundingMessage" class="muted" role="status">Refresh to load Recharge PIN funding records.</p>
+      <div class="stats">
+        <div class="stat"><span>Fulfilled Orders</span><strong id="pinFundingFulfilled">0</strong></div>
+        <div class="stat"><span>Pending / Processing</span><strong id="pinFundingPending">0</strong></div>
+        <div class="stat"><span>Refund Review</span><strong id="pinFundingReview">0</strong></div>
+        <div class="stat"><span>Refunded</span><strong id="pinFundingRefunded">0</strong></div>
+        <div class="stat"><span>Verified Customer Collections</span><strong id="pinFundingCustomerCollected">₦0.00</strong></div>
+        <div class="stat"><span>Vendor Wallet Debits</span><strong id="pinFundingVendorCollected">₦0.00</strong></div>
+        <div class="stat"><span>Supplier Cost Recorded</span><strong id="pinFundingSupplierCost">₦0.00</strong></div>
+        <div class="stat"><span>Gross Margin Before Fees</span><strong id="pinFundingMargin">₦0.00</strong></div>
+      </div>
+      <h3>Funding by order status</h3>
+      <div class="table-wrap"><table id="pinFundingSummaryTable"><thead><tr><th>Account</th><th>Source</th><th>Order Status</th><th>Orders</th><th>Collected / Debited</th><th>Supplier Cost</th><th>Gross Margin</th></tr></thead><tbody><tr><td colspan="7">Not loaded.</td></tr></tbody></table></div>
+      <h3 style="margin-top:22px">Latest funding records</h3>
+      <div class="table-wrap"><table id="pinFundingOrdersTable"><thead><tr><th>Date</th><th>Account</th><th>Type / Source</th><th>PIN</th><th>Order Status</th><th>Collected / Debited</th><th>Supplier Cost</th><th>Gross Margin</th><th>Supplier Reference</th></tr></thead><tbody><tr><td colspan="9">Not loaded.</td></tr></tbody></table></div>
     </div>
   </section>
 
@@ -2306,6 +2331,37 @@ async function databaseTest(){
     const d=await api("/api/database-test");
     $("databaseResult").textContent=`${d.message}. ${d.tableCount} database tables detected.`;
   }catch(e){$("databaseResult").textContent=e.message}
+}
+
+
+async function loadRechargePinFunding(){
+  const message=$("pinFundingMessage");
+  if(!message)return;
+  message.textContent="Loading read-only funding and supplier-cost records...";
+  try{
+    const data=await api("/api/admin/recharge-pins/funding-reconciliation");
+    if(data.readOnly!==true)throw new Error("The response was not confirmed read-only.");
+    const totals=data.totals||{};
+    const customer=Number(data.summary||[]).filter(x=>x.funding_source==="flutterwave").reduce((s,x)=>s+Number(x.collected_amount_kobo||0),0);
+    const vendor=Number(data.summary||[]).filter(x=>x.funding_source==="vendor_wallet").reduce((s,x)=>s+Number(x.collected_amount_kobo||0),0);
+    const supplier=Object.values(totals).reduce((s,x)=>s+Number(x.supplier_cost_kobo||0),0);
+    const margin=Object.values(totals).reduce((s,x)=>s+Number(x.gross_margin_kobo||0),0);
+    $("pinFundingFulfilled").textContent=Number(totals.fulfilled?.orders||0).toLocaleString();
+    $("pinFundingPending").textContent=Number(totals.pending?.orders||0).toLocaleString();
+    $("pinFundingReview").textContent=Number(totals.refund_review?.orders||0).toLocaleString();
+    $("pinFundingRefunded").textContent=Number(totals.refunded?.orders||0).toLocaleString();
+    $("pinFundingCustomerCollected").textContent=money(customer);
+    $("pinFundingVendorCollected").textContent=money(vendor);
+    $("pinFundingSupplierCost").textContent=money(supplier);
+    $("pinFundingMargin").textContent=money(margin);
+    setRows("pinFundingSummaryTable",(data.summary||[]).map(x=>`<tr><td>${esc(x.owner_account_type)}</td><td>${esc(x.funding_source)}</td><td>${statusBadge(x.order_status||"order_missing")}</td><td>${Number(x.order_count||0)}</td><td>${money(x.collected_amount_kobo)}</td><td>${money(x.supplier_cost_kobo)}</td><td>${money(x.gross_margin_kobo)}</td></tr>`).join(""));
+    setRows("pinFundingOrdersTable",(data.orders||[]).map(x=>`<tr><td>${date(x.created_at)}</td><td>${esc(x.account_name||x.account_email||"Account unavailable")}<small>${esc(x.account_email||"")}</small></td><td>${esc(x.owner_account_type)}<small>${esc(x.funding_source)}</small></td><td>${esc(x.network_name||"—")} ${naira(x.denomination_naira)}<small>Qty: ${Number(x.quantity||0)}</small></td><td>${statusBadge(x.order_status||"order_missing")}</td><td>${money(x.collected_amount_kobo)}</td><td>${money(x.supplier_cost_kobo)}</td><td>${money(x.gross_margin_kobo)}</td><td>${esc(x.supplier_order_uid||"Not assigned")}</td></tr>`).join(""));
+    message.textContent=(data.note||"Funding reconciliation loaded.")+" "+(data.orders||[]).length+" latest record(s) shown.";
+  }catch(error){
+    message.textContent=error.message||"Unable to load funding reconciliation.";
+    setRows("pinFundingSummaryTable","");
+    setRows("pinFundingOrdersTable","");
+  }
 }
 
 async function loadBillamRechargePinCatalogue(){
