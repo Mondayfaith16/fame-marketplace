@@ -12334,11 +12334,16 @@ export default {
         `).run();
         await env.DB.prepare(`
           CREATE TABLE IF NOT EXISTS fame_billam_data_plan_catalogue (
-            plan_id TEXT PRIMARY KEY,
+            supplier_plan_id TEXT PRIMARY KEY,
             network TEXT NOT NULL,
+            plan_type TEXT NOT NULL DEFAULT '',
             plan_name TEXT NOT NULL,
+            data_size TEXT NOT NULL DEFAULT '',
+            validity TEXT NOT NULL DEFAULT '',
             supplier_price_kobo INTEGER NOT NULL,
             is_active INTEGER NOT NULL DEFAULT 1,
+            last_seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
           )
         `).run();
@@ -12355,7 +12360,7 @@ export default {
                  f.network AS fame_network
           FROM fame_billam_data_plan_mappings m
           LEFT JOIN fame_billam_data_plan_catalogue b
-            ON b.plan_id = m.billam_supplier_plan_id
+            ON b.supplier_plan_id = m.billam_supplier_plan_id
           LEFT JOIN fame_data_plan_prices f
             ON f.plan_id = m.fame_plan_id
           ORDER BY LOWER(m.network), m.billam_supplier_plan_id
