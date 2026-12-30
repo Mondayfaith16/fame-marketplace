@@ -1454,7 +1454,7 @@ export default {
           }
           const validPins = pins.length === Number(order.quantity) && pins.length > 0 &&
             pins.length <= 60 && pins.every(pin => pin && typeof pin.pin === "string" &&
-              /^\\d{8,30}$/.test(pin.pin.trim()) &&
+              /^\d{8,30}$/.test(pin.pin.trim()) &&
               Number(pin.denomination) === Number(order.denomination_naira) &&
               Number.isFinite(Number(pin.price)) && Number(pin.price) > 0 &&
               (pin.serial === undefined || (typeof pin.serial === "string" && pin.serial.length <= 120)));
@@ -1551,7 +1551,7 @@ export default {
         }
         const pins = Array.isArray(supplierData.pins) ? supplierData.pins : [];
         const validPins = pins.length === Number(order.quantity) && pins.length > 0 && pins.length <= 60 &&
-          pins.every(pin => pin && typeof pin.pin === "string" && /^\\d{8,30}$/.test(pin.pin.trim()) &&
+          pins.every(pin => pin && typeof pin.pin === "string" && /^\d{8,30}$/.test(pin.pin.trim()) &&
             Number(pin.denomination) === Number(order.denomination_naira) &&
             Number.isFinite(Number(pin.price)) && Number(pin.price) > 0 &&
             (pin.serial === undefined || (typeof pin.serial === "string" && pin.serial.length <= 120)));
