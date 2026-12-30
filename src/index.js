@@ -3706,16 +3706,35 @@ export default {
           const faceValueNaira = Number(data.amountNaira);
           if (!Number.isSafeInteger(faceValueNaira) || faceValueNaira < 50 || faceValueNaira > 100000) return jsonError("Enter a valid Airtime amount.");
           const airtime = await env.DB.prepare(`
-            SELECT amount_naira, supplier_cost_kobo, customer_price_kobo
+            SELECT amount_naira, supplier_cost_kobo, vendor_price_kobo, customer_price_kobo
             FROM fame_airtime_prices
             WHERE network = ? AND amount_naira = ? AND is_active = 1
               AND customer_price_kobo IS NOT NULL AND customer_price_kobo > 0
             LIMIT 1
           `).bind(network, faceValueNaira).first();
           if (!airtime) return jsonError("This Airtime amount is not available for purchase yet.", 409);
+          const pairgateDiscountPercent = ({ mtn: 2, airtel: 2, glo: 4, etisalat: 4 })[network];
+          if (!Number.isFinite(pairgateDiscountPercent)) return jsonError("Pairgate does not support this Airtime network.", 409);
+          const pairgateCostKobo = faceValueNaira * (100 - pairgateDiscountPercent);
+          const savedVendorPrice = airtime.vendor_price_kobo === null ? null : Number(airtime.vendor_price_kobo);
+          const savedCustomerPrice = Number(airtime.customer_price_kobo);
+          if (!Number.isSafeInteger(pairgateCostKobo) || pairgateCostKobo <= 0 ||
+              (savedVendorPrice !== null && savedVendorPrice < pairgateCostKobo) ||
+              savedCustomerPrice < pairgateCostKobo) {
+            return jsonError("Pairgate's current API supplier cost is above an existing FAME selling price. No payment has been started and FAME prices were not changed.", 409);
+          }
+          const costUpdated = await env.DB.prepare(`
+            UPDATE fame_airtime_prices SET supplier_cost_kobo = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE network = ? AND amount_naira = ? AND is_active = 1
+              AND customer_price_kobo = ?
+              AND (vendor_price_kobo IS NULL OR vendor_price_kobo >= ?)
+          `).bind(pairgateCostKobo, network, faceValueNaira, savedCustomerPrice, pairgateCostKobo).run();
+          if (Number(costUpdated.meta?.changes || 0) !== 1) {
+            return jsonError("FAME could not safely refresh Pairgate's Airtime supplier cost. No payment has been started.", 409);
+          }
           faceValueKobo = faceValueNaira * 100;
-          amountKobo = Number(airtime.customer_price_kobo);
-          supplierCostKobo = Number(airtime.supplier_cost_kobo);
+          amountKobo = savedCustomerPrice;
+          supplierCostKobo = pairgateCostKobo;
         }
         if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0 ||
             !Number.isSafeInteger(supplierCostKobo) || supplierCostKobo <= 0 ||
