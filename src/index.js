@@ -12169,6 +12169,71 @@ export default {
       }
     }
 
+    // Read-only comparison of Billam plans with existing FAME/VTUAgent plan prices.
+    // It deliberately does not create mappings or change customer/vendor prices.
+    if (path === "/api/admin/billam/data-mapping-preview" && method === "GET") {
+      try {
+        const admin = await requireAdmin(request, env);
+        if (!admin) return jsonError("Administrator access required.", 403);
+        const billam = await env.DB.prepare(`
+          SELECT supplier_plan_id, network, plan_type, plan_name, data_size, validity, supplier_price_kobo
+          FROM fame_billam_data_plan_catalogue
+          WHERE is_active = 1
+          ORDER BY network, plan_name
+        `).all();
+        const fame = await env.DB.prepare(`
+          SELECT plan_id, network, plan_name, supplier_price_kobo, vendor_price_kobo, customer_price_kobo
+          FROM fame_data_plan_prices
+          WHERE is_active = 1
+          ORDER BY network, plan_name
+        `).all();
+        const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        const famePlans = fame.results || [];
+        const billamPlans = (billam.results || []).map(plan => {
+          const targetNetwork = String(plan.network || "").toLowerCase();
+          const targetName = normalize([plan.plan_name, plan.data_size, plan.validity].filter(Boolean).join(" "));
+          const candidates = famePlans.filter(existing => {
+            const existingNetwork = String(existing.network || "").toLowerCase();
+            const existingName = normalize(existing.plan_name);
+            return existingNetwork === targetNetwork &&
+              (existingName === targetName ||
+               (normalize(plan.data_size) && existingName.includes(normalize(plan.data_size)) &&
+                (!normalize(plan.validity) || existingName.includes(normalize(plan.validity)))));
+          }).map(existing => ({
+            vtuAgentPlanId: existing.plan_id,
+            planName: existing.plan_name,
+            vtuAgentSupplierCostKobo: Number(existing.supplier_price_kobo),
+            existingVendorPriceKobo: existing.vendor_price_kobo === null ? null : Number(existing.vendor_price_kobo),
+            existingCustomerPriceKobo: existing.customer_price_kobo === null ? null : Number(existing.customer_price_kobo),
+            exactNameMatch: normalize(existing.plan_name) === targetName
+          }));
+          return {
+            billamPlanId: plan.supplier_plan_id,
+            network: plan.network,
+            planName: plan.plan_name,
+            size: plan.data_size,
+            validity: plan.validity,
+            billamSupplierCostKobo: Number(plan.supplier_price_kobo),
+            mappingStatus: candidates.length === 1 && candidates[0].exactNameMatch ? "single_exact_candidate" : candidates.length ? "review_required" : "no_candidate",
+            candidates
+          };
+        });
+        return Response.json({
+          success: true,
+          readOnly: true,
+          pricesChanged: false,
+          mappingsSaved: false,
+          billamPlans: billamPlans.length,
+          existingVtuAgentPlans: famePlans.length,
+          plans: billamPlans,
+          message: "Comparison only. Review product identity and supplier cost before any separate mapping or purchase integration."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME Billam data mapping preview error:", error);
+        return jsonError("Unable to compare Billam and FAME data plans.", 500);
+      }
+    }
+
     // ADMIN AUDIT LOGS
     if (path === "/api/admin/audit-logs" && method === "GET") {
       try {
