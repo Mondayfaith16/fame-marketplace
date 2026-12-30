@@ -2158,6 +2158,57 @@ export default {
       }
     }
 
+    // ADMIN-ONLY RECHARGE PIN PRICE SAVE. Saving prices does not enable checkout.
+    if (path === "/api/admin/recharge-pins/prices/save" && method === "POST") {
+      try {
+        if (!await requireAdmin(request, env)) return jsonError("Administrator access required.", 403);
+        if (!validMutationOrigin(request, url)) return jsonError("Request origin is not permitted.", 403);
+        await ensureRechargePinOrdersTable(env);
+        const data = await request.json().catch(() => ({}));
+        const networkId = Number(data.networkId);
+        const denomination = Number(data.denominationNaIra);
+        const vendor = Number(data.vendorPriceKobo);
+        const customer = Number(data.customerPriceKobo);
+        if (!Number.isSafeInteger(networkId) || networkId <= 0 ||
+            ![100,200,500,1000].includes(denomination) ||
+            !Number.isSafeInteger(vendor) || !Number.isSafeInteger(customer) ||
+            vendor <= 0 || customer < vendor) {
+          return jsonError("Enter valid PIN prices. Customer price must be at least the vendor price.", 400);
+        }
+        const current = await env.DB.prepare(`
+          SELECT id, supplier_cost_kobo FROM fame_recharge_pin_prices
+          WHERE network_id = ? AND denomination_naira = ? LIMIT 1
+        `).bind(networkId, denomination).first();
+        if (!current) return jsonError("This PIN denomination is not registered in FAME yet. No price was saved.", 404);
+        if (!Number.isSafeInteger(Number(current.supplier_cost_kobo)) || vendor < Number(current.supplier_cost_kobo)) {
+          return jsonError("Vendor price cannot be below the recorded Billam supplier cost. Refresh the Billam PIN catalogue first.", 409);
+        }
+        const update = await env.DB.prepare(`
+          UPDATE fame_recharge_pin_prices
+          SET vendor_price_kobo = ?, customer_price_kobo = ?, is_active = 1,
+              supplier_name = 'Billam', updated_at = CURRENT_TIMESTAMP
+          WHERE network_id = ? AND denomination_naira = ? AND supplier_cost_kobo = ?
+        `).bind(vendor, customer, networkId, denomination, Number(current.supplier_cost_kobo)).run();
+        if (Number(update?.meta?.changes || 0) < 1) return jsonError("Price row changed during saving. Refresh and try again.", 409);
+        const saved = await env.DB.prepare(`
+          SELECT vendor_price_kobo, customer_price_kobo, is_active
+          FROM fame_recharge_pin_prices WHERE network_id = ? AND denomination_naira = ? LIMIT 1
+        `).bind(networkId, denomination).first();
+        if (!saved || Number(saved.vendor_price_kobo) !== vendor ||
+            Number(saved.customer_price_kobo) !== customer || Number(saved.is_active) !== 1) {
+          return jsonError("FAME could not verify the saved prices. Refresh before retrying.", 500);
+        }
+        return Response.json({
+          success: true, vendorPriceKobo: Number(saved.vendor_price_kobo),
+          customerPriceKobo: Number(saved.customer_price_kobo),
+          message: "Vendor and customer prices saved and verified for this Recharge PIN denomination. Checkout remains OFF."
+        }, { headers: privateHeaders() });
+      } catch (error) {
+        console.error("FAME admin Recharge PIN price save error:", error);
+        return jsonError("Unable to save Recharge PIN prices.", 500);
+      }
+    }
+
     // ADMIN-ONLY RECHARGE PIN PRICE REVIEW. Customer/vendor prices remain unset until approved.
     if (path === "/api/admin/recharge-pins/prices" && method === "GET") {
       try {
