@@ -2342,7 +2342,7 @@ async function loadRechargePinFunding(){
     const data=await api("/api/admin/recharge-pins/funding-reconciliation");
     if(data.readOnly!==true)throw new Error("The response was not confirmed read-only.");
     const totals=data.totals||{};
-    const customer=Number(data.summary||[]).filter(x=>x.funding_source==="flutterwave").reduce((s,x)=>s+Number(x.collected_amount_kobo||0),0);
+    const customer=(data.summary||[]).filter(x=>x.funding_source==="flutterwave").reduce((s,x)=>s+Number(x.collected_amount_kobo||0),0);
     const vendor=Number(data.summary||[]).filter(x=>x.funding_source==="vendor_wallet").reduce((s,x)=>s+Number(x.collected_amount_kobo||0),0);
     const supplier=Object.values(totals).reduce((s,x)=>s+Number(x.supplier_cost_kobo||0),0);
     const margin=Object.values(totals).reduce((s,x)=>s+Number(x.gross_margin_kobo||0),0);
