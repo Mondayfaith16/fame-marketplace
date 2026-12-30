@@ -10458,12 +10458,14 @@ export default {
           body:JSON.stringify({request_ref:order.supplier_request_ref})
         });
         const result = await response.json().catch(() => ({}));
+        const returnedProductType = String(result.product_type || "").toUpperCase();
         if (result.reference !== order.supplier_request_ref ||
-            String(result.product_type || "").toUpperCase() !== (order.service_type === "data" ? "DATA" : "AIRTIME")) {
+            (returnedProductType && returnedProductType !== (order.service_type === "data" ? "DATA" : "AIRTIME"))) {
           console.error("FAME VTUAgent status response reference/product mismatch:", order.id);
           return jsonError("VTUAgent's response could not be safely matched to this order. It remains processing for review.", 502);
         }
-        const amountKobo = Math.round(Number(result.amount) * 100);
+        const returnedAmount = result.amount ?? result.data?.amount;
+        const amountKobo = Math.round(Number(returnedAmount) * 100);
         if (!Number.isSafeInteger(amountKobo) || amountKobo !== Number(order.supplier_cost_kobo)) {
           console.error("FAME VTUAgent status response amount mismatch:", order.id);
           return jsonError("VTUAgent's returned amount did not match the saved supplier cost. The order remains processing for review.", 502);
@@ -10475,7 +10477,7 @@ export default {
         }
         let transition = null;
         const supplierStatus = String(result.status || "").toLowerCase();
-        if ((response.ok || response.status === 202) && supplierStatus === "successful") {
+        if ((response.ok || response.status === 202) && ["successful","success"].includes(supplierStatus)) {
           transition = await env.DB.prepare(`
             UPDATE fame_direct_vtu_orders
             SET status='successful',supplier_transaction_id=COALESCE(NULLIF(?,''),supplier_transaction_id),
