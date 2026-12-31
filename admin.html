@@ -2641,6 +2641,8 @@ async function loadBillamDataMappingPreview(){
   message.textContent="Comparing active Billam data plans with existing FAME plans...";
   body.innerHTML='<tr><td colspan="4">Loading comparison...</td></tr>';
   try{
+    const catalogue=await api("/api/admin/billam/data-plans");
+    if(!catalogue.success||catalogue.readOnly!==true||catalogue.purchasesEnabled!==false){throw new Error("Billam data catalogue refresh could not be verified as read-only.");}
     const data=await api("/api/admin/billam/data-mapping-preview");
     if(!data.success||data.readOnly!==true||data.pricesChanged!==false||data.mappingsSaved!==false){
       throw new Error("The comparison could not be verified as read-only.");
