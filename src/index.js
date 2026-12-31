@@ -12133,6 +12133,9 @@ export default {
             Number.isSafeInteger(plan.supplierPriceKobo) &&
             plan.supplierPriceKobo > 0
           );
+        if (!plans.length) {
+          return jsonError("Billam returned no usable active data plans. The previously saved catalogue was preserved.", 502);
+        }
         if (plans.length) {
           await env.DB.batch(plans.map(plan => env.DB.prepare(`
             INSERT INTO fame_billam_data_plan_catalogue (
@@ -12188,12 +12191,16 @@ export default {
           ORDER BY network, plan_name
         `).all();
         const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        const normalizeNetwork = value => {
+          const network = String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+          return network === "9mobile" || network === "etisalat" ? "etisalat" : network;
+        };
         const famePlans = fame.results || [];
         const billamPlans = (billam.results || []).map(plan => {
-          const targetNetwork = String(plan.network || "").toLowerCase();
+          const targetNetwork = normalizeNetwork(plan.network);
           const targetName = normalize([plan.plan_name, plan.data_size, plan.validity].filter(Boolean).join(" "));
           const networkCandidates = famePlans.filter(existing =>
-            String(existing.network || "").toLowerCase() === targetNetwork
+            normalizeNetwork(existing.network) === targetNetwork
           ).map(existing => {
             const existingName = normalize(existing.plan_name);
             const exactNameMatch = existingName === targetName;
